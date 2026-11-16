@@ -1,14 +1,18 @@
 import { all, fork } from 'redux-saga/effects'
 import authSaga from '../features/auth/authSaga'
-import telemetrySaga from '../features/dashboard/telemetrySaga'
-import missionSaga from '../features/missions/missionSaga'
-import alertSaga from '../features/alerts/alertSaga'
+import liveSaga from '../features/live/liveSaga'
+import { resourceSaga } from './resources'
+import { commandSaga } from './commands'
+
+// Mỗi feature khai báo resource và lệnh của mình ở đây
+import '../features/auth/authResources'
+import '../features/live/liveResources'
+import '../features/tasks/taskResources'
+import '../features/dispatch/dispatchResources'
+import '../features/users/userResources'
+import '../features/trips/tripResources'
+import '../features/incidents/incidentResources'
 
 export default function* rootSaga() {
-  yield all([
-    fork(authSaga),
-    fork(telemetrySaga),
-    fork(missionSaga),
-    fork(alertSaga),
-  ])
+  yield all([fork(authSaga), fork(liveSaga), fork(resourceSaga), fork(commandSaga)])
 }

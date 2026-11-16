@@ -1,0 +1,192 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useResource } from '../../../hooks/useResource'
+import { useCommand } from '../../../hooks/useCommand'
+import { PRIORITIES, PRIORITY_LABEL } from '../../../constants/roles'
+import { formatKg } from '../../../utils/format'
+import { SplitCells } from './SplitCells'
+
+const EMPTY = { missionType: '', itemCode: '', quantity: '10', department: '', priority: 'NORMAL', deadline: '', note: '' }
+
+// Tạo đơn lẻ cho việc đột xuất. Khung bên phải hỏi backend xem đơn sẽ được tách thành mấy nhiệm vụ.
+export function SingleRequestForm() {
+  const run = useCommand()
+  const items = useResource('items').data
+  const departments = useResource('departments').data
+  const missionTypes = useResource('missionTypes').data
+  const [form, setForm] = useState(EMPTY)
+  const [preview, setPreview] = useState(null)
+  const [busy, setBusy] = useState(false)
+
+  const types = useMemo(() => (missionTypes ? missionTypes.items.filter((m) => m.mode === 'BATCH' && m.enabled) : []), [missionTypes])
+  const missionType = form.missionType || types[0]?.code || ''
+  const typeItems = useMemo(() => (items ? items.items.filter((i) => i.missionType === missionType) : []), [items, missionType])
+  const item = typeItems.find((i) => i.code === form.itemCode) || typeItems[0]
+  const depts = departments ? departments.items : []
+  const department = depts.find((d) => d.code === form.department)?.code || depts[0]?.code || ''
+  const floors = [...new Map(depts.map((d) => [d.floor, d.floorName])).entries()]
+  const maxQty = items?.maxPerRow ?? 200
+
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+  const body = useMemo(
+    () => ({ department, itemCode: item?.code || '', quantity: form.quantity, priority: form.priority, deadline: form.deadline, note: form.note }),
+    [department, item, form.quantity, form.priority, form.deadline, form.note],
+  )
+
+  // xem trước sau khi người dùng ngừng gõ 250 ms
+  useEffect(() => {
+    if (!body.department || !body.itemCode) return undefined
+    let stale = false
+    const t = setTimeout(() => {
+      run('requests.preview', body, { silent: true })
+        .then((p) => !stale && setPreview(p))
+        .catch(() => !stale && setPreview(null))
+    }, 250)
+    return () => {
+      stale = true
+      clearTimeout(t)
+    }
+  }, [run, body])
+
+  const submit = async () => {
+    setBusy(true)
+    try {
+      await run('requests.create', body)
+      setForm((f) => ({ ...f, quantity: '10', note: '', deadline: '' }))
+    } catch {
+      // lỗi đã hiện ở thông báo
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const parts = preview?.valid ? preview.parts : []
+
+  return (
+    <div className="grid g2">
+      <div className="card">
+        <h2>Thông tin nhiệm vụ</h2>
+        <div className="form">
+          <label className="f">
+            Loại nhiệm vụ
+            <select value={missionType} onChange={(e) => setForm((f) => ({ ...f, missionType: e.target.value, itemCode: '' }))}>
+              {types.map((m) => (
+                <option key={m.code} value={m.code}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="f">
+            Lấy tại
+            <input value={preview?.pickupName || '—'} disabled />
+          </label>
+          <label className="f">
+            Món hàng
+            <select value={item?.code || ''} onChange={set('itemCode')}>
+              {typeItems.map((i) => (
+                <option key={i.code} value={i.code}>
+                  {i.name} ({i.unit})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="f">
+            Số lượng{item ? ` (${item.unit})` : ''}
+            <input type="number" min="1" max={maxQty} value={form.quantity} onChange={set('quantity')} />
+          </label>
+          <label className="f">
+            Giao tới
+            <select value={department} onChange={set('department')}>
+              {floors.map(([code, name]) => (
+                <optgroup key={code} label={name}>
+                  {depts.filter((d) => d.floor === code).map((d) => (
+                    <option key={d.code} value={d.code}>
+                      {d.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <label className="f">
+            Mức ưu tiên
+            <select value={form.priority} onChange={set('priority')}>
+              {PRIORITIES.map((p) => (
+                <option key={p} value={p}>
+                  {PRIORITY_LABEL[p]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="f">
+            Hạn giao (tuỳ chọn)
+            <input type="time" value={form.deadline} onChange={set('deadline')} />
+          </label>
+          <label className="f" style={{ gridColumn: '1/-1' }}>
+            Ghi chú
+            <input value={form.note} onChange={set('note')} placeholder="Ví dụ: giao tận tay điều dưỡng trưởng" />
+          </label>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="trip-h">
+          <h2 style={{ margin: 0 }}>Hệ thống sẽ tạo</h2>
+          {item && (
+            <span className="muted" style={{ fontSize: 12.5 }}>
+              tối đa {item.capPerSlot} {item.unit} mỗi ngăn
+            </span>
+          )}
+        </div>
+        {parts.length ? (
+          <>
+            <div className="tbl-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Nhiệm vụ</th>
+                    <th>Món hàng</th>
+                    <th>Số lượng</th>
+                    <th>Ngăn</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {parts.map((p, i) => (
+                    <tr key={i}>
+                      <td className="mono">
+                        Phần {i + 1}/{parts.length}
+                      </td>
+                      <td>{preview.itemName}</td>
+                      <td className="num">
+                        {p.quantity} {preview.unit} · {formatKg(p.weightKg)}
+                      </td>
+                      <td>
+                        <SplitCells parts={[p]} cap={preview.capPerSlot} unit={preview.unit} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="muted" style={{ fontSize: 12.5, margin: '8px 0 0' }}>
+              {parts.length > 1
+                ? `${preview.quantity} ${preview.unit} vượt sức chứa một ngăn nên được tách thành ${parts.length} nhiệm vụ cùng một mã yêu cầu (C2).`
+                : 'Vừa một ngăn.'}{' '}
+              Nhiệm vụ vào Hàng chờ, chưa chạy cho tới khi Operator điều phối và phát lệnh.
+            </p>
+          </>
+        ) : (
+          <div className="empty">{preview?.error || `Nhập số lượng từ 1 đến ${maxQty}.`}</div>
+        )}
+        <div className="actions" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
+          <button type="button" className="btn" onClick={() => setForm(EMPTY)}>
+            Làm lại
+          </button>
+          <button type="button" className="btn pri" onClick={submit} disabled={!parts.length || busy}>
+            Tạo {parts.length || ''} nhiệm vụ
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

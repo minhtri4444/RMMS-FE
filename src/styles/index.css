@@ -1,39 +1,35 @@
-@import "tailwindcss";
+/* Tailwind 4 không kèm preflight: giao diện RMMS dựa trên style mặc định của trình duyệt như prototype. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
 @import "./tokens.css";
-@import "leaflet/dist/leaflet.css";
+@import "./rmms.css" layer(components);
+@import "tailwindcss/utilities.css" layer(utilities);
 
-/* Base typography and body styling */
-html, body {
-  margin: 0;
-  padding: 0;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  background-color: var(--color-bg);
-  color: var(--color-text);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+@layer base {
+  html, body, #root { height: 100%; }
+  body { margin: 0; -webkit-font-smoothing: antialiased; }
+  img { max-width: 100%; }
+  [hidden] { display: none !important; }
+  a { color: var(--accent); }
 }
 
-/* Leaflet override to fit RMMS styling */
-.leaflet-container {
-  width: 100%;
-  height: 100%;
-  font-family: 'Inter', sans-serif;
-  border-radius: 0.5rem;
+@layer components {
+  /* thông báo góc màn hình (sonner, kiểu unstyled) */
+  .toast { width: min(380px, calc(100vw - 32px)); }
+  .toast [data-content] { flex: 1; min-width: 0; }
+  .boot { min-height: 100%; display: grid; place-items: center; color: var(--muted); }
+  .soon { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  .mock-tag { font-family: var(--font-mono); font-size: 11px; letter-spacing: .08em; color: var(--muted); border: 1.5px dashed var(--muted); border-radius: 6px; padding: 1px 6px; }
+  .field-err { color: var(--crit); font-size: 12px; font-weight: 400; }
+  .robot-g { cursor: pointer; }
 }
-.leaflet-popup-content-wrapper {
-  border-radius: 0.5rem;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid #e2e8f0;
+
+@layer components {
+  .linklike { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-align: left; text-decoration: underline; font: inherit; }
+  .nav a { text-decoration: none; }
 }
-.leaflet-popup-content {
-  margin: 0 !important;
-  line-height: 1.4;
-}
-.leaflet-container a.leaflet-popup-close-button {
-  top: 8px;
-  right: 8px;
-  color: #64748b;
-  padding: 2px;
+
+@layer components {
+  .g3 { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  tr.click { cursor: pointer; }
 }

@@ -1,3 +1,58 @@
+# RMMS Frontend
+
+> **Trạng thái (11/2026):** giao diện đang được chuyển từ prototype RMMS v8.2 sang React. Phần dưới dòng kẻ là README của scope cũ, giữ lại để tham khảo.
+
+## Chạy thử
+
+```bash
+npm install
+npm run dev
+```
+
+Mặc định chạy bằng **mock server trong trình duyệt** (không cần backend). Tải lại trang thì dữ liệu mô phỏng quay về ban đầu.
+
+| Vai trò | Tên đăng nhập | Mật khẩu |
+|---|---|---|
+| Administrator (cố định) | `Admin12345` | `admin123!@` |
+| Supervisor | `Supervisor1` | `supervisor123!@` |
+| Operator tầng 2 | `Operator1` | `operator123!@` |
+| Operator tầng 3 | `Operator2` | `operator123!@` |
+
+## Tình trạng các màn hình
+
+App chạy bằng React (Vite, React Router, Redux Toolkit + Saga). Mọi màn hình của prototype v8.2 đều mở được.
+
+- **Component React + service gọi API (mock):** đăng nhập và các màn mật khẩu · SC-13 Bản đồ trực tiếp · SC-10 Tạo nhiệm vụ · SC-12 Hàng chờ · SC-11 Điều phối · SC-17 Chuyến đang chạy · SC-16 Cảnh báo & sự cố · SC-02 Người dùng & vai trò · khung trang.
+- **Component React đọc thẳng dữ liệu mô phỏng** (hook `src/sim/useSim.js`, chưa tách service): SC-14 Chi tiết robot · SC-15 Lịch định kỳ · SC-18 Trạm sạc · SC-19 Lịch sử nhiệm vụ · SC-03 Tầng & bản đồ · SC-04 Vị trí & điểm dừng · SC-05 Robot · SC-06 Loại nhiệm vụ & luật · SC-07 Nhật ký · SC-08 Danh mục hàng · Tin nhắn MQTT (chỉ Administrator) · 4 màn của Supervisor: SC-20 Tổng quan, SC-23 Hiệu suất robot, SC-21 Báo cáo vận hành, SC-22 Lịch sử điều phối. Nút bấm ở các màn này mang `data-act` / `data-chg`, bộ điều khiển trong `src/legacy/engine.js` xử lý. Còn do lõi dựng sẵn dạng HTML: các hộp thoại thêm/sửa/xác nhận, bản đồ ở hai màn SC-03 và SC-04, biểu đồ ở các màn báo cáo, và vài mảnh nhỏ (dải hiệu suất, bảng giả định).
+
+Chuyển một màn sang React: viết component trong `features/`, thêm vào `PAGES` ở `src/routes/AppRoutes.jsx`. Danh sách màn ở `src/constants/navigation.js`.
+
+
+## Kiến trúc
+
+```
+màn hình → useResource / useCommand → saga (store/resources.js, store/commands.js) → features/<tên>/<tên>Service.js → services/api/apiClient.js
+                                                                                                   ├─ VITE_USE_MOCK≠false → src/mocks/server (mock REST + mô phỏng robot)
+                                                                                                   └─ VITE_USE_MOCK=false → axios → backend .NET (/api/v1)
+```
+
+- `features/<tên>/<tên>Service.js`: mỗi hàm là một endpoint trong "Danh sách API backend".
+- `features/<tên>/<tên>Resources.js`: khai báo dữ liệu đọc (`defineResource`) và lệnh ghi (`defineCommand`).
+- `services/realtime/realtimeClient.js`: kênh realtime. Mock dùng bus nội bộ; bản thật nối SignalR `/hubs/ops` (có ghi chú TODO).
+- `src/legacy/engine.js`: mô phỏng + hàm vẽ các màn chưa chuyển, sinh tự động từ prototype, không sửa tay.
+- `src/styles/rmms.css`: lớp giao diện lấy từ prototype (`card`, `btn`, `chip`…). Tailwind vẫn dùng được, không bật preflight.
+
+## Nối backend thật
+
+1. Chép `.env.example` thành `.env.local`, đặt `VITE_USE_MOCK=false` và `VITE_API_BASE_URL`.
+2. Nối SignalR trong `realtimeClient.js`.
+3. Đối chiếu tên trường trả về với `src/mocks/server/dto.js` (mock đang trả đúng dạng giao diện cần).
+4. Endpoint chỉ có ở mock: `/imports/sample`, `/dev/state`.
+
+`xlsx` chỉ dùng trong mock (đọc file Excel thay backend). Khi bỏ mock có thể gỡ gói này.
+
+---
+
 # RMMS — Robot Mission Management System for Autonomous Mobile Robots
 
 > **Capstone Project:** Robot Mission Management System for Autonomous Mobile Robots (RMMS)  

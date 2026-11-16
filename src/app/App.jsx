@@ -1,4 +1,3 @@
-import React from 'react'
 import { Provider } from 'react-redux'
 import { BrowserRouter } from 'react-router-dom'
 import { Toaster } from 'sonner'
@@ -10,18 +9,7 @@ export default function App() {
     <Provider store={store}>
       <BrowserRouter>
         <AppRoutes />
-        <Toaster
-          position="top-right"
-          richColors
-          toastOptions={{
-            duration: 3500,
-            style: {
-              borderRadius: '0.5rem',
-              fontSize: '0.8125rem',
-              fontFamily: 'inherit',
-            },
-          }}
-        />
+        <Toaster position="top-right" offset={{ top: 64, right: 16 }} visibleToasts={4} />
       </BrowserRouter>
     </Provider>
   )

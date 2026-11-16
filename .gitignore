@@ -87,3 +87,13 @@ Desktop.ini
 # =========================================================
 .vercel/
 .netlify/
+# =========================================================
+# Công cụ AI (Claude Code, skill, agent): chỉ dùng trên máy cá nhân
+# =========================================================
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+.agents/
+AGENTS.md
+.cursor/
+.windsurf/

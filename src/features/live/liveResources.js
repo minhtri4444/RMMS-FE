@@ -1,0 +1,13 @@
+import { defineResource } from '../../store/resources'
+import { defineCommand } from '../../store/commands'
+import { liveService } from './liveService'
+
+defineResource('floors', { fetch: liveService.floors })
+defineResource('floors.map', { fetch: ({ floor }) => liveService.floorMap(floor) })
+defineResource('events', { fetch: liveService.events, tags: ['events', 'tasks'] })
+defineResource('robotTypes', { fetch: liveService.robotTypes })
+defineResource('missionTypes', { fetch: liveService.missionTypes })
+defineResource('config', { fetch: liveService.config })
+defineResource('dev.state', { fetch: liveService.devState, tags: ['dev'] })
+
+defineCommand('dev.set', { run: liveService.setDevState, patch: 'dev.state' })

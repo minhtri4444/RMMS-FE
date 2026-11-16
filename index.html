@@ -1,17 +1,20 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>RMMS — Robot Mission Management System</title>
-    <!-- Inter Font -->
+    <title>RMMS — Điều phối robot bệnh viện</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   </head>
-  <body class="bg-slate-50 text-slate-900 antialiased font-sans selection:bg-blue-600 selection:text-white">
+  <body>
     <div id="root"></div>
+    <!-- hộp thoại, tooltip, thông báo của các màn hình còn vẽ bằng lõi prototype -->
+    <div id="modal"></div>
+    <div id="tip" class="tip" role="tooltip" hidden></div>
+    <div class="toasts" id="toasts"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
