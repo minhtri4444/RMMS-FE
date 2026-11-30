@@ -383,7 +383,7 @@ Hợp đồng chung đề xuất (sửa cả hai file):
 | --- | --- | --- |
 | B1 | `RobotLiveStore`: trạng thái và heartbeat trong bộ nhớ, theo giờ nhận; hàm nhận MQTT không chờ database | Đúng 1 tin/giây mỗi robot (5 robot). 9 robot: chỉ kiểm bằng `TelemetryIngestionCheck` (bộ nhớ) |
 | B2 | `status`, `displayState`, `activity`, `await` từ telemetry mới nhất (`FrontendRobotContracts.cs`) | Thấy đủ Sẵn sàng → Đang chạy → Dừng tại điểm → Về trạm |
-| B3 | Một dòng khi đổi trạng thái, tối đa 30 giây một dòng | 18 dòng trong khoảng 13 phút, khoảng cách nhỏ nhất 30,8 giây. **Dọn 7 ngày: có code, CHƯA chạy**, tắt ở Development (`Telemetry:CleanupEnabled`) |
+| B3 | Một dòng khi đổi trạng thái, tối đa 30 giây một dòng | 18 dòng trong khoảng 13 phút, khoảng cách nhỏ nhất 30,8 giây. **Dọn 7 ngày: có code, CHƯA chạy**, mặc định tắt ở mọi môi trường (`Telemetry:CleanupEnabled` = false), chỉ bật khi cấu hình riêng |
 | B4 | `x × 10`, `(44 − y) × 10`; thêm phòng, số cổng, `corridorY` | F2-PHARM (110;182), F2-STORE (110;258), F2-CS-PH (110;110), F2-CLEAN (968;220), F2-CS-WS (910;330) khớp engine |
 | B5 | `home`, `homeName`, `slots` từ database | Đúng cho 5 robot F2 |
 | B6 | Lệnh `INIT`, trường `synced` (contracts/mqtt.md mục 2c) | MED-01 nhận pin 95 của database; khởi động lại backend khi Webots chạy: không gửi INIT |
