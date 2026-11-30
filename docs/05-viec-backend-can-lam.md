@@ -58,12 +58,12 @@ Lấy đúng số liệu đang chạy trong `src/legacy/engine.js` và `docs/04-
 Làm đúng đường dẫn, body và dạng trả về như mock. Xong nhóm nào thì có thể bật `VITE_USE_MOCK=false` và test ngay nhóm đó.
 
 ### 3.1 Xác thực và người dùng
-- [ ] `POST /auth/login` → accessToken, refreshToken, user, role, floor, mustChangePassword
-- [ ] `POST /auth/change-password`, `POST /auth/forgot-password` (luôn trả 202), `POST /auth/logout`, `GET /auth/me`, `GET /auth/password-rules`
-- [ ] `POST /auth/refresh` (mock chưa có, frontend cần thêm)
-- [ ] `GET /users` (kèm số liệu theo vai trò), `POST /users` (sinh mật khẩu tạm, trả đúng 1 lần), `PUT /users/:id`, `PATCH /users/:id/status`, `DELETE /users/:id` (xoá mềm)
-- [ ] `POST /users/:id/reset-password`, `GET /password-reset-requests`, `POST /password-reset-requests/:id/reject`
-- [ ] Không cho tạo hoặc đổi sang ADMIN (`ADMIN_FIXED`). Không cho thao tác trên chính mình hoặc Admin cuối cùng (`protectedReason`).
+- [x] `POST /auth/login` → accessToken, refreshToken, user, role, floor, mustChangePassword
+- [x] `POST /auth/change-password`, `POST /auth/forgot-password` (luôn trả 202), `POST /auth/logout`, `GET /auth/me`, `GET /auth/password-rules`
+- [x] `POST /auth/refresh` (mock chưa có, frontend cần thêm)
+- [x] `GET /users` (kèm số liệu theo vai trò), `POST /users` (sinh mật khẩu tạm, trả đúng 1 lần), `PUT /users/:id`, `PATCH /users/:id/status`, `DELETE /users/:id` (xoá mềm)
+- [x] `POST /users/:id/reset-password`, `GET /password-reset-requests`, `POST /password-reset-requests/:id/reject`
+- [x] Không cho tạo hoặc đổi sang ADMIN (`ADMIN_FIXED`). Không cho thao tác trên chính mình hoặc Admin cuối cùng (`protectedReason`).
 
 ### 3.2 Dữ liệu nền (chỉ GET)
 - [ ] `GET /floors`, `GET /floors/:code/map`, `GET /locations` (lọc `floor`, `kind`), `GET /items`, `GET /mission-types`, `GET /robot-types`, `GET /config`

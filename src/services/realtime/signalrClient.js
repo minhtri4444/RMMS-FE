@@ -1,6 +1,6 @@
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
 import { api } from '../api/apiClient'
-import { tokenStore } from '../api/tokenStore'
+import { freshToken } from '../api/refreshSession'
 
 const RETRY_MS = 3000
 const INVALIDATE_MS = 300
@@ -57,7 +57,7 @@ export function connectSignalr(onMessage) {
   }
 
   const hub = new HubConnectionBuilder()
-    .withUrl('/hubs/ops', { accessTokenFactory: () => tokenStore.get() || '' })
+    .withUrl('/hubs/ops', { accessTokenFactory: freshToken })
     .withAutomaticReconnect({ nextRetryDelayInMilliseconds: (ctx) => (ctx.previousRetryCount === 0 ? 0 : RETRY_MS) })
     .configureLogging(LogLevel.Warning)
     .build()

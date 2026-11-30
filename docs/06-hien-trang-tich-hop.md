@@ -22,7 +22,7 @@ Viết tắt đường dẫn: `Api/`, `Business/`, `DataAccess/`, `Seeder/` là 
 
 | # | Lỗi | Hậu quả | Nơi |
 | --- | --- | --- | --- |
-| A1 | Frontend lấy mã lỗi từ `code` hoặc `title`; backend và docs/02 đặt ở `type` | Mất mọi mã lỗi. Sai mật khẩu bị coi là hết phiên. Thông báo hiện tiếng Anh vì backend không có `detail` tiếng Việt | `src/services/api/ApiError.js:19`, `apiClient.js:33` |
+| A1 (xong cho nhóm 5a, xem 3.6) | Frontend lấy mã lỗi từ `code` hoặc `title`; backend và docs/02 đặt ở `type` | Mất mọi mã lỗi. Sai mật khẩu bị coi là hết phiên. Thông báo hiện tiếng Anh vì backend không có `detail` tiếng Việt | `src/services/api/ApiError.js:19`, `apiClient.js:33` |
 | A2 | Đổi enum bằng `ToString().ToUpperInvariant()` làm mất `_`: `INPROGRESS`, `DELIVERYFAILED`, `COMPLETEDBYHUMAN` | Lọc, nhãn, nút sai. `?status=DELIVERY_FAILED` và `IN_PROGRESS` bị trả 400 | `Business/Features/Tasks/Services/TaskReadService.cs:109,120`; `Plans/Services/PlanReadService.cs:137` (và `TryEnums`); `TaskCommandService`, `TripExecutionService`, `IncidentCommandService`, `IncidentReadService` |
 | A3 | Controller truyền `MissionId`, service so với `DispatchPlanTask.Id` | Chuyển đơn và đổi ưu tiên trong kế hoạch luôn 404 | `Business/Features/Plans/Services/PlanCommandService.cs:81,133`; `Api/Controllers/PlansController.cs:31,42` |
 | A4 | `TripExecutionService.ApplyAsync` không được gọi ở đâu | Chuyến không bao giờ chạy hay hoàn thành; robot kẹt ON_TRIP | `Api/Extensions/PlanServiceCollectionExtensions.cs:12` |
@@ -42,9 +42,11 @@ Viết tắt đường dẫn: `Api/`, `Business/`, `DataAccess/`, `Seeder/` là 
 Ký hiệu: **Có** = khớp phần đã đọc; **Lệch** = có đường dẫn nhưng khác; **Thiếu** = chưa có. `=` là khớp. Mọi endpoint đều chịu A1 ở cột mã lỗi, nên cột này chỉ ghi khác biệt thêm.
 Vai trò: O = Operator, S = Supervisor, A = Admin, * = mọi người đã đăng nhập, công khai = không cần token. Đường dẫn gốc `/api/v1`.
 
-Lệch chung: frontend chưa gọi `/auth/refresh` nên hết 30 phút là bị đẩy ra đăng nhập (`Jwt:AccessTokenMinutes`, mặc định 30); `If-Match` không bắt buộc ở plans, chưa có ở task và sự cố; 400 do model validation có `type` mặc định của ASP.NET, không có mã nghiệp vụ.
+Lệch chung (phần refresh đã sửa ở 5a): frontend chưa gọi `/auth/refresh` nên hết 30 phút là bị đẩy ra đăng nhập (`Jwt:AccessTokenMinutes`, mặc định 30); `If-Match` không bắt buộc ở plans, chưa có ở task và sự cố; 400 do model validation có `type` mặc định của ASP.NET, không có mã nghiệp vụ.
 
 ### 1.1 Xác thực (mock `auth.js`)
+
+> Khảo sát ban đầu. Đã sửa ở phiên 5a, kết quả ở mục 3.6.
 
 | Endpoint | Request | Response | Mã lỗi | Quyền | Lọc tầng | KL | Backend |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -57,6 +59,8 @@ Lệch chung: frontend chưa gọi `/auth/refresh` nên hết 30 phút là bị 
 | `GET /auth/password-rules` | = | `{rules}` =; câu chữ khác mock | = | công khai | – | Có | `AuthController.cs:178` |
 
 ### 1.2 Người dùng (mock `users.js`)
+
+> Khảo sát ban đầu. Đã sửa ở phiên 5a, kết quả ở mục 3.6.
 
 | Endpoint | Request | Response | Mã lỗi | Quyền | Lọc tầng | KL | Backend |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -409,6 +413,49 @@ Hợp đồng chung đề xuất (sửa cả hai file):
 | Chưa xếp giai đoạn | `path`, `timeoutSec` trong `order`; `plan.drafted`, `import.received`, `passwordReset.requested`, `toast`; `route` của robot còn null; `/events` của Operator rỗng (1.3); màn kiểu B và khung chi tiết robot vẫn là dữ liệu mock khi `VITE_USE_MOCK=false` |
 | Chưa kiểm | F3, chạy lâu, nhiều trình duyệt, 9 robot qua MQTT, dọn telemetry 7 ngày, `SignalRDeliveryCheck` (đòi .NET 9, `global.json` ghim 8) |
 
+### 3.6 Kết quả giai đoạn 5, phiên 5a: Xác thực và Người dùng (30/11/2026, bản thử)
+
+Thay cho kết luận ở 1.1 và 1.2 của nhóm này; A1 đã sửa cho nhóm này.
+
+**Đã làm**
+
+- Lỗi: ProblemDetails có mã ở `type`, câu tiếng Việt ở `detail` (`Api/Contracts/FrontendProblems.cs`), cả 401, 403, 429 và lỗi model validation (`VALIDATION`). `ApiError.js` đọc `type`, bỏ qua URL mặc định của ASP.NET.
+- `id` là username; tên đăng nhập không phân biệt hoa thường; danh sách không phân trang; đủ trường `userDto`.
+- `ADMIN_FIXED`, `SELF_ROLE`, `SELF_LOCK`, `USE_CHANGE_PASSWORD`, `USERNAME_TAKEN`. Luật Admin cuối cùng kiểm trong transaction có khoá dòng.
+- Xoá mềm đặt `DeletedAt`; tên đã xoá dùng lại được (script 023). Token của tài khoản bị khoá: 403 `ACCOUNT_LOCKED`; đã xoá: 401.
+- Yêu cầu đặt lại có mã `YM-100…`; mật khẩu tạm không huỷ yêu cầu; `firstLoginReason` theo nhật ký. `passwordReset.requested` chỉ gửi Admin.
+- Frontend tự gọi `/auth/refresh` khi gặp 401. Các tab dùng chung một lượt (Web Locks) và chuyển token qua IndexedDB.
+
+**Hai lỗi chỉ thấy khi chạy thật, đã sửa**
+
+1. Hai tab cùng hết hạn: tab sau gửi lại refresh token cũ nên backend thu hồi cả phiên. Nguyên nhân suy ra: `localStorage` đồng bộ trễ giữa các tiến trình; sau khi chuyển qua IndexedDB thì hết (4 lần chạy liên tiếp đều chỉ một lần refresh).
+2. Phiên đã bị thu hồi: 401 của `/auth/logout` gọi lại đăng xuất thành vòng lặp, người dùng kẹt trong app.
+
+**Đã kiểm**
+
+| Cách | Kết quả |
+| --- | --- |
+| `dotnet test RobotMissionMS.Tests` (Postgres 17 tạm bằng Docker, 000 rồi 016–023) | 44/44. Phá tạm 4 luật thì test đều báo lỗi |
+| curl vào bản thử | Cả 15 endpoint đúng mã và câu |
+| Chrome, cùng một kịch bản với mock và bản thật | 62/68 bước giống hệt. 6 bước lệch chỉ do dữ liệu: 2 tài khoản thừa, giờ đăng nhập |
+| Token 1 phút (`Jwt__AccessTokenMinutes=1`) | Hết hạn, tải lại trang, mất mạng khi refresh, hai tab: vẫn ở trong app. Phiên bị thu hồi: về đăng nhập, xoá token |
+| Realtime | Yêu cầu đặt lại hiện ở màn Admin sau 11 ms và 515 ms, không tải lại trang |
+| Bị khoá giữa phiên | Hiện câu bị khoá; tải lại thì về đăng nhập |
+
+**Còn lệch hoặc giữ nguyên**
+
+- Bản thử có thêm `admin` (ADMIN, không cố định) và `auth014_…` chép từ database chung; mock chỉ có một Admin. Không tự xoá.
+- Thứ tự danh sách theo ngày tạo, nên khác thứ tự mẫu của mock.
+- Như mock, Admin khác đặt lại được mật khẩu của Admin cố định.
+- Đăng xuất không huỷ access token đã cấp (còn hạn tối đa 30 phút); refresh token thì bị thu hồi ngay. Kết nối SignalR đang mở của người vừa bị khoá chưa bị ngắt.
+- Lỗi 500 chưa phải ProblemDetails; nhóm khác vẫn thiếu `detail` tiếng Việt cho tới phiên của nhóm đó.
+- Vai trò lạ ở `?role=` trả danh sách rỗng, mock trả tất cả.
+- Chưa làm (6.3 câu 18): mật khẩu tạm hết hạn, khoá sau nhiều lần sai.
+
+**Chưa kiểm:** token 30 phút thật (chỉ thử 1 phút), hết 7 ngày trên web (có test), trình duyệt khác Chrome, trình duyệt chặn IndexedDB hoặc Web Locks, màn 429 trên web. Kịch bản 68 bước bản thật chạy **trước** hai sửa lỗi ở trên; sau đó chỉ chạy lại mock và kịch bản refresh.
+
+**Cần dọn tay:** hai tài khoản test còn trên bản thử, đang khoá: `test5a-rf-17237`, `test5a-rf-86625` (cái sau còn một yêu cầu đặt lại đang mở). Xoá ở màn Người dùng. Các tài khoản `test5a` khác đã xoá mềm.
+
 ---
 
 ## 4. AI scheduler
@@ -655,6 +702,7 @@ Trạng thái chạy: xem `docs/database-setup.md` của repo backend.
 | 020 | `incident_action` thêm FAIL | Mock `incidents.js` có hành động FAIL |
 | 021 | Telemetry nhận RETURNING; outbox thêm 8 lệnh | A5, mục 3.2 |
 | 022 | Mã và tên vị trí, tên tầng (gạch dài), mô tả loại robot, TH-CEFT, TH-INSU, VT-TBANG, pin cảnh báo 20 | A7, mục 2.5. Frontend lấy tên ngắn của tầng từ phần trước dấu ` — ` |
+| 023 | Unique tên đăng nhập chỉ cho tài khoản chưa xoá; mã `YM-` cho yêu cầu đặt lại | Mock cho tạo lại tên đã xoá; `resetRequestDto.id` ngắn |
 | 022 | `DepartDelaySec`, `WaitTimeoutSec` của gom rác và lau: 10/180 → 0/0 | EF coi 0 là "chưa đặt" nên lưu giá trị mặc định; mapping đã thêm sentinel −1 |
 
 Code kèm theo: entity và mapping cho các cột trên; bổ sung `HasPostgresEnum` cho 5 enum còn thiếu và giá trị QUEUED;
@@ -666,7 +714,7 @@ Giữ nguyên: `ColorHex` (validator đòi `#RRGGBB`; ánh xạ sang `var(--r-�
 
 - `ScheduleWorker` chạy bù mọi lịch đã qua giờ trong ngày khi API khởi động. Kết hợp A6 sẽ làm robot kẹt ON_TRIP. **Tạm tắt** ở Development bằng `Schedules:Enabled=false`; sửa xong A6 thì bật lại (xoá khoá này), và dọn các lượt chạy tay còn WAITING_FOR_ROBOT trước khi bật.
 - MED-01 chép từ database chung ở INACTIVE nhưng `AwaitingFirstConnection = false`, nên kết nối MQTT không đưa nó về AVAILABLE. `--demo` đặt lại.
-- Backend lọc người dùng chưa xét `DeletedAt` và `IsFixed`; đăng nhập vẫn phân biệt hoa thường. Cột đã có, logic làm ở giai đoạn API.
+- **(Đã sửa ở 5a, xem 3.6)** Backend lọc người dùng chưa xét `DeletedAt` và `IsFixed`; đăng nhập vẫn phân biệt hoa thường. Cột đã có, logic làm ở giai đoạn API.
 
 ---
 

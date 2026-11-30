@@ -21,7 +21,7 @@ function* login({ payload: { username, password } }) {
   if (!username.trim() || !password) return yield put(authActions.authFailed('Nhập tên đăng nhập và mật khẩu'))
   try {
     const res = yield call(authService.login, username.trim(), password)
-    tokenStore.set(res.accessToken)
+    tokenStore.set(res.accessToken, res.refreshToken)
     const rules = (yield call(authService.passwordRules)).rules
     if (res.mustChangePassword) {
       yield put(authActions.firstPasswordRequired({ user: res.user, reason: res.firstLoginReason, tempPassword: password, passwordRules: rules }))
@@ -38,7 +38,7 @@ function* firstPassword({ payload: { newPassword, confirm } }) {
   const { tempPassword, passwordRules } = yield select((s) => s.auth)
   try {
     const res = yield call(authService.changePassword, tempPassword, newPassword)
-    tokenStore.set(res.accessToken)
+    tokenStore.set(res.accessToken, res.refreshToken)
     yield put(authActions.loginSucceeded({ user: res.user, passwordRules }))
     notify('Đã đặt mật khẩu mới')
   } catch (err) {
