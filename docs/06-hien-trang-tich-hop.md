@@ -1,0 +1,647 @@
+# RMMS – Hiện trạng tích hợp
+
+30/11/2026 · Giai đoạn 1 (khảo sát). Chuẩn đối chiếu: frontend và mock.
+
+**Cách kiểm:** đọc code ba repo và xem phần mềm cài trên máy. **Chưa build, chưa chạy API, chưa nối database, chưa mở Webots.** Các lỗi dưới đây là kết luận từ code; chỗ cần chạy mới chắc được ghi "cần chạy thử".
+
+docs/02 ghi "97 endpoint" nhưng các bảng của nó có **101** dòng; báo cáo này đối chiếu đủ 101.
+
+Viết tắt đường dẫn: `Api/`, `Business/`, `DataAccess/`, `Seeder/` là các project `RobotMissionMS.*`; `sim/` là repo Simulator-AI.
+
+---
+
+## 0. Tóm tắt
+
+- Backend có đường dẫn cho cả **56/56** endpoint mock, nhưng phần lớn **lệch** dữ liệu hoặc hành vi. So với docs/02 còn **thiếu 4** endpoint: `DELETE /floors/{code}`, `DELETE /locations/{code}`, `GET /reports/robot-performance`, `GET /dev/mqtt-messages`.
+- Luồng giao hàng **chưa khép kín**: backend gửi được `order`, nhưng không xử lý việc robot tới điểm, lấy hàng, giao xong.
+- Backend **chưa gọi AI**. Kế hoạch luôn là FALLBACK.
+- Database: model có 38 bảng, 29 enum. 24 bảng và 18 enum gốc không có script tạo.
+- Đề xuất dùng simulator ở repo **Simulator-AI** làm chuẩn.
+
+### Lỗi chặn luồng, cần sửa trước
+
+| # | Lỗi | Hậu quả | Nơi |
+| --- | --- | --- | --- |
+| A1 | Frontend lấy mã lỗi từ `code` hoặc `title`; backend và docs/02 đặt ở `type` | Mất mọi mã lỗi. Sai mật khẩu bị coi là hết phiên. Thông báo hiện tiếng Anh vì backend không có `detail` tiếng Việt | `src/services/api/ApiError.js:19`, `apiClient.js:33` |
+| A2 | Đổi enum bằng `ToString().ToUpperInvariant()` làm mất `_`: `INPROGRESS`, `DELIVERYFAILED`, `COMPLETEDBYHUMAN` | Lọc, nhãn, nút sai. `?status=DELIVERY_FAILED` và `IN_PROGRESS` bị trả 400 | `Business/Features/Tasks/Services/TaskReadService.cs:109,120`; `Plans/Services/PlanReadService.cs:137` (và `TryEnums`); `TaskCommandService`, `TripExecutionService`, `IncidentCommandService`, `IncidentReadService` |
+| A3 | Controller truyền `MissionId`, service so với `DispatchPlanTask.Id` | Chuyển đơn và đổi ưu tiên trong kế hoạch luôn 404 | `Business/Features/Plans/Services/PlanCommandService.cs:81,133`; `Api/Controllers/PlansController.cs:31,42` |
+| A4 | `TripExecutionService.ApplyAsync` không được gọi ở đâu | Chuyến không bao giờ chạy hay hoàn thành; robot kẹt ON_TRIP | `Api/Extensions/PlanServiceCollectionExtensions.cs:12` |
+| A5 | Telemetry từ chối `RETURNING`; CHECK ở script 012 cũng chặn | Robot về trạm bị coi là mất kết nối sau 5 giây | `Api/Mqtt/RobotStateSubscriberWorker.cs:59`, `database/scripts/012_extend_telemetry_state.sql` |
+| A6 | Chuyến định kỳ tạo Trip PLANNED, robot ON_TRIP, không ghi outbox | Robot không nhận lệnh, kẹt ON_TRIP | `Business/Features/Schedules/Services/ScheduledRouteDispatchService.cs:48` |
+| A7 | Mã vị trí seed khác engine và simulator (xem 2.5); bản đồ seed là đường thẳng 60×10 m | `nodeId` trong order không tồn tại ở simulator | `Seeder/ReferenceCatalog.cs:39-45`, `ReferenceDataSeeder.cs` |
+| A8 | Trục y: engine hướng xuống, simulator hướng lên; `ScaleY` không lật. F2.json rộng 102 m nhưng khung web 1000 px ứng với 100 m | Robot hiện sai chỗ trên bản đồ | `Api/Contracts/FrontendLiveContracts.cs:85-86`, `sim/simulator/map/F2.json` |
+| A9 | Giao lại không xoá `TripId`; phát lệnh từ chối nhiệm vụ còn `TripId` | Đơn giao lại làm `release` luôn trả PLAN_STALE | `TaskCommandService.RedeliverAsync`, `PlanCommandService.ReleaseCurrentAsync` |
+| A10 | Huỷ/giao lại đơn DELIVERY_FAILED cần log `MISSION_CARGO_RETURNED`, nhưng không code nào ghi log đó | Hai thao tác này luôn 409 | `TaskCommandService.cs:15` |
+| A11 | Gửi robot đi sạc đặt ON_TRIP và phiên QUEUED; `StartAsync`, `CompleteAsync`, `InterruptAsync` không ai gọi, không có lệnh MQTT | Robot kẹt ON_TRIP sau khi bấm Sạc | `Business/Features/ChargingSessions/Services/ChargingSessionService.cs` |
+| A12 | Mẫu Excel: backend đòi đúng tiêu đề `MaYeuCau, Khoa, MaHang…` ở hàng 4 và sheet `_RMMS` có hai dòng khoá; mock dùng tiêu đề tiếng Việt, chấp nhận file không dấu phiên bản | File mẫu của mock bị backend từ chối | `Api/Imports/ExcelImportParser.cs`, `src/mocks/server/handlers/requests.js:143` |
+
+---
+
+## 1. Endpoint
+
+Ký hiệu: **Có** = khớp phần đã đọc; **Lệch** = có đường dẫn nhưng khác; **Thiếu** = chưa có. `=` là khớp. Mọi endpoint đều chịu A1 ở cột mã lỗi, nên cột này chỉ ghi khác biệt thêm.
+Vai trò: O = Operator, S = Supervisor, A = Admin, * = mọi người đã đăng nhập, công khai = không cần token. Đường dẫn gốc `/api/v1`.
+
+Lệch chung: frontend chưa gọi `/auth/refresh` nên hết 30 phút là bị đẩy ra đăng nhập (`Jwt:AccessTokenMinutes`, mặc định 30); `If-Match` không bắt buộc ở plans, chưa có ở task và sự cố; 400 do model validation có `type` mặc định của ASP.NET, không có mã nghiệp vụ.
+
+### 1.1 Xác thực (mock `auth.js`)
+
+| Endpoint | Request | Response | Mã lỗi | Quyền | Lọc tầng | KL | Backend |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `POST /auth/login` | username phân biệt hoa thường (chuẩn: không) | user thiếu `active`, `mustChangePassword`, `hasOpenResetRequest`, `lastLogin`, `fixed`, `isMe`, `protectedReason`; huỷ yêu cầu đặt lại ngay cả khi đăng nhập bằng mật khẩu tạm | = | công khai | – | Lệch | `AuthController.cs:21` |
+| `POST /auth/refresh` | = | = | `AUTH_INVALID_REFRESH_TOKEN` | công khai | – | Có (FE chưa gọi) | `AuthController.cs:56` |
+| `POST /auth/change-password` | = | user thiếu trường như trên | mật khẩu yếu được kiểm trước mật khẩu trùng | * | – | Lệch nhẹ | `AuthController.cs:92` |
+| `POST /auth/forgot-password` | username phân biệt hoa thường | 202 `{message}`, mock `{accepted}` | không loại Admin cố định; có giới hạn theo IP | công khai | – | Lệch | `AuthController.cs:113` |
+| `POST /auth/logout` | body tuỳ chọn | `{ok}` = | = | * | – | Có | `AuthController.cs:123` |
+| `GET /auth/me` | = | thiếu `role` ở gốc (có trong user); thêm `screens` | = | * | – | Lệch nhẹ | `AuthController.cs:152` |
+| `GET /auth/password-rules` | = | `{rules}` =; câu chữ khác mock | = | công khai | – | Có | `AuthController.cs:178` |
+
+### 1.2 Người dùng (mock `users.js`)
+
+| Endpoint | Request | Response | Mã lỗi | Quyền | Lọc tầng | KL | Backend |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `GET /users` | `role` = ; mặc định cắt 20 dòng | `id` GUID (mock: username); `floorName` là mã; `fixed` luôn false; `protectedReason` null | – | A | – | Lệch | `UsersController.cs:181` |
+| `POST /users` | = ; không kiểm mẫu username như mock | 201 `{user,tempPassword}` | `USERS_USERNAME_ALREADY_EXISTS` (mock `USERNAME_TAKEN`); **không chặn ADMIN** (`ADMIN_FIXED`); trùng hoa thường vẫn tạo được | A | tầng phải tồn tại | Lệch | `UsersController.cs:124` |
+| `PUT /users/:id` | id GUID; gửi `floor` cho vai trò khác Operator thì 400 (mock bỏ qua) | `changed` luôn true | không chặn đổi sang ADMIN, tự đổi vai trò (`SELF_ROLE`) | A | – | Lệch | `UsersController.cs:85` |
+| `PATCH /users/:id/status` | id GUID | thêm `changed` | không chặn tự khoá (`SELF_LOCK`) hay khoá Admin cuối cùng; service và repository đều không kiểm | A | – | Lệch | `UsersController.cs:54` |
+| `DELETE /users/:id` | id GUID | `{ok}` =; chỉ khoá, không có DeletedAt nên vẫn hiện | `ADMIN_CANNOT_DELETE_SELF`; Admin 409 (mock 400 `ADMIN_FIXED`) | A | – | Lệch | `UsersController.cs:165` |
+| `POST /users/:id/reset-password` | id GUID | = | `ADMIN_CANNOT_RESET_SELF` (mock `USE_CHANGE_PASSWORD`) | A | – | Lệch | `UsersController.cs:20` |
+| `GET /password-reset-requests` | `status` = | id GUID; giờ theo múi giờ máy chủ | – | A | – | Lệch | `PasswordResetRequestsController.cs:18` |
+| `POST /password-reset-requests/:id/reject` | id GUID | 204 (mock `{ok}`) | 409 NOT_OPEN (mock 404) | A | – | Lệch nhẹ | `PasswordResetRequestsController.cs:39` |
+
+### 1.3 Dữ liệu nền (mock `catalog.js`)
+
+| Endpoint | Request | Response | Mã lỗi | Quyền | Lọc tầng | KL | Backend |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `GET /floors` | = | `shortName` là mã; phân trang rồi bỏ total | – | * | controller không lọc theo tầng Operator | Lệch | `FloorsController.cs:20` |
+| `GET /floors/:code/map` | = | `room`, `ports` null; `corridorY` = giữa khung; A8 | `FLOORS_NOT_FOUND` (mock `NOT_FOUND`) | * | Operator xem tầng khác: danh sách vị trí là của tầng mình | Lệch | `FloorsController.cs:29` |
+| `GET /locations` | `floor`, `kind` =; phân trang | `x`,`y`,`room`,`ports` null; `kindName` khác chữ | – | * | có | Lệch | `LocationsController.cs:18` |
+| `GET /items` | = | `limitedBy` là WEIGHT/VOLUME/POLICY (mock: câu chữ); chỉ hàng đang dùng | – | * | – | Lệch nhẹ | `ItemsController.cs:17` |
+| `GET /mission-types` | = | `description` = PickupKind | – | * | – | Lệch nhẹ | `MissionTypesController.cs:17` |
+| `GET /robot-types` | = | `payloadUnit` luôn kg (CLEAN_BOT là L); màu từ DB khác mock | – | * | – | Lệch | `RobotTypesController.cs:20` |
+| `GET /config` | = | mock: `stopProd, lowBat, schedWait, timeout, levels, w, beta, priorities`; backend: `lowBat` lấy WarningPercent (15, mock 20), `heartbeat`, `scheduleMaxWait`, thiếu `levels`, `w`; thiếu khoá thì lỗi 500 | – | * | – | Lệch | `ConfigurationController.cs:17` |
+| `GET /robots` | `floor` = | `home`, `homeName` rỗng; `slots` 0; `await`, `incident`, `route`, `station` null; `humans` rỗng; ngưỡng pin cứng 20; displayState chỉ suy từ trạng thái DB | – | * | có | Lệch | `RobotsController.cs:27` |
+| `GET /events` | thiếu `since` | Operator luôn nhận rỗng; nội dung lấy từ nhật ký kỹ thuật | – | O,S,A | chặn hết O | Lệch | `EventsController.cs:18` |
+| `GET /dev/state` | = | = nhưng không tác động gì | 404 ngoài Development | * | – | Lệch | `DevelopmentController.cs:31` |
+| `PATCH /dev/state` | = | `aiDown`, `simulateNoShow` không được dùng | 404 ngoài Development | O (mock: *) | – | Lệch | `DevelopmentController.cs:34` |
+
+### 1.4 Tạo nhiệm vụ và import (mock `requests.js`)
+
+| Endpoint | Request | Response | Mã lỗi | Quyền | Lọc tầng | KL | Backend |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `POST /requests/preview` | = ; không trim/hoa hoá mã hàng như mock | thiếu `row`, `requestCode` | dữ liệu sai: backend 400/409; mock **200 `{valid:false,error}`** | O | có | Lệch | `RequestsController.cs:17` |
+| `POST /requests` | hạn đã qua vẫn nhận | 201; `capPerSlot` null, `note` rỗng, `score` null | mock gộp `VALIDATION` + câu tiếng Việt | O | có | Lệch | `RequestsController.cs:49` |
+| `GET /requests/:code` | = | như trên | – | O,S,A | có | Lệch | `RequestsController.cs:64` |
+| `GET /imports/template` | = | tiêu đề, vị trí hàng khác mock (A12) | – | O | khoa mọi tầng | Lệch | `ImportsController.cs:28` |
+| `POST /imports` | `file` = ; ≤ 10 MB, ≤ 600 dòng | dòng thiếu tên khoa, món, loại, điểm lấy; `weightKg` 0; mã yêu cầu lặp trong file bị loại (mock cho phép nhiều dòng cùng mã); ưu tiên trống bị loại | `IMPORT_FILE_INVALID`, `IMPORT_TEMPLATE_INVALID`… (mock `IMPORT_NOT_XLSX`, `IMPORT_NO_HEADER`…) | O | có, từng dòng | Lệch | `ImportsController.cs:37` |
+| `POST /imports/sample` | = | 10 dòng giống nhau, không có dòng lỗi như mock | 404 ngoài Development | O | có | Lệch | `DevelopmentController.cs:95` |
+| `GET /imports/:id` | id GUID (mock DR-001) | không kiểm lại hạn giao | 404 không body (mock `IMPORT_NOT_FOUND`) | O,S,A | có | Lệch | `ImportsController.cs:54` |
+| `POST /imports/:id/commit` | id GUID | `fileName` luôn "Import.xlsx"; không chặn khi 0 dòng hợp lệ | `IMPORT_STALE`…; thiếu `IMPORT_NO_VALID_ROWS` | O, người tạo lô | có | Lệch | `ImportsController.cs:67` |
+| `DELETE /imports/:id` | id GUID | 204 (mock `{ok}`) | 403/404/409 (mock luôn ok) | O, người tạo lô | có | Lệch nhẹ | `ImportsController.cs:61` |
+| `GET /imports` | `status`,`from`,`to`; docs/02 dùng `date` | gồm cả DRAFT (mock chỉ đã tạo); `by` rỗng; đơn lẻ: chưa kiểm | – | O,S,A | có | Lệch | `ImportsController.cs:17` |
+| `GET /hospital-files` | = | `rows` 0 | – | O,S,A (mock O) | không | Lệch | `HospitalFilesController.cs:17` |
+| `POST /hospital-files/:id/import` | id GUID | file bị đánh dấu đã import ngay khi tạo nháp (mock: khi commit) | `HOSPITAL_FILE_ALREADY_IMPORTED` | O | dòng | Lệch | `HospitalFilesController.cs:21` |
+
+### 1.5 Hàng chờ và nhiệm vụ (mock `tasks.js`)
+
+| Endpoint | Request | Response | Mã lỗi | Quyền | Lọc tầng | KL | Backend |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `GET /tasks/queue` | `filter` thiếu lọc theo loại việc | thiếu 3 tab loại việc; A2 làm tab run/fail thiếu; `score` hiện cả đơn đang chạy; `oldestWait` tính mọi đơn; `part/parts` 1/1; `robotId`, `slot`, `capPerSlot` null; không xếp chờ → thất bại → đang chạy | – | O,S,A | có | Lệch | `TasksController.cs:20` |
+| `GET /tasks/:id` | mã hoặc GUID | không có `score`, `unit`; REDELIVER không bao giờ có trong `actions`; `onboard` false | `TASK_NOT_FOUND` | O,S,A | có | Lệch | `TasksController.cs:57` |
+| `PUT /tasks/:id` | hạn đã qua vẫn nhận | `changed` luôn true; không lập lại kế hoạch | `TASK_NOT_PENDING` =; `TASK_ITEM_CONFIGURATION_INVALID` khi vượt ngăn (mock `VALIDATION`) | O | có | Lệch | `TasksController.cs:75` |
+| `POST /tasks/:id/cancel` | `reason` bắt buộc (mock tuỳ chọn) | thêm `changed` | A10; mock `TASK_NOT_CANCELLABLE` | O | có | Lệch | `TasksController.cs:80` |
+| `POST /tasks/:id/redeliver` | = | A9; không nâng NORMAL → HIGH; cảnh báo 2 lần thất bại bị bỏ | A10; mock `TASK_NOT_FAILED`, `CARGO_ON_ROBOT` | O | có | Lệch | `TasksController.cs:85` |
+| `GET /tasks` | A2 với status có `_`; `robotId` GUID | phân trang, DTO khác taskDto | – | O,S,A | có | Lệch (màn B) | `TasksController.cs:49` |
+| `GET /tasks/{id}/timeline` | chỉ GUID | chỉ có lịch sử trạng thái, thiếu tới khoa/cảm biến | – | O,S,A | có | Lệch (màn B) | `TasksController.cs:67` |
+
+### 1.6 Điều phối và chuyến (mock `plans.js`, `trips.js`)
+
+| Endpoint | Request | Response | Mã lỗi | Quyền | Lọc tầng | KL | Backend |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `GET /plans/current` | S/A phải có `floor` | 204 =; `late`, `battery`, `weightKg`, `due`, `stopSeconds`, `itemText` là hằng; `lateRows`, `busy` rỗng; `slots` = số đơn; `auto` false; `moveTargets` chỉ robot đã có chuyến, không xét loại | – | O,S,A | có | Lệch | `PlansController.cs:91` |
+| `POST /plans` | = | 201; chỉ FALLBACK | không có `NO_PENDING_TASKS`, tạo kế hoạch rỗng. Thay nháp cũ trong cùng SaveChanges với unique index một nháp/tầng: cần chạy thử | O | có | Lệch | `PlansController.cs:20` |
+| `PATCH /plans/current/tasks/:taskId` | mã robot = | – | **A3 luôn 404** | O | có | Lệch (hỏng) | `PlansController.cs:31` |
+| `PATCH /plans/current/tasks/:taskId/priority` | = | chỉ đổi trong kế hoạch, không đổi nhiệm vụ | **A3 luôn 404** | O | có | Lệch (hỏng) | `PlansController.cs:42` |
+| `DELETE /plans/current/trips/:robotId` | = | planDto như trên | `PLAN_TASK_NOT_FOUND` (mock `NOT_FOUND`) | O | có | Lệch | `PlansController.cs:51` |
+| `DELETE /plans/current` | = | 204 (mock `{ok}`) | 404 khi không có nháp (mock ok) | O | có | Lệch nhẹ | `PlansController.cs:60` |
+| `POST /plans/current/release` | = | `by` rỗng | `PLAN_STALE` **không kèm `plan`**, không lập lại; `PLAN_HAS_NO_ASSIGNED_TASKS` (mock `PLAN_EMPTY`) | O | có | Lệch | `PlansController.cs:69` |
+| `GET /plans` | phân trang | gồm cả nháp và đã bỏ (mock chỉ đã phát); `by` rỗng; `result` là trạng thái | – | O,S,A | có | Lệch | `PlansController.cs:100` |
+| `GET /plans/{planId}` | GUID | dạng planDto | – | O,S,A | có | Lệch (màn B) | `PlansController.cs:108` |
+| `GET /trips` | A2 với `IN_PROGRESS`; thiếu `kind` | `stops` rỗng, `slots` null, robot giả (pin 0); A2 làm chuyến đang chạy biến mất | – | O,S,A | có | Lệch | `TripsController.cs:17` |
+| `GET /trips/{tripId}` | GUID | có điểm dừng; trạng thái ngăn suy từ nhiệm vụ, không phải cảm biến | – | O,S,A | có | Lệch (màn B) | `TripsController.cs:25` |
+
+### 1.7 Sự cố (mock `incidents.js`)
+
+| Endpoint | Request | Response | Mã lỗi | Quyền | Lọc tầng | KL | Backend |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `GET /incidents` | `filter` chỉ hiểu `open`; mặc định là tất cả (mock `open`) | id GUID; thiếu `type`, `category`; số liệu chỉ tính trên trang; nhãn tiếng Anh | – | O,S,A | có, gồm sự cố không tầng | Lệch | `IncidentsController.cs:17` |
+| `GET /incidents/:id` | GUID | `human`, `self` null; `decision` luôn có; `operators` rỗng; `departmentName` "—"; nhãn là mã | – | O,S,A | có | Lệch | `IncidentsController.cs:35` |
+| `POST /incidents/:id/actions` | FE gửi `robotId`, backend nhận `targetRobotId`; ACCEPT khi đề xuất HUMAN không đòi `assignee`; không có FAIL | `{alertId,status,phase}` (mock `{incident,messages}`); REASSIGN, CHARGE, MAINTENANCE chỉ đổi phase | `ACTION_NOT_ALLOWED` =; mock còn `INCIDENT_CLOSED`, `INCIDENT_WRONG_PHASE` | O | có | Lệch | `IncidentsController.cs:45` |
+| `GET /incidents/stats` | = | = về ý, theo phút | – | O,S,A | có | Có | `IncidentsController.cs:26` |
+| `GET /dev/scenarios` | = | 11 mã; thiếu B3, B7, B1 hai nhánh; nhãn tiếng Anh; `forward` rỗng | 404 ngoài Development | * | có | Lệch | `DevelopmentController.cs:38` |
+| `POST /dev/scenarios` | `robotId` là mã | chỉ ghi Alert, không điều khiển Webots; `messages` là chuỗi (mock `{message,kind}`) | `DEV_SCENARIO_*` | O | có | Lệch | `DevelopmentController.cs:68` |
+
+Nghiệp vụ còn thiếu: **không có bộ phát hiện sự cố nào**; `IncidentCommandService.CreateAsync` chỉ được gọi từ `/dev/scenarios` (lịch trễ và lỗi gửi MQTT tự thêm Alert). `CargoState` gán cứng: B1 = ONBOARD, trong khi docs/03 định nghĩa B1 là hàng **chưa** lên robot, B2 là **đã** lên. Thiếu loại CONGESTION, WRONG_WAY, NO_ROUTE, MEET; B4 gán OBSTACLE thay vì NO_ROUTE.
+
+### 1.8 Endpoint docs/02 cho màn kiểu B
+
+Frontend chưa gọi nhóm này; cột response nêu điểm phải chú ý khi chuyển sang kiểu A.
+
+| Endpoint | Request | Response | Mã lỗi | Quyền | Lọc tầng | KL | Backend |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `POST /floors` | `code,name,description` | FloorResponse | `FLOORS_DUPLICATE_CODE` | A | – | Có | `FloorsController.cs:65` |
+| `PUT /floors/{floorCode}` | `backgroundImagePath` là đường dẫn; chưa có tải ảnh | – | `MAP_NOT_PUBLISHED` | A | – | Lệch | `FloorsController.cs:82` |
+| `DELETE /floors/{floorCode}` | | | `FLOOR_IN_USE` | A | – | **Thiếu** | – |
+| `POST /floors/{floorCode}/map-versions` | JSON ≤ 2 MB | trả lỗi D1, vị trí bị ảnh hưởng D2 | chỉ có `title` | A | – | Có | `MapsController.cs:35` |
+| `GET /floors/{floorCode}/map-versions` | phân trang | – | – | A | – | Có | `MapsController.cs:21` |
+| `POST /floors/{floorCode}/map-versions/{versionId}/publish` | = | = | 409 kèm mã vị trí, không có `type` | A | – | Có | `MapsController.cs:105` |
+| `PATCH /floors/{floorCode}/edges/{edgeId}` | GUID cạnh, nhưng API bản đồ không trả cạnh | 204 | – | A | – | Lệch | `MapsController.cs:144` |
+| `POST /floors/{floorCode}/maintenance` | = | fallback và lịch chưa xét chế độ bảo trì tầng | – | A | – | Lệch | `MapsController.cs:177` |
+| `POST /locations` | thêm khối chargingStation | – | `LOCATIONS_*` | A | – | Có | `LocationsController.cs:41` |
+| `PUT /locations/{code}` | không đổi tầng; số cổng sửa ở API trạm | – | – | A | – | Lệch nhẹ | `LocationsController.cs:64` |
+| `PATCH /locations/{code}/status` | = | 409 kèm `references` | `LOCATIONS_IN_USE` | A | – | Có | `LocationsController.cs:84` |
+| `DELETE /locations/{code}` | | | `LOCATION_IN_USE` | A | – | **Thiếu** | – |
+| `GET /charging-stations` | phân trang | id GUID, robot GUID kèm mã | – | * | có | Có | `ChargingStationsController.cs:17` |
+| `PATCH /charging-stations/{code}` | = | – | `CHARGING_STATIONS_CAPACITY_IN_USE` | A | – | Có | `ChargingStationsController.cs:32` |
+| `PUT /robot-types/{type}` | = | docs/02: ngăn × tải ≤ tải trọng; luật trong service chưa kiểm | `ROBOT_TYPES_SLOTS_IN_USE` | A | – | Có | `RobotTypesController.cs:35` |
+| `GET /robots/{id}` | **chỉ GUID**, mà `GET /robots` trả mã | DTO nội bộ | `ROBOTS_NOT_FOUND` | * | có | Lệch | `RobotsController.cs:71` |
+| `GET /robots/{id}/history` | GUID | – | – | * | có | Lệch | `RobotsController.cs:155` |
+| `POST /robots` | không có ghi chú | 201 | `ROBOTS_*` | A | – | Lệch | `RobotsController.cs:191` |
+| `PUT /robots/{id}` | GUID; không có cột ghi chú | – | – | A | – | Lệch | `RobotsController.cs:256` |
+| `DELETE /robots/{id}` | GUID | 204 | `ROBOTS_ON_ACTIVE_TRIP` | A | – | Lệch nhẹ | `RobotsController.cs:307` |
+| `POST /robots/{id}/suspend` | GUID | 204, không gửi MQTT | `ROBOTS_ALREADY_SUSPENDED` | O,A | có | Lệch | `RobotsController.cs:341` |
+| `POST /robots/{id}/resume` | GUID | 204, không gửi MQTT | `ROBOTS_NOT_SUSPENDED` | O,A | có | Lệch | `RobotsController.cs:376` |
+| `POST /robots/{id}/charge` | GUID | **A11** | `ROBOTS_NOT_AVAILABLE` | O | có | Lệch (hỏng) | `RobotsController.cs:413` |
+| `POST /robots/{id}/maintenance` | GUID | 204, không gửi MQTT | `ROBOTS_ON_ACTIVE_TRIP` | O | có | Lệch | `RobotsController.cs:460` |
+| `POST /robots/{id}/back-to-service` | GUID | 204, không gửi MQTT | `ROBOTS_NOT_IN_MAINTENANCE` | O | có | Lệch | `RobotsController.cs:501` |
+| `POST /items` | `capacityLimitReason` ≤ 20 ký tự | – | `ITEMS_CAPACITY_INVALID` | A | – | Lệch nhẹ | `ItemsController.cs:28` |
+| `PUT /items/{code}` | như trên | – | – | A | – | Lệch nhẹ | `ItemsController.cs:47` |
+| `PATCH /items/{code}/status` | = | – | – | A | – | Có | `ItemsController.cs:68` |
+| `PUT /mission-types/{type}` | = | – | `MISSION_TYPES_*` | A | – | Có | `MissionTypesController.cs:22` |
+| `PATCH /mission-types/{type}/status` | = | – | `MISSION_TYPES_ACTIVE_WORK_EXISTS` | A | – | Có | `MissionTypesController.cs:39` |
+| `PUT /config` | 18 trường bắt buộc, tên khác `GET /config` | – | `CONFIG_INVALID_REQUEST` | A | – | Lệch | `ConfigurationController.cs:22` |
+| `GET /schedules` | – | mảng, không phân trang; chỉ trả tầng theo claim (S, A: mọi tầng) | – | O,S,A | có | Lệch nhẹ | `SchedulesController.cs:16` |
+| `POST /schedules` | `missionTypeCode, daysOfWeek, runTime, stops` (docs/02 `missionType, time, recurrence`) | – | 400 không có mã | O | có | Lệch | `SchedulesController.cs:20` |
+| `PUT /schedules/{id}` | như trên | – | 400 không có mã | O | có | Lệch | `SchedulesController.cs:29` |
+| `PATCH /schedules/{id}/status` | `isActive` | – | – | O | có | Lệch nhẹ | `SchedulesController.cs:38` |
+| `POST /schedules/{id}/run` | bắt buộc header `Idempotency-Key`; A6 | – | `SCHEDULE_RUN_IN_PROGRESS` | O | có | Lệch (hỏng) | `SchedulesController.cs:56` |
+| `DELETE /schedules/{id}` | = | 204 | `SCHEDULE_HAS_OPEN_RUN` | O | có | Có | `SchedulesController.cs:47` |
+| `GET /charging-sessions` | `robotId` GUID | phân trang | – | O,S,A | có | Lệch nhẹ | `ChargingSessionsController.cs:16` |
+| `GET /dashboard/overview` | – | số đếm tổng, không theo tầng | – | S | – | Có | `DashboardController.cs:14` |
+| `GET /reports/operations` | `from`,`to` bắt buộc | theo khoảng thời gian | có giới hạn khoảng | S | `floor` | Có | `ReportsController.cs:16` |
+| `GET /reports/operations/export` | csv/xlsx | = | = | S | `floor` | Có | `ReportsController.cs:25` |
+| `GET /reports/robot-performance` | | | | S | | **Thiếu** | – |
+| `GET /logs` | phân trang | – | = | S,A | – | Có | `LogsController.cs:16` |
+| `GET /logs/export` | = | csv | `LOG_EXPORT_LIMIT_EXCEEDED` | S,A | – | Có | `LogsController.cs:25` |
+| `GET /dev/mqtt-messages` | | 80 tin | | A | | **Thiếu** | – |
+
+Có ở backend, không có trong docs/02: `POST /robots/{id}/commands` (STOP, RESUME), `GET /health/database`, và `WeatherForecast` mẫu nên xoá.
+
+### 1.9 SignalR `/hubs/ops`
+
+| Sự kiện docs/02 | Backend |
+| --- | --- |
+| `robot.updated` | Có, sau mỗi state. `id` là GUID, `status` là trạng thái thô của robot (MOVING…), thiếu activity/await |
+| `task.updated`, `queue.changed`, `trip.updated` | Có. `trip.updated` chưa bao giờ bắn (A4); enum mất `_` (A2); ở sự cố `robotId` bị gán bằng `TripId` (`IncidentCommandService.ApplyActionAsync`) |
+| `incident.created`, `incident.updated` | Có, chỉ từ API |
+| `event.logged` | Có |
+| `plan.drafted`, `import.received`, `passwordReset.requested`, toast | **Thiếu** |
+
+`JoinFloor` kiểm quyền tầng đúng. Mỗi tin bọc `{eventId, occurredAt, type, floor, data}`. Token lấy từ query `access_token`, đúng chuẩn SignalR. CORS chưa `AllowCredentials`, nên khi chạy dev hãy đi qua proxy Vite. Frontend chưa cài `@microsoft/signalr`; `realtimeClient.js` còn TODO.
+
+---
+
+## 2. Database
+
+### 2.1 Bảng trong EF model (38)
+
+| Nguồn tạo | Bảng |
+| --- | --- |
+| **Gốc, không có script (24)** | Roles, Users, ActivityLogs, Zones, MapVersions, MapNodes, MapEdges, Locations, ChargingStations, ChargingSessions, RobotTypes, Robots, TelemetrySnapshots, MissionTypes, Items, Batches, Missions, MissionStatusHistory, Trips, TripStops, MissionSchedules, MissionScheduleStops, Alerts, SystemSettings |
+| 001 | RefreshTokens |
+| 003 | MissionTypePickupLocations |
+| 005 | Requests, BatchRows |
+| 006 | HospitalFiles |
+| 008 | DispatchPlans, DispatchPlanTrips, DispatchPlanStops, DispatchPlanTasks |
+| 009 | RobotCommandOutbox |
+| 010 | AlertTimelineEntries, AlertMissions |
+| 011 | MissionScheduleRuns |
+| 014 | PasswordResetRequests |
+
+### 2.2 Enum PostgreSQL (29)
+
+- **Gốc (18):** alert_category, alert_severity, alert_status, batch_source, charging_session_status, location_kind, map_version_status, mission_fail_reason, mission_mode, mission_priority, mission_status, node_type, robot_state, station_status, trip_status, trip_stop_action, trip_stop_status, zone_mode.
+- **Do script tạo (11):** batch_status (005); dispatch_plan_status, dispatch_plan_source, dispatch_plan_task_status (008); robot_command_outbox_status (009); incident_phase, incident_cargo_state, incident_action, incident_timeline_event_type (010); schedule_run_status (011); password_reset_request_status (014).
+
+### 2.3 Script 001–015 so với model
+
+| Script | Nội dung | Trong model |
+| --- | --- | --- |
+| 001 | RefreshTokens | Có; CHECK chỉ ở SQL |
+| 002 | Cột thông số RobotTypes | Có |
+| 003 | Cột Items, MissionTypes.IsActive, điểm lấy | Có; CHECK chỉ ở SQL |
+| 003 template | Mẫu ghi chú, không chạy | – (trùng số 003) |
+| 004 | Dữ liệu tham chiếu | Không đổi schema |
+| 005 | Users.ZoneId, Batches, Requests, BatchRows, snapshot | Có; CHECK chỉ ở SQL |
+| 006, 007 | HospitalFiles, Batches.ZoneId | Có |
+| 008 | Kế hoạch điều phối | Có; **unique một nháp mỗi tầng** và phần lớn CHECK chỉ ở SQL; thiếu `HasPostgresEnum` ×3 |
+| 009, 013 | Outbox, STOP/RESUME | Có; thiếu `HasPostgresEnum` |
+| 010 | Sự cố | Có |
+| 011 | Lượt chạy lịch, sạc QUEUED | Có; thiếu `HasPostgresEnum` schedule_run_status; khai báo charging_session_status thiếu QUEUED; unique index lọc chỉ ở SQL |
+| 012 | Cột telemetry | Có; CHECK chỉ ở SQL |
+| 014 | Mật khẩu tạm, yêu cầu đặt lại | Có; unique một OPEN mỗi người chỉ ở SQL |
+| 015 | Vòng đời robot | Có |
+
+### 2.4 Dựng database mới, trống
+
+> **Đã thay bằng quyết định 9 ở mục 6.3** (000 là dump thật; dựng mới chạy 000 rồi 016+). Phần dưới giữ làm tư liệu khảo sát.
+
+`dotnet ef dbcontext script` **không dùng trực tiếp được**: thiếu 5 enum và giá trị QUEUED, thiếu nhiều CHECK và unique index lọc, và có extension `supabase_vault`. Nếu sinh ra thì chỉ để tham khảo.
+
+**Đề xuất:** viết `000_baseline_schema.sql` là trạng thái **ngay trước 001**:
+
+1. `000`: 18 enum gốc (charging_session_status = CHARGING, COMPLETED, INTERRUPTED), 24 bảng, không có cột/khoá/index do 001–015 thêm. `ChargingSessions.StartedAt` NOT NULL, có index `UX_ChargingSessions_OneActive` cũ.
+2. `001, 002, 003, 005 … 015` theo thứ tự.
+3. Script mới `016+` cho phần thiếu ở 2.6, kèm Entities, DbContext, enum.
+4. Seeder `--apply` (chạy sau khi đủ cột, vì Seeder dùng model mới nhất).
+5. Dữ liệu của `004`: chạy sau Seeder (nó đòi đủ 16 mặt hàng và vị trí), **hoặc** chuyển vào Seeder và bỏ 004 khi dựng mới.
+
+Không tạo baseline "đầy đủ" rồi chạy 001–015: 001, 003, 005–009 sẽ lỗi trùng.
+
+Bẫy cần nhớ:
+- 001 và 014 `REVOKE` từ role `anon`, `authenticated`: có trên Supabase, không có trên PostgreSQL thường.
+- RLS: database chung đã bật cho cả 38 bảng (kiểm 30/11/2026); bảng mới phải tự bật.
+- 011 thêm giá trị enum trong transaction riêng; giữ nguyên thứ tự COMMIT.
+- Kiểu `text`/`varchar` và NOT NULL của bảng gốc chỉ suy được từ model; nếu nhóm có `pg_dump --schema-only` của database cũ thì nên đối chiếu.
+- Supabase MCP chỉ đọc không chạy được DDL; chạy script bằng `psql` 17.12 (xem 5.1).
+
+### 2.5 Seeder so với frontend
+
+| Mục | Frontend | Seeder |
+| --- | --- | --- |
+| Trạm sạc | `F2-CS-PH`, `F2-CS-ST`, `F2-CS-WS` | `F2-CHARGE-MED`, `F2-CHARGE-SUP`, `F2-CHARGE-WASTE` |
+| Điểm rác, hành lang | `F2-WP-1`, `F2-COR-1` | `F2-WASTE-01`, `F2-CORRIDOR-01` |
+| Toạ độ | Theo bản vẽ, 10 px = 1 m | Đường thẳng, cách 2 m |
+| Màu robot | Biến CSS `--r-med`… | Mã hex khác |
+| Tên `TH-CEFT` | Ceftriaxone 1 g (tiêm) | Ceftriaxone 1 g |
+| Cảnh báo pin | 20% | WarningPercent 15, MinDispatch 20 |
+| Robot | 9 chiếc (5 ở F2, 4 ở F3) | Không có |
+| Tài khoản mẫu | 5 | Không có (chỉ `--create-admin`) |
+| Điểm lấy, kg, tải | Đủ | Chỉ có ở 004 |
+| Nhiệm vụ, chuyến, sự cố, hộp thư, lịch, nhật ký | Có | Không có |
+
+### 2.6 Cột và bảng còn thiếu
+
+**Đã có sẵn** (chỉ thiếu dữ liệu): kg mỗi đơn vị `Items.KgPerUnit`, quy cách `Packaging`, sức chứa `MaxQtyPerSlot`; số ngăn `RobotTypes.Slots`, tải mỗi ngăn `MaxLoadPerSlotKg`, tải trọng `MaxPayloadKg`, kích thước ngăn, `SpeedMs`, `HomeStationType`. 004 chỉ điền kích thước và tải cho MED_CART, SUPPLY_CART; **tốc độ** cả 4 loại và tải 40 kg (WASTE), 12 L (CLEAN) chưa có.
+
+| Cần cho frontend | Hiện trạng | Đề xuất |
+| --- | --- | --- |
+| Hình chữ nhật phòng, CorridorY, mét/px | Không có | Cột `RectX/Y/W/H` ở Locations; `CorridorY` ở MapVersions |
+| Đơn vị tải trọng (kg/L), thể tích ngăn | Không có | `RobotTypes.PayloadUnit`, `SlotLiters` |
+| Lý do giới hạn dạng câu | Chỉ WEIGHT/VOLUME/POLICY | `Items.CapacityLimitNote` |
+| Ghi chú robot | Không có | `Robots.Note` |
+| Xoá mềm user, Admin cố định | Không có | `Users.DeletedAt`, `IsFixed`; unique username không phân biệt hoa thường |
+| Trạng thái robot chi tiết | Chỉ 6 trạng thái | Suy từ telemetry mới nhất; cho phép `RETURNING` |
+| Ngăn và cảm biến | Không có | Bảng `RobotCompartments` (câu hỏi 19) |
+| Loại chuyến | Không có | Enum `trip_kind`: DELIVERY, REASSIGN, WASTE, CLEAN |
+| Đơn còn trên robot, số lần hỏng | Suy từ log | `Missions.OnboardSince`, `ReturnedAt`, `FailCount` |
+| Bộ đếm giờ A1, A2, A5 | Không có | Hạn chờ ở TripStops để khởi động lại backend không mất |
+| Mã ngắn sự cố, kế hoạch (SC-014…) | GUID | `Alerts.AlertCode`, `DispatchPlans.PlanCode` |
+| Người được cử, robot thay thế | Trong PayloadJson | Cột ở Alerts |
+| Ghi đồng thời | Chỉ DispatchPlans | `Version` ở Missions, Alerts |
+| Nhật ký theo tầng | Không có | `ActivityLogs.ZoneId` và nội dung hiển thị |
+| Điểm AI, lý do | Không có | Cột score ở DispatchPlans, explain ở DispatchPlanTasks |
+| Lệnh MQTT khác (CANCEL, RETURN, sạc…) | Outbox chỉ DISPATCH_TRIP, STOP, RESUME | Script nới CHECK |
+| 80 tin MQTT | Không có | Bộ nhớ là đủ |
+
+`docs/RMMS_Database_v2.dbml` là **thiết kế thứ ba**: trạng thái chữ thường (pending, idle, active), có Sites, SystemConfig, PriorityLevels, RecoveryPolicies; không có ngăn, Items, DispatchPlans. Nó trái với trạng thái FinalDB mà mock, docs/02 và backend đang dùng. Xem câu hỏi 7.
+
+---
+
+## 3. MQTT
+
+### 3.1 So sánh
+
+| Mục | docs/01, docs/02, engine | Backend: hợp đồng | Backend: code | Backend: `webots/` | Simulator-AI v0.4 |
+| --- | --- | --- | --- | --- | --- |
+| `order` | stops, compartments, `expectedKg`, `addStop` RETURN | stops, compartments | như hợp đồng, QoS 1 | không nhận | nhận; `path` tuỳ chọn |
+| Hành động giao | DROP | DROP | DROP | – | DELIVER (code nhận cả DROP) |
+| `command` | CLOSE_AND_CONTINUE, dừng, tiếp tục, sạc, bảo trì | STOP, RESUME | STOP, RESUME | STOP, RESUME | STOP, RESUME |
+| RESUME | chạy tiếp | giữ IDLE | chỉ gửi | giữ IDLE | chạy tiếp lệnh dở |
+| CANCEL, CONFIRM, EXTEND, RECOVER, FAULT | – | – | – | – | có, gửi qua **`order`** |
+| `state` | status FinalDB | 5 status | chỉ nhận 5 status | IDLE, MOVING | 6 status (thêm RETURNING), `floor`, `error`, `compartments`, `wait` |
+| QoS state | – | 1 | đăng ký 1 | 1 | 0 |
+| Sự kiện | trong `state`: ARRIVED, COMPARTMENT_EMPTY, BUTTON_PRESSED, STOP_COMPLETED | trong `state`: ARRIVED, STOP_COMPLETED, COMPLETED | **không đọc** | không | topic **`event`**: SLOT, STOP_DONE, PICKUP_SHORT, NOT_RECEIVED, PICKUP_FAILED, DELIVERY_FAILED, BATTERY_LOW, BATTERY_CRITICAL, RECOVERED, COMMAND_DONE |
+| `alert` | có | có (chưa làm) | không | không | không |
+| `connection` + last will | – | – | không đọc | không | có, retain |
+| Robot | 9 | MED-01 | mọi mã | 1 E-puck | 5 robot F2 + y tá giả |
+| Bản đồ | F2, F3 | 3 node | published map | 3 node, lệch −2 m | F2 đủ điểm |
+
+### 3.2 Chỗ lệch phải xử lý
+
+1. Backend phải đọc `event` và `connection`, gọi `TripExecutionService` (A4), nhận `RETURNING` (A5).
+2. `StopCompleted` và `Complete` đòi mọi nhiệm vụ COMPLETED, nên chuyến có một đơn giao hụt sẽ **không kết thúc được**. Phải thêm nhánh DELIVERY_FAILED và RETURN.
+3. `mapVersionId`: backend gửi GUID, simulator bỏ qua. Hợp đồng backend lại đòi kiểm.
+4. Outbox SENT chỉ nghĩa là broker đã nhận; `COMMAND_DONE` chưa được dùng.
+5. Backend nhận state trễ, sai thứ tự vẫn ghi đè; ghi telemetry từng giây từng robot vào Supabase (9 robot ≈ 780.000 dòng mỗi ngày), cần lấy mẫu hoặc dọn.
+6. Heartbeat backend dùng cấu hình `Mqtt:HeartbeatTimeoutSeconds`, không dùng SystemSettings mà Admin sửa.
+
+Lỗi phía simulator:
+- Thời gian chờ theo tiền tố `MAU`, nhưng mã mẫu là `XN-` nên chờ 180 giây thay vì 120. Backend nên gửi `timeoutSec` cho từng điểm.
+- `order` mới ghi đè `order` đang chạy; không chặn trùng `orderId`.
+- `commandId` trùng thì bỏ qua nhưng không gửi lại COMMAND_DONE.
+- `state` gửi theo giờ mô phỏng; Webots chạy chậm hơn thời gian thực dễ quá 5 giây.
+- Mất điện giữa chừng: event gửi khi offline bị bỏ, không gửi lại.
+- Giao hụt: hàng theo robot về trạm sạc, không có điểm RETURN. Không có nút bấm (A3), không phát hiện lấy nhầm (A4).
+- Robot rác và robot lau không có ngăn nên mỗi điểm đứng cứng 5 giây; `ROUTE_POINT` chạy được vì code chỉ xét tiền tố PICK.
+
+### 3.3 Đề xuất
+
+**Lấy `sim/simulator` làm chuẩn.** Lý do: nhận order, đủ 5 robot F2 lấy từ engine, cảm biến ngăn, pin, last will, y tá giả để thử A1/A5. `webots/` trong backend chỉ là bản thử một robot, không nhận order; giữ lại để tham khảo, **không chạy cùng lúc** vì cả hai dùng client id `webots-MED-01`, broker sẽ đá nhau.
+
+Hợp đồng chung đề xuất (sửa cả hai file):
+- Giữ topic `event`; backend ánh xạ: state chuyển AT_STOP → ARRIVED; SLOT (DELIVER, trống) → COMPARTMENT_EMPTY; STOP_DONE → STOP_COMPLETED; DELIVERY_FAILED/PICKUP_SHORT/BATTERY_* → sự cố. Tên sự kiện docs/02 giữ ở tầng backend và SignalR.
+- Action thống nhất `DROP`. Lệnh CANCEL, CONFIRM, EXTEND, RECOVER, FAULT chuyển sang `command`, có `commandId`.
+- Backend gửi `path`, `timeoutSec`, `graceSec`, `expectedKg`; thêm `RETURN`.
+- Backend bật theo dõi broker để tạo một BROKER_DOWN.
+
+---
+
+## 4. AI scheduler
+
+**Backend chưa gọi AI.** Không có HttpClient hay cấu hình URL; `DispatchPlanSource.Ai` không được gán ở đâu. `POST /plans` gọi thẳng `CreateFallbackAsync`.
+
+| Mục | contracts/ai-api.md | Code AI | Frontend/backend cần |
+| --- | --- | --- | --- |
+| Ưu tiên | URGENT, NORMAL | thêm HIGH | NORMAL, HIGH, URGENT |
+| Trọng số | 3 / 1 | 3 / 2 / 1 | 6 / 3 / 1 (gửi qua `config.priorityWeight`) |
+| Mục tiêu | phút trễ × trọng số + mét ÷ 100 | như vậy | trễ trước, rồi Σ trọng số × giờ giao + β × quãng đường; GRACE 60 s |
+| Cùng điểm lấy (BR-10) | không nói | `onePickupPerTrip` mặc định **false** | phải gửi `true` |
+| Số ngăn (BR-11), loại robot (BR-13) | có | có (`slots` tối thiểu 1) | = |
+| Cùng tầng (BR-12) | không | không | gọi riêng từng tầng |
+| Tải kg | không | không | ngăn đã đảm bảo khi tách đơn |
+| Robot | chỉ rảnh | bỏ robot pin < 20 | AVAILABLE, kết nối, không chờ tạm ngưng |
+| `distances` | Dijkstra | = | backend **chưa có** Dijkstra; phải viết, bỏ cạnh đang khoá |
+| Kết quả | `DELIVER` | = | đổi sang `DROP` |
+| Thời gian đứng | 30 s (Webots: 6) | 30 | 60 s ở điểm lấy |
+
+Phương án dự phòng:
+1. `GET /health` chỉ để hiển thị; quyết định dựa vào `POST /plan`, timeout 5 giây (contracts).
+2. Lỗi mạng, timeout, 400, 500, JSON sai, hoặc kế hoạch phạm BR-10/11/12/13 → dùng `CreateFallbackAsync`, ghi `FALLBACK`, tạo **một** sự cố AI_DOWN, tự đóng khi AI trả lời lại.
+3. Không gọi HTTP khi đang giữ transaction: đọc dữ liệu → gọi AI → mở transaction, kiểm lại, ghi.
+4. Nối `aiDown` của `/dev/state` để demo E3.
+
+Cần sửa trong fallback: chọn robot **gần điểm lấy nhất** (docs/01 mục 7; hiện lấy theo mã), lọc pin ngay khi lập (hiện chỉ chặn < 20% lúc phát nên thành PLAN_STALE), tính ETA và quãng đường, xét chế độ bảo trì tầng.
+
+---
+
+## 5. Cách chạy trên Windows
+
+### 5.1 Máy hiện tại
+
+| Thành phần | Trạng thái |
+| --- | --- |
+| Mosquitto | Cài ở `D:\Mosquitto\`, service `mosquitto` **đang chạy**, tự khởi động, nghe 127.0.0.1 và ::1, cổng 1883. Không có trong PATH |
+| Webots | R2025a ở `D:\Webots\`. Không có trong PATH |
+| .NET SDK | 8.0.428 (khớp `global.json`), 9.0.301 |
+| Node | 22.16.0 |
+| Python | 3.14.5, bản WindowsApps. Có `paho-mqtt`; **chưa có Pillow** (chỉ cần khi sinh lại world). Python mà Webots dùng: chưa kiểm |
+| Docker | Có client; chưa kiểm daemon |
+| PostgreSQL client | `pg_dump`, `psql`, `pg_restore` 17.12 ở `C:/Program Files/PostgreSQL/17/bin` (không trong PATH, không có service server) |
+| supabase CLI | Không có |
+
+### 5.2 Lệnh
+
+| Phần | Thư mục | Lệnh | Cổng |
+| --- | --- | --- | --- |
+| MQTT | – | Đã chạy sẵn. Xem tin: `& 'D:\Mosquitto\mosquitto_sub.exe' -t 'rmms/#' -v` | 1883 |
+| Backend | repo BE | `dotnet run --project RobotMissionMS.Api --launch-profile http` | 5224 (profile https: 7256) |
+| AI | repo sim | `python ai-scheduler/server.py` | 8000 |
+| Frontend | capstone-project | `npm install` rồi `npm run dev` | 5173 |
+| Webots | repo sim | `& 'D:\Webots\msys64\mingw64\bin\webotsw.exe' simulator\worlds\rmms_F2.wbt`, bấm ▶ | – |
+| Demo không cần backend | repo sim | `python demo/mini_backend.py` (`--offline --dry-run` để chỉ xem) | – |
+| Test AI | repo sim | `python -m unittest discover -s ai-scheduler/tests -v` | – |
+
+### 5.3 Cấu hình
+
+- **User Secrets của Api:** `ConnectionStrings:DefaultConnection`, `Jwt:Issuer`, `Jwt:Audience`, `Jwt:SigningKey` (Base64, ≥ 32 byte). Tuỳ chọn `Jwt:AccessTokenMinutes`, mặc định 30. Thiếu thì API không khởi động.
+- **MQTT backend:** `appsettings.Development.json` đã bật `Mqtt:Enabled`, localhost:1883. Simulator dùng `MQTT_HOST`, `MQTT_PORT`, mặc định 127.0.0.1:1883. Không cần mật khẩu; chỉ dùng trên máy phát triển.
+- **Docker compose** của backend cũng mở 1883. Chỉ chạy **một** broker: muốn dùng Docker thì phải dừng service trước.
+- **World:** chuẩn `sim/simulator/worlds/rmms_F2.wbt` (khai báo R2023b, mở bằng R2025a: cần chạy thử). `webots/worlds/hospital_f2.wbt` (R2025a) chỉ để tham khảo.
+- **Frontend:** chưa có proxy `/api`, `/hubs`; nối thật cần thêm proxy tới 5224 và `.env.local` với `VITE_USE_MOCK=false`.
+- **Sinh lại bản đồ:** `fe_to_map.py` trỏ sẵn đường dẫn máy khác; đặt biến `FE_ENGINE` tới `capstone-project\src\legacy\engine.js`.
+- README simulator nhắc các task VS Code nhưng repo không có `.vscode`.
+- `database-setup.md` ghi 24 bảng, "chưa triển khai API": đã cũ.
+
+---
+
+## 6. Câu hỏi cần trả lời trước khi code
+
+Đã trả lời: xem **6.3 Quyết định đã chốt**.
+
+### 6.1 Từ docs/05 mục 9
+
+| # | Câu hỏi | Khuyến nghị |
+| --- | --- | --- |
+| 1 | Giờ `HH:MM` hay ISO? | API màn A trả `HH:MM` giờ Việt Nam; DB lưu UTC; SignalR và API nội bộ dùng ISO |
+| 2 | Trường hiển thị do ai trả? | Backend trả, theo `dto.js` |
+| 3 | `displayState` chi tiết? | Backend tính từ telemetry mới nhất |
+| 4 | `messages` kèm response? | Trả kèm; thông báo tự sinh đẩy qua SignalR `toast` |
+| 5 | Phân trang? | Theo mock cho màn A; `{items,page,pageSize,total}` cho màn B |
+| 6 | Không có kế hoạch nháp? | 204 (`apiClient.js` đã đổi thành null) |
+
+### 6.2 Phát sinh
+
+| # | Câu hỏi | Khuyến nghị |
+| --- | --- | --- |
+| 7 | Schema theo EF/FinalDB hay DBML v2? | EF/FinalDB; DBML v2 chỉ tham khảo |
+| 8 | ID công khai là mã (MED-01, NV-…, username) ở mọi API? | Có; GUID chỉ nội bộ |
+| 9 | Baseline trước 001 rồi chạy 001–015, hay gộp? 004 vào Seeder? | Baseline trước 001; chuyển dữ liệu 004 vào Seeder |
+| 10 | Mã lỗi: sửa `ApiError.js` đọc `type`? | Có, và backend thêm `detail` tiếng Việt |
+| 11 | Simulator-AI làm chuẩn, topic `event`? | Có |
+| 12 | `path` do backend tính? | Có; dùng chung Dijkstra với AI |
+| 13 | Giao xong robot tự về trạm? Hàng hụt về điểm lấy? | Tự về trạm; hàng hụt thì có điểm RETURN trước |
+| 14 | RESUME chạy tiếp hay đứng chờ? | Chạy tiếp |
+| 15 | F3 có world Webots không? Mẫu XN chỉ F2? | Demo F2 trước; XN chỉ F2 |
+| 16 | Trọng số AI, lúc gọi, lưu điểm? | 6/3/1 và β theo frontend; gọi khi Operator lập và khi robot rảnh; có lưu |
+| 17 | Đồng hồ demo (tốc độ, tạm dừng)? | Bỏ khi chạy Webots |
+| 18 | Mật khẩu tạm hết hạn, khoá sau nhiều lần sai? | Chưa làm |
+| 19 | Trạng thái ngăn: bảng riêng hay suy từ telemetry? | Bảng riêng, cập nhật từ `event` |
+| 20 | Thêm ZoneId vào nhật ký cho `/events`? | Có |
+| 21 | Mẫu Excel theo mock hay backend? | Theo mock; parser nhận cả hai kiểu tiêu đề |
+| 22 | Bật RLS cho toàn bộ bảng Supabase? | Có; backend nối trực tiếp, trình duyệt không cần |
+| 23 | Tài khoản seed: mật khẩu mẫu đặt ở đâu? | Biến cấu hình; không ghi trong code |
+| 24 | Bộ số của prototype (docs/01 mục 12) đã chốt chưa? | Cần nhóm xác nhận |
+| 25 | Telemetry lưu bao lâu, mấy giây một dòng? | 5 giây, giữ 30 ngày |
+
+### 6.3 Quyết định đã chốt (30/11/2026)
+
+**Khi mục này khác với phần khảo sát ở trên, mục này thắng.** Số thứ tự theo câu hỏi ở 6.1 và 6.2.
+
+| # | Quyết định |
+| --- | --- |
+| 1 | API màn A trả `HH:MM` giờ Việt Nam; DB lưu UTC; SignalR và API nội bộ dùng ISO 8601 |
+| 2 | Backend trả trường hiển thị theo `dto.js`, **chỉ ở DTO tương thích của Api (`Contracts/Frontend*`)**; không đưa vào entity hay Business |
+| 3 | `displayState` do backend tính từ telemetry mới nhất (dữ liệu trong bộ nhớ, xem câu 25) |
+| 4 | Trả `messages` kèm response; thông báo tự sinh đẩy qua SignalR `toast` |
+| 5 | Phân trang theo mock cho màn A; `{items,page,pageSize,total}` cho màn B |
+| 6 | Không có kế hoạch nháp: 204 |
+| 7 | Theo EF/FinalDB. **Bỏ DBML v2** (file đã xoá khỏi `docs/`) |
+| 8 | API dùng mã công khai (MED-01, NV-…, username); GUID chỉ dùng nội bộ |
+| 9 | **Đổi kế hoạch:** chép database chung sang project riêng, xem bên dưới |
+| 10 | Sửa `ApiError.js` đọc `type`; backend thêm `detail` tiếng Việt |
+| 11 | **Simulator-AI là chuẩn**, giữ topic `event`. Thư mục `webots/` trong backend **chỉ để tham khảo**: không chạy, không phát triển tiếp |
+| 12 | Backend tính `path` bằng Dijkstra, dùng chung với AI |
+| 13 | Như mock: giao nốt các điểm còn lại → đem hàng hụt về điểm lấy (RETURN) → về trạm |
+| 14 | RESUME chạy tiếp lệnh đang dở |
+| 15 | Demo F2 trước. Mẫu xét nghiệm chỉ ở F2. F3 làm sau nếu còn thời gian |
+| 16 | Trọng số và β theo frontend (6/3/1, β 0,005). Gọi AI khi Operator lập kế hoạch và khi robot rảnh (giống `plan.drafted`). Có lưu điểm AI |
+| 17 | Bỏ đồng hồ mô phỏng của backend khi chạy Webots. Frontend ẩn nút tốc độ/tạm dừng khi `VITE_USE_MOCK=false`. Giữ `/dev/scenarios` ở Development nếu làm được qua Webots (cần cho demo) |
+| 18 | Chưa làm hết hạn mật khẩu tạm và khoá sau nhiều lần sai |
+| 19 | Trạng thái ngăn: bảng riêng, cập nhật từ `event` |
+| 20 | Thêm `ZoneId` vào nhật ký |
+| 21 | Mẫu Excel theo mock; parser nhận cả hai kiểu tiêu đề |
+| 22 | Bật RLS cho mọi bảng |
+| 23 | Mật khẩu tài khoản mẫu đọc từ User Secrets (`Seeder:DefaultPassword`), không ghi trong code. Tên tài khoản: `Admin12345` (Admin cố định), `Supervisor1`, `Operator1` (F2), `Operator2` (F3), `Operator3` (F2, đang khoá) |
+| 24 | Tạm dùng bộ số của frontend. **Đây là giả định, chờ nhóm xác nhận** (danh sách ở docs/01 mục 12) |
+| 25 | Vị trí trực tiếp đẩy qua SignalR **từ bộ nhớ**. Database chỉ ghi khi đổi trạng thái, và **tối đa một dòng mỗi 30 giây mỗi robot**; giữ 7 ngày |
+
+#### Câu 9: nguồn database
+
+- `ConnectionStrings:SharedConnection` = database chung của nhóm, **CHỈ ĐỌC**. `ConnectionStrings:DefaultConnection` = project Supabase riêng.
+- Giai đoạn 2 chép nguyên schema và dữ liệu từ chung sang riêng, **trừ dữ liệu bảng `RefreshTokens`**.
+- `database/scripts/000_baseline_schema.sql` = **schema dump thật** của database chung, không viết từ model.
+- **Dựng database mới:** chạy `000`, rồi `016` trở đi. Không chạy 001–015.
+- **Database đã có:** chỉ chạy `016` trở đi.
+- Dữ liệu của 004 chuyển vào Seeder.
+
+Cách chạy trên chỉ đúng nếu database chung đã có **đủ** 001–015. Nếu thiếu script nào, phần thiếu phải đưa vào `016`.
+
+**Kết quả kiểm tra database chung (30/11/2026, transaction READ ONLY, chỉ catalog và số đếm):**
+
+| Mục | Kết quả |
+| --- | --- |
+| Phiên bản | Postgres 17.11, dung lượng 20 MB. Đích 17.12 → dùng client **17** |
+| Script 001–015 | **Đủ.** Mọi bảng, enum, cột, ràng buộc, index mà các script tạo đều có tên trong database. Đã xem định nghĩa CHECK lệnh outbox (013), CHECK telemetry (012), index và cột sạc (011); các ràng buộc khác mới đối chiếu theo tên |
+| 004 (dữ liệu) | Đã chạy: 16/16 mặt hàng có kg, 5 điểm lấy, tải MED 5/20 và SUPPLY 10/30. `SpeedMs` của 4 loại và tải của WASTE, CLEAN vẫn trống |
+| Bảng, enum | 38 và 29, khớp model. Không thấy cột nào của entity bị thiếu (so theo tên) |
+| Dữ liệu nền | Roles 3, Users 2, Zones 2, Locations 50, ChargingStations 8, Items 16, MissionTypes 5, RobotTypes 4, SystemSettings 20, MapVersions 2 (60×10 m), MapNodes 50, MapEdges 48, Robots 1 |
+| Dữ liệu vận hành | ActivityLogs 43, TelemetrySnapshots 517, RefreshTokens 28, PasswordResetRequests 2, RobotCommandOutbox 4. **Missions, Trips, Batches, Requests, Alerts, kế hoạch, lịch, sạc: 0** |
+| Outbox | 2 STOP, 2 RESUME, đều **SENT**: không có lệnh chờ gửi |
+| RLS | Đã bật ở cả 38 bảng, 0 policy; `anon`/`authenticated` không có quyền SELECT |
+| Khác | 1 function `rls_auto_enable` cùng event trigger `ensure_rls`; 0 trigger bảng, 0 view; 2 sequence (ActivityLogs, TelemetrySnapshots) phải đặt lại giá trị sau khi chép |
+| Mã vị trí | Vẫn là mã cũ `F2-CHARGE-MED`, `F2-WASTE-01`, `F2-CORRIDOR-01` (lỗi A7) |
+| Hai chuỗi kết nối | Khác database. `DefaultConnection` trỏ đúng project MCP đang nối |
+
+Kết luận: `000` (dump thật) đã gồm 001–015, nên thứ tự "000 rồi 016+" dùng được. Event trigger không thuộc schema nên `pg_dump -n public` **không lấy** `ensure_rls`; `000` giữ RLS của 38 bảng, còn bảng mới trong 016+ phải tự `ENABLE ROW LEVEL SECURITY`.
+
+#### Công cụ dump
+
+`pg_dump` phải **cùng hoặc mới hơn** phiên bản chính của server nguồn, nên chốt sau khi biết phiên bản database chung. Docker Desktop đang tắt. Các cách, theo thứ tự khuyên dùng:
+
+| Cách | Lệnh (NN = phiên bản chính) | Ghi chú |
+| --- | --- | --- |
+| A. Bộ cài PostgreSQL qua winget, chỉ chọn Command Line Tools | `winget install --id PostgreSQL.PostgreSQL.NN --source winget --interactive` | Bỏ chọn PostgreSQL Server, pgAdmin, Stack Builder. Không dùng chế độ im lặng vì sẽ cài cả server |
+| B. Bản zip của EDB, giải nén vào thư mục riêng | – | Không cài service, dễ xoá |
+| C. Docker `postgres:NN` | – | Phải bật Docker Desktop |
+
+Dump qua Session pooler cổng 5432 (không dùng Transaction pooler 6543), schema `public`, `--no-owner`. Chuỗi kết nối nạp từ User Secrets vào biến môi trường của tiến trình con, không ghi trên dòng lệnh. Kết nối nguồn đặt `default_transaction_read_only=on` nếu pooler cho phép.
+
+Project đích (MCP, chỉ đọc): Postgres **17.12**, schema `public` **0 bảng**. Đã chọn **cách A, NN = 17** (30/11/2026).
+
+#### Rủi ro khi chép dữ liệu, xử lý ở giai đoạn 2
+
+1. **RobotCommandOutbox:** lúc kiểm không có dòng chờ gửi. Kiểm lại ngay trước khi chép; nếu có PENDING/PROCESSING thì backend sẽ gửi lệnh cũ xuống robot.
+2. **RefreshTokens: ĐÃ CHỐT (30/11/2026): không chép dữ liệu bảng này** (vẫn giữ cấu trúc bảng); mọi bảng khác chép nguyên. Người dùng đăng nhập lại.
+3. **TelemetrySnapshots** chỉ 517 dòng, chép được cả.
+4. Dữ liệu có tài khoản thật và hash mật khẩu: file dump dữ liệu không được commit.
+5. Mã vị trí và bản đồ chép sang vẫn mang lỗi A7. Seeder chỉ thêm, không sửa dòng cũ, nên đổi mã phải nằm trong script `016+`.
+6. `000` dump từ Supabase có thể chứa GRANT/RLS của `anon`, `authenticated`; chỉ lấy schema `public`.
+7. Enum, cột của `016+` phải tương thích với dữ liệu đã chép.
+
+### 6.4 Thay đổi ở giai đoạn 2 (database, Seeder) và lý do
+
+Trạng thái chạy: xem `docs/database-setup.md` của repo backend.
+
+| Script | Thay đổi | Lý do (theo frontend) |
+| --- | --- | --- |
+| 016 | RLS và thu hồi quyền `anon`, `authenticated` | Câu 22. Hai role này có TRUNCATE trên 36/38 bảng của database chung (bản thử: 38/38); RLS không chặn TRUNCATE |
+| 017 | `Locations.Rect*`, `MapVersions.CorridorY` | `locationDto.room`, `corridorY` của bản đồ |
+| 017 | `RobotTypes.PayloadUnit`, `SlotLiters` | `payloadUnit` của CLEAN_BOT là L |
+| 017 | `Items.CapacityLimitNote` | `limitedBy` là câu chữ; `CapacityLimitReason` chỉ có 3 mã nên giữ nguyên |
+| 017 | `MissionTypes.Description`, `Robots.Note` | `description` của `/mission-types`; ghi chú robot |
+| 018 | `Users.DeletedAt`, `IsFixed`, unique `lower(Username)` | Xoá mềm, Admin cố định, đăng nhập không phân biệt hoa thường |
+| 018 | `ActivityLogs.ZoneId`, `EventKind`, `DisplayText` | Câu 20; `/events` lọc theo tầng và có nội dung tiếng Việt |
+| 019 | enum `trip_kind`, `Trips.PlanId` | `tripDto.kind`; nối lịch sử điều phối với chuyến |
+| 019 | `Missions.PartNo/PartCount/FailCount/OnboardSince/ReturnedAt/Version` | `part/parts`, `failCount`, `onboard` của `taskDto` (A10) |
+| 019 | Hạn chờ ở `TripStops` | Bộ đếm A1, A2, A5 không mất khi khởi động lại |
+| 019 | Bảng `RobotCompartments`, `MissionDeliveryAttempts` | Câu 19; `slots` của chuyến, lịch sử các lần giao |
+| 020 | Mã SC-, L-, LD-, FILE- | Câu 8. Sequence bắt đầu từ 100; 1–99 dành cho demo |
+| 020 | Điểm AI, phút trễ, giải thích; người xử lý, robot thay thế | Câu 16; `incidentDto.human`, `proposal.target` |
+| 020 | `incident_action` thêm FAIL | Mock `incidents.js` có hành động FAIL |
+| 021 | Telemetry nhận RETURNING; outbox thêm 8 lệnh | A5, mục 3.2 |
+| 022 | Mã và tên vị trí, tên tầng (gạch dài), mô tả loại robot, TH-CEFT, TH-INSU, VT-TBANG, pin cảnh báo 20 | A7, mục 2.5. Frontend lấy tên ngắn của tầng từ phần trước dấu ` — ` |
+| 022 | `DepartDelaySec`, `WaitTimeoutSec` của gom rác và lau: 10/180 → 0/0 | EF coi 0 là "chưa đặt" nên lưu giá trị mặc định; mapping đã thêm sentinel −1 |
+
+Code kèm theo: entity và mapping cho các cột trên; bổ sung `HasPostgresEnum` cho 5 enum còn thiếu và giá trị QUEUED;
+`RobotStateSubscriberWorker` nhận `RETURNING` (A5). `displayState` "về trạm" chưa trả ra API.
+
+Giữ nguyên: `ColorHex` (validator đòi `#RRGGBB`; ánh xạ sang `var(--r-…)` ở `Contracts/Frontend*`), các bảng hệ thống, tên mọi cột cũ.
+
+**Phát hiện thêm, chưa sửa:**
+
+- `ScheduleWorker` chạy bù mọi lịch đã qua giờ trong ngày khi API khởi động. Kết hợp A6 sẽ làm robot kẹt ON_TRIP. **Tạm tắt** ở Development bằng `Schedules:Enabled=false`; sửa xong A6 thì bật lại (xoá khoá này), và dọn các lượt chạy tay còn WAITING_FOR_ROBOT trước khi bật.
+- MED-01 chép từ database chung ở INACTIVE nhưng `AwaitingFirstConnection = false`, nên kết nối MQTT không đưa nó về AVAILABLE. `--demo` đặt lại.
+- Backend lọc người dùng chưa xét `DeletedAt` và `IsFixed`; đăng nhập vẫn phân biệt hoa thường. Cột đã có, logic làm ở giai đoạn API.
+
+---
+
+## 7. Đề xuất nội dung `D:\RMMS\CLAUDE.md`
+
+Đã duyệt và ghi vào `D:\RMMS\CLAUDE.md` ngày 30/11/2026, có bổ sung theo mục 6.3.
+
+````markdown
+# RMMS – hướng dẫn chung cho Claude Code
+
+## Ba repo
+- `capstone-project`: frontend React. **Frontend và mock là chuẩn hành vi.** Đọc `capstone-project/CLAUDE.md` trước khi sửa.
+- `FA26SE205-GFA26SE191-Robot-Mission-MS-BE`: backend .NET 8, EF Core Database First, Npgsql, SignalR, MQTT.
+- `FA26SE205-GFA26SE191-RMMS-Simulator-AI`: robot Webots và AI scheduler Python.
+
+Luồng: React → REST/SignalR → .NET → MQTT → Webots; .NET → HTTP → AI. React không nói chuyện với MQTT hay AI.
+Hiện trạng và lỗi đã biết: `capstone-project/docs/06-hien-trang-tich-hop.md`. Quyết định đã chốt ở **mục 6.3**, ưu tiên hơn phần khảo sát.
+
+## Lệnh
+- Frontend: `npm run dev` (5173), `npm run build`, `npm run lint`
+- Backend: `dotnet build RobotMissionMS.sln`; `dotnet run --project RobotMissionMS.Api --launch-profile http` (5224, `/swagger`)
+- AI: `python ai-scheduler/server.py` (8000); test: `python -m unittest discover -s ai-scheduler/tests -v`
+- MQTT: service Mosquitto cổng 1883; xem tin: `& 'D:\Mosquitto\mosquitto_sub.exe' -t 'rmms/#' -v`. Không chạy docker compose cùng lúc.
+- Webots: R2025a ở `D:\Webots`, world `simulator/worlds/rmms_F2.wbt`
+
+## Quy ước
+- Trả lời và viết giao diện bằng tiếng Việt.
+- Trạng thái theo FinalDB, có dấu gạch dưới (`IN_PROGRESS`, `DELIVERY_FAILED`). Không đổi enum bằng `ToString().ToUpperInvariant()`.
+- API trả mã công khai (MED-01, NV-…), GUID chỉ dùng nội bộ.
+- Lỗi là ProblemDetails: mã ở `type`, câu tiếng Việt ở `detail`.
+- Đổi hợp đồng MQTT hoặc AI: sửa cả code và file hợp đồng ở **cả hai** repo.
+- Simulator-AI là chuẩn. Thư mục `webots/` trong backend chỉ để tham khảo, không chạy và không phát triển tiếp.
+- Trường hiển thị (nhãn, màu) chỉ ở `Api/Contracts/Frontend*`, không đưa vào entity hay Business.
+- Vị trí robot đẩy SignalR từ bộ nhớ; telemetry chỉ ghi DB khi đổi trạng thái và tối đa 30 giây một dòng mỗi robot, giữ 7 ngày.
+- Làm trên nhánh riêng; không merge `main` khi nhóm chưa xem. Chỉ commit/push khi được yêu cầu.
+- `VITE_USE_MOCK=true` phải luôn chạy được.
+- Không báo xong khi chưa build và chạy thử; nêu rõ phần chưa kiểm.
+
+## Luật bắt buộc
+1. **Database chung của nhóm (`ConnectionStrings:SharedConnection`) CHỈ ĐỌC, không có ngoại lệ.** Chỉ SELECT trong transaction READ ONLY. Không chạy API, Seeder, script hay tool có ghi trên nó. Không dùng nó thay cho `DefaultConnection` hoặc ngược lại.
+2. **Database:** không chạy INSERT, UPDATE, DELETE, TRUNCATE, DROP, ALTER, CREATE khi chưa được duyệt từng lần, kể cả qua Supabase MCP, psql, tool trong `database/tools`, hay Seeder (`--preview` cũng INSERT rồi rollback). Trước khi chạy: nêu tên script, việc nó làm và database đích.
+3. **Schema:** mọi thay đổi là một file mới đánh số trong `database/scripts`, kèm Entities, DbContext và enum. Không sửa script đã chạy. Không dùng `EnsureCreated`, `Migrate`, `dotnet ef database update`. Dựng mới: `000` rồi `016` trở đi; database đã có: chỉ `016` trở đi.
+4. **Bí mật:** không in, ghi log hay commit mật khẩu, chuỗi kết nối, khoá JWT, token. Không chạy `dotnet user-secrets list`, không hiển thị nội dung `secrets.json` (tool được tự nạp trong tiến trình). Không commit file dump dữ liệu. Chỉ báo "đã có" hoặc "chưa có".
+5. **File sinh tự động:** không sửa tay `src/legacy/engine.js`, `simulator/map/*.json`, `simulator/worlds/*.wbt`.
+````
+
+---
+
+## 8. Phần chưa kiểm
+
+- Build ba repo, chạy API, gọi thử endpoint, SQL trên PostgreSQL thật, MQTT và Webots.
+- Chưa đọc hết: repository của backend (trừ một phần Auth, User), Robot/Item/Report/Floor/Map service, các project trong `database/tools`, phần giữa `planner.py`, `build_world.py`, `rmms_nurse.py`, các màn kiểu B và phần lớn `engine.js`. Nhận xét ở 1.8 chủ yếu dựa trên controller và DTO.
