@@ -325,7 +325,7 @@ Bẫy cần nhớ:
 | Mục | docs/01, docs/02, engine | Backend: hợp đồng | Backend: code | Backend: `webots/` | Simulator-AI v0.4 |
 | --- | --- | --- | --- | --- | --- |
 | `order` | stops, compartments, `expectedKg`, `addStop` RETURN | stops, compartments | như hợp đồng, QoS 1 | không nhận | nhận; `path` tuỳ chọn |
-| Hành động giao | DROP | DROP | DROP | – | DELIVER (code nhận cả DROP) |
+| Hành động giao (đã chốt DELIVER, 6.3 câu 26) | DROP | DROP | DROP | – | DELIVER (code nhận cả DROP) |
 | `command` | CLOSE_AND_CONTINUE, dừng, tiếp tục, sạc, bảo trì | STOP, RESUME | STOP, RESUME | STOP, RESUME | STOP, RESUME |
 | RESUME | chạy tiếp | giữ IDLE | chỉ gửi | giữ IDLE | chạy tiếp lệnh dở |
 | CANCEL, CONFIRM, EXTEND, RECOVER, FAULT | – | – | – | – | có, gửi qua **`order`** |
@@ -340,9 +340,9 @@ Bẫy cần nhớ:
 ### 3.2 Chỗ lệch phải xử lý
 
 1. Backend phải đọc `event` và `connection`, gọi `TripExecutionService` (A4), nhận `RETURNING` (A5).
-2. `StopCompleted` và `Complete` đòi mọi nhiệm vụ COMPLETED, nên chuyến có một đơn giao hụt sẽ **không kết thúc được**. Phải thêm nhánh DELIVERY_FAILED và RETURN.
+2. `StopCompleted` và `Complete` đòi mọi nhiệm vụ COMPLETED, nên chuyến có một đơn giao hụt sẽ **không kết thúc được**. Nhánh DELIVERY_FAILED đã thêm ở giai đoạn 4 (chạy thật ở **5c**); RETURN thuộc **Giai đoạn 6**.
 3. `mapVersionId`: backend gửi GUID, simulator bỏ qua. Hợp đồng backend lại đòi kiểm.
-4. Outbox SENT chỉ nghĩa là broker đã nhận; `COMMAND_DONE` chưa được dùng.
+4. Outbox SENT chỉ nghĩa là broker đã nhận; `COMMAND_DONE` chỉ ghi log, dùng để đánh dấu outbox là việc **Giai đoạn 6**.
 5. Backend nhận state trễ, sai thứ tự vẫn ghi đè; ghi telemetry từng giây từng robot vào Supabase (9 robot ≈ 780.000 dòng mỗi ngày), cần lấy mẫu hoặc dọn.
 6. Heartbeat backend dùng cấu hình `Mqtt:HeartbeatTimeoutSeconds`, không dùng SystemSettings mà Admin sửa.
 
@@ -360,10 +360,10 @@ Lỗi phía simulator:
 **Lấy `sim/simulator` làm chuẩn.** Lý do: nhận order, đủ 5 robot F2 lấy từ engine, cảm biến ngăn, pin, last will, y tá giả để thử A1/A5. `webots/` trong backend chỉ là bản thử một robot, không nhận order; giữ lại để tham khảo, **không chạy cùng lúc** vì cả hai dùng client id `webots-MED-01`, broker sẽ đá nhau.
 
 Hợp đồng chung đề xuất (sửa cả hai file):
-- Giữ topic `event`; backend ánh xạ: state chuyển AT_STOP → ARRIVED; SLOT (DELIVER, trống) → COMPARTMENT_EMPTY; STOP_DONE → STOP_COMPLETED; DELIVERY_FAILED/PICKUP_SHORT/BATTERY_* → sự cố. Tên sự kiện docs/02 giữ ở tầng backend và SignalR.
-- Action thống nhất `DROP`. Lệnh CANCEL, CONFIRM, EXTEND, RECOVER, FAULT chuyển sang `command`, có `commandId`.
-- Backend gửi `path`, `timeoutSec`, `graceSec`, `expectedKg`; thêm `RETURN`.
-- Backend bật theo dõi broker để tạo một BROKER_DOWN.
+- Giữ topic `event`; backend ánh xạ: state chuyển AT_STOP → ARRIVED; SLOT (DELIVER, trống) → COMPARTMENT_EMPTY; STOP_DONE → STOP_COMPLETED; DELIVERY_FAILED/PICKUP_SHORT/BATTERY_* → sự cố (**Giai đoạn 6**). Tên sự kiện docs/02 giữ ở tầng backend và SignalR.
+- Action thống nhất `DELIVER` (6.3 câu 26; trước đây đề xuất `DROP`). Lệnh CANCEL, CONFIRM, EXTEND, RECOVER, FAULT chuyển sang `command`, có `commandId`.
+- Backend gửi `path`, `timeoutSec`, `graceSec`, `expectedKg`; thêm `RETURN` (**Giai đoạn 6**).
+- Backend bật theo dõi broker để tạo một BROKER_DOWN (**Giai đoạn 6**).
 
 ### 3.4 Lỗi thấy khi chạy thật (30/11/2026), làm ở giai đoạn 4
 
@@ -396,9 +396,18 @@ Hợp đồng chung đề xuất (sửa cả hai file):
 - Admin12345 đăng nhập web được nhưng **không có màn Bản đồ trực tiếp** (`navigation.js`, docs/01: chỉ Operator, Supervisor). Giữ nguyên, cần nhóm quyết nếu muốn đổi.
 - `VITE_USE_MOCK=true`: web chạy mock như cũ. `dev-up.ps1` không ép mock nữa mà theo `.env.local`.
 
-**Còn lại:** chuyến thật từ phát lệnh tới hoàn thành; PICKUP_SHORT, NOT_RECEIVED, BATTERY_* mới ghi nhật ký, chưa tạo sự cố; RETURN, `path`, `timeoutSec` trong `order`;
-BROKER_DOWN; `plan.drafted`, `import.received`, `passwordReset.requested`, `toast`; `route` và `incident` của robot còn null; `/events` của Operator vẫn rỗng (1.3);
-màn kiểu B và khung chi tiết robot vẫn là dữ liệu mock kể cả khi `VITE_USE_MOCK=false`. F3, chạy lâu, nhiều trình duyệt, và `SignalRDeliveryCheck` (đòi .NET 9, `global.json` ghim 8) chưa chạy.
+- Đối chiếu lại hai file hợp đồng: điểm giao trong `order` thống nhất `DELIVER`; `COMMAND_DONE` ghi đúng thực tế (chỉ ghi log); file backend thêm `atNodeId`, `STOP_DONE` `by: TIMER`. Code: `PlanCommandService.ToMqttAction`, chưa chạy qua chuyến thật.
+
+**Còn lại:**
+
+| Thuộc | Việc |
+| --- | --- |
+| **Giai đoạn 5, phiên 5c (Điều phối và Chuyến)** | Chạy chuyến thật từ phát lệnh tới hoàn thành trên bản thử: backend gửi `order` (`DELIVER`) qua outbox, ARRIVED → STOP_DONE → RETURNED, nhánh `DeliveryFailed` (giao hụt), sự kiện không mất khi backend khởi động lại. Ghi vào bản thử nên cần duyệt trước khi chạy |
+| **Giai đoạn 6 (Sự cố)** | Tạo sự cố từ PICKUP_SHORT, NOT_RECEIVED, PICKUP_FAILED, DELIVERY_FAILED, BATTERY_LOW, BATTERY_CRITICAL (hiện chỉ ghi nhật ký) |
+| **Giai đoạn 6 (Sự cố)** | Điểm RETURN và log `MISSION_CARGO_RETURNED` (A10); BROKER_DOWN; trường `incident` của robot (đang null) |
+| **Giai đoạn 6** | Đánh dấu outbox đã giao theo `COMMAND_DONE` (hiện chỉ ghi log) |
+| Chưa xếp giai đoạn | `path`, `timeoutSec` trong `order`; `plan.drafted`, `import.received`, `passwordReset.requested`, `toast`; `route` của robot còn null; `/events` của Operator rỗng (1.3); màn kiểu B và khung chi tiết robot vẫn là dữ liệu mock khi `VITE_USE_MOCK=false` |
+| Chưa kiểm | F3, chạy lâu, nhiều trình duyệt, 9 robot qua MQTT, dọn telemetry 7 ngày, `SignalRDeliveryCheck` (đòi .NET 9, `global.json` ghim 8) |
 
 ---
 
@@ -556,7 +565,7 @@ Chạy từng phần:
 | 10 | Sửa `ApiError.js` đọc `type`; backend thêm `detail` tiếng Việt |
 | 11 | **Simulator-AI là chuẩn**, giữ topic `event`. Thư mục `webots/` trong backend **chỉ để tham khảo**: không chạy, không phát triển tiếp |
 | 12 | Backend tính `path` bằng Dijkstra, dùng chung với AI |
-| 13 | Như mock: giao nốt các điểm còn lại → đem hàng hụt về điểm lấy (RETURN) → về trạm |
+| 13 | Như mock: giao nốt các điểm còn lại → đem hàng hụt về điểm lấy (RETURN, **Giai đoạn 6**) → về trạm |
 | 14 | RESUME chạy tiếp lệnh đang dở |
 | 15 | Demo F2 trước. Mẫu xét nghiệm chỉ ở F2. F3 làm sau nếu còn thời gian |
 | 16 | Trọng số và β theo frontend (6/3/1, β 0,005). Gọi AI khi Operator lập kế hoạch và khi robot rảnh (giống `plan.drafted`). Có lưu điểm AI |
@@ -569,6 +578,7 @@ Chạy từng phần:
 | 23 | Mật khẩu tài khoản mẫu đọc từ User Secrets (`Seeder:DefaultPassword`), không ghi trong code. Tên tài khoản: `Admin12345` (Admin cố định), `Supervisor1`, `Operator1` (F2), `Operator2` (F3), `Operator3` (F2, đang khoá) |
 | 24 | Tạm dùng bộ số của frontend. **Đây là giả định, chờ nhóm xác nhận** (danh sách ở docs/01 mục 12) |
 | 25 | Vị trí trực tiếp đẩy qua SignalR **từ bộ nhớ**. Database chỉ ghi khi đổi trạng thái, và **tối đa một dòng mỗi 30 giây mỗi robot**; giữ 7 ngày |
+| 26 | Điểm giao trong `order` MQTT là `DELIVER`; vẫn nhận `DROP` nếu gặp. Database, API và frontend giữ `DROP` |
 
 #### Câu 9: nguồn database
 
@@ -707,5 +717,5 @@ Hiện trạng và lỗi đã biết: `capstone-project/docs/06-hien-trang-tich-
 
 ## 8. Phần chưa kiểm
 
-- Giai đoạn 3 đã chạy API, MQTT, AI, Webots (mục 5.4). **Còn chưa kiểm:** frontend với `VITE_USE_MOCK=false` và thao tác trên giao diện; SignalR; luồng backend gửi `order` qua outbox và STOP/RESUME; AI gọi từ backend (chưa có); sự cố pin, mất mạng, hết giờ chờ; robot F3 (world chỉ có F2); chạy lâu; `dev-up` khi service Mosquitto tắt hoặc thiếu `node_modules`; nhánh từ chối khi trùng SharedConnection.
+- Giai đoạn 3 đã chạy API, MQTT, AI, Webots (mục 5.4). **Còn chưa kiểm:** frontend với `VITE_USE_MOCK=false` và thao tác trên giao diện; SignalR; luồng backend gửi `order` qua outbox và STOP/RESUME; AI gọi từ backend (chưa có); sự cố pin, mất mạng, hết giờ chờ (tạo sự cố: **Giai đoạn 6**); chuyến thật (**Giai đoạn 5, phiên 5c**); robot F3 (world chỉ có F2); chạy lâu; `dev-up` khi service Mosquitto tắt hoặc thiếu `node_modules`; nhánh từ chối khi trùng SharedConnection.
 - Chưa đọc hết: repository của backend (trừ một phần Auth, User), Robot/Item/Report/Floor/Map service, các project trong `database/tools`, phần giữa `planner.py`, `build_world.py`, `rmms_nurse.py`, các màn kiểu B và phần lớn `engine.js`. Nhận xét ở 1.8 chủ yếu dựa trên controller và DTO.
