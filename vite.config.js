@@ -12,6 +12,13 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  // VITE_USE_MOCK=false: chuyển API và SignalR sang backend .NET
+  server: {
+    proxy: {
+      '/api': { target: 'http://localhost:5224', changeOrigin: true },
+      '/hubs': { target: 'http://localhost:5224', changeOrigin: true, ws: true },
+    },
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

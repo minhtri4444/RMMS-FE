@@ -369,13 +369,36 @@ Hợp đồng chung đề xuất (sửa cả hai file):
 
 | # | Hiện tượng | Nguyên nhân / hướng sửa |
 | --- | --- | --- |
-| B1 | Backend xử lý khoảng 3 tin/giây, 5 robot gửi khoảng 5 tin/giây nên hàng đợi dài dần: sau gần 2 phút tồn 186 tin, dữ liệu cũ tới **68 giây**. Robot đã tắt vẫn hiện online hơn 1 phút vì heartbeat tính theo giờ **xử lý** tin | Code xử lý tuần tự, mỗi tin một transaction vào Supabase ở xa (`RobotStateSubscriberWorker`, `RobotStateTelemetryProcessor`). Hướng: trạng thái mới nhất và heartbeat để trong bộ nhớ, ghi nhận giờ nhận tin, chỉ ghi DB theo câu 25 |
+| B1 (xong, 3.5) | Backend xử lý khoảng 3 tin/giây, 5 robot gửi khoảng 5 tin/giây nên hàng đợi dài dần: sau gần 2 phút tồn 186 tin, dữ liệu cũ tới **68 giây**. Robot đã tắt vẫn hiện online hơn 1 phút vì heartbeat tính theo giờ **xử lý** tin | Code xử lý tuần tự, mỗi tin một transaction vào Supabase ở xa (`RobotStateSubscriberWorker`, `RobotStateTelemetryProcessor`). Hướng: trạng thái mới nhất và heartbeat để trong bộ nhớ, ghi nhận giờ nhận tin, chỉ ghi DB theo câu 25 |
 | B2 | MED-01 đang MOVING nhưng `GET /robots` vẫn `status=AVAILABLE`, `displayState=idle`; CLEAN-01 đứng yên vẫn `moving` | `FrontendLiveContracts.cs:77,100` suy từ `Robots.State`, chưa dùng telemetry mới nhất (câu 3). `AVAILABLE` là đúng với lệnh tay vì không có chuyến |
 | B3 | Mỗi tin `state` một dòng telemetry: 537 dòng trong khoảng 3 phút, trái quy định 30 giây một dòng mỗi robot | Chưa có lấy mẫu và chưa có dọn 7 ngày (câu 25) |
 | B4 | Toạ độ x lệch: MED-01 ở 9,7 m trả 95,1 thay vì 97; y chưa lật | A8, `FrontendLiveContracts.cs:85-86` |
 | B5 | `home`, `homeName` rỗng và `slots=0` ở mọi robot, dù database có trạm nhà | Giá trị cố định ở `FrontendLiveContracts.cs:80` |
 | B6 | Simulator luôn khởi động pin 100% và `IDLE`, ghi đè pin demo (58–91%). CLEAN-01 vẫn ON_TRIP với CH-08 của bộ demo | Chưa có đồng bộ trạng thái đầu giữa database và simulator |
 | B7 | Backend không đăng ký topic `event`, `connection` (xác nhận 3.2 mục 1) nên không biết OFFLINE của broker và STOP_DONE | Như 3.2 |
+
+### 3.5 Kết quả giai đoạn 4 (30/11/2026, bản thử)
+
+| # | Đã làm | Kết quả chạy thật |
+| --- | --- | --- |
+| B1 | `RobotLiveStore`: trạng thái và heartbeat trong bộ nhớ, theo giờ nhận; hàm nhận MQTT không chờ database | Đúng 1 tin/giây mỗi robot (5 robot). 9 robot: chỉ kiểm bằng `TelemetryIngestionCheck` (bộ nhớ) |
+| B2 | `status`, `displayState`, `activity`, `await` từ telemetry mới nhất (`FrontendRobotContracts.cs`) | Thấy đủ Sẵn sàng → Đang chạy → Dừng tại điểm → Về trạm |
+| B3 | Một dòng khi đổi trạng thái, tối đa 30 giây một dòng | 18 dòng trong khoảng 13 phút, khoảng cách nhỏ nhất 30,8 giây. **Dọn 7 ngày: có code, CHƯA chạy**, tắt ở Development (`Telemetry:CleanupEnabled`) |
+| B4 | `x × 10`, `(44 − y) × 10`; thêm phòng, số cổng, `corridorY` | F2-PHARM (110;182), F2-STORE (110;258), F2-CS-PH (110;110), F2-CLEAN (968;220), F2-CS-WS (910;330) khớp engine |
+| B5 | `home`, `homeName`, `slots` từ database | Đúng cho 5 robot F2 |
+| B6 | Lệnh `INIT`, trường `synced` (contracts/mqtt.md mục 2c) | MED-01 nhận pin 95 của database; khởi động lại backend khi Webots chạy: không gửi INIT |
+| B7 | Nghe `event`, `connection`; ngăn vào `RobotCompartments`; nối `TripExecutionService` (A4), thêm giao hụt | OFFLINE, SLOT, STOP_DONE chạy thật với lệnh tay. **Chưa chạy với chuyến thật** |
+
+- Bảng `Robots` còn được cập nhật tối đa 30 giây một lần khi pin, vị trí đổi (không thêm dòng), để điều phối không dùng pin cũ.
+- SignalR: Operator1 vào F2 được, F3 bị `FLOOR_FORBIDDEN`; Admin vào cả hai. Trễ hub → client tối đa 17 ms.
+- Web thật (Chrome): Operator1 và Supervisor1 mở Bản đồ trực tiếp. MQTT → DOM: trung vị 38–52 ms, tối đa 86 ms. Nút tốc độ, tạm dừng không hiện.
+- Mất kết nối: mất mạng (FAULT OFFLINE, đường heartbeat) hiện sau 4,5 giây kể từ lúc gửi lệnh, tức hơn 5 giây từ tin cuối; **tắt hẳn Webots hiện sau 0,9 giây** nhờ last will (nhanh hơn mốc 5–10 giây).
+- Admin12345 đăng nhập web được nhưng **không có màn Bản đồ trực tiếp** (`navigation.js`, docs/01: chỉ Operator, Supervisor). Giữ nguyên, cần nhóm quyết nếu muốn đổi.
+- `VITE_USE_MOCK=true`: web chạy mock như cũ. `dev-up.ps1` không ép mock nữa mà theo `.env.local`.
+
+**Còn lại:** chuyến thật từ phát lệnh tới hoàn thành; PICKUP_SHORT, NOT_RECEIVED, BATTERY_* mới ghi nhật ký, chưa tạo sự cố; RETURN, `path`, `timeoutSec` trong `order`;
+BROKER_DOWN; `plan.drafted`, `import.received`, `passwordReset.requested`, `toast`; `route` và `incident` của robot còn null; `/events` của Operator vẫn rỗng (1.3);
+màn kiểu B và khung chi tiết robot vẫn là dữ liệu mock kể cả khi `VITE_USE_MOCK=false`. F3, chạy lâu, nhiều trình duyệt, và `SignalRDeliveryCheck` (đòi .NET 9, `global.json` ghim 8) chưa chạy.
 
 ---
 
