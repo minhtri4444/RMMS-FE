@@ -22,18 +22,18 @@ Viết tắt đường dẫn: `Api/`, `Business/`, `DataAccess/`, `Seeder/` là 
 
 | # | Lỗi | Hậu quả | Nơi |
 | --- | --- | --- | --- |
-| A1 (xong cho nhóm 5a, xem 3.6) | Frontend lấy mã lỗi từ `code` hoặc `title`; backend và docs/02 đặt ở `type` | Mất mọi mã lỗi. Sai mật khẩu bị coi là hết phiên. Thông báo hiện tiếng Anh vì backend không có `detail` tiếng Việt | `src/services/api/ApiError.js:19`, `apiClient.js:33` |
-| A2 | Đổi enum bằng `ToString().ToUpperInvariant()` làm mất `_`: `INPROGRESS`, `DELIVERYFAILED`, `COMPLETEDBYHUMAN` | Lọc, nhãn, nút sai. `?status=DELIVERY_FAILED` và `IN_PROGRESS` bị trả 400 | `Business/Features/Tasks/Services/TaskReadService.cs:109,120`; `Plans/Services/PlanReadService.cs:137` (và `TryEnums`); `TaskCommandService`, `TripExecutionService`, `IncidentCommandService`, `IncidentReadService` |
+| A1 (xong cho nhóm 5a và 5b, xem 3.6, 3.7) | Frontend lấy mã lỗi từ `code` hoặc `title`; backend và docs/02 đặt ở `type` | Mất mọi mã lỗi. Sai mật khẩu bị coi là hết phiên. Thông báo hiện tiếng Anh vì backend không có `detail` tiếng Việt | `src/services/api/ApiError.js:19`, `apiClient.js:33` |
+| A2 (xong, 3.7) | Đổi enum bằng `ToString().ToUpperInvariant()` làm mất `_`: `INPROGRESS`, `DELIVERYFAILED`, `COMPLETEDBYHUMAN` | Lọc, nhãn, nút sai. `?status=DELIVERY_FAILED` và `IN_PROGRESS` bị trả 400 | `Business/Features/Tasks/Services/TaskReadService.cs:109,120`; `Plans/Services/PlanReadService.cs:137` (và `TryEnums`); `TaskCommandService`, `TripExecutionService`, `IncidentCommandService`, `IncidentReadService` |
 | A3 | Controller truyền `MissionId`, service so với `DispatchPlanTask.Id` | Chuyển đơn và đổi ưu tiên trong kế hoạch luôn 404 | `Business/Features/Plans/Services/PlanCommandService.cs:81,133`; `Api/Controllers/PlansController.cs:31,42` |
 | A4 | `TripExecutionService.ApplyAsync` không được gọi ở đâu | Chuyến không bao giờ chạy hay hoàn thành; robot kẹt ON_TRIP | `Api/Extensions/PlanServiceCollectionExtensions.cs:12` |
 | A5 | Telemetry từ chối `RETURNING`; CHECK ở script 012 cũng chặn | Robot về trạm bị coi là mất kết nối sau 5 giây | `Api/Mqtt/RobotStateSubscriberWorker.cs:59`, `database/scripts/012_extend_telemetry_state.sql` |
 | A6 | Chuyến định kỳ tạo Trip PLANNED, robot ON_TRIP, không ghi outbox | Robot không nhận lệnh, kẹt ON_TRIP | `Business/Features/Schedules/Services/ScheduledRouteDispatchService.cs:48` |
 | A7 | Mã vị trí seed khác engine và simulator (xem 2.5); bản đồ seed là đường thẳng 60×10 m | `nodeId` trong order không tồn tại ở simulator | `Seeder/ReferenceCatalog.cs:39-45`, `ReferenceDataSeeder.cs` |
 | A8 | Trục y: engine hướng xuống, simulator hướng lên; `ScaleY` không lật. F2.json rộng 102 m nhưng khung web 1000 px ứng với 100 m | Robot hiện sai chỗ trên bản đồ | `Api/Contracts/FrontendLiveContracts.cs:85-86`, `sim/simulator/map/F2.json` |
-| A9 | Giao lại không xoá `TripId`; phát lệnh từ chối nhiệm vụ còn `TripId` | Đơn giao lại làm `release` luôn trả PLAN_STALE | `TaskCommandService.RedeliverAsync`, `PlanCommandService.ReleaseCurrentAsync` |
-| A10 | Huỷ/giao lại đơn DELIVERY_FAILED cần log `MISSION_CARGO_RETURNED`, nhưng không code nào ghi log đó | Hai thao tác này luôn 409 | `TaskCommandService.cs:15` |
+| A9 (xong, 3.7) | Giao lại không xoá `TripId`; phát lệnh từ chối nhiệm vụ còn `TripId` | Đơn giao lại làm `release` luôn trả PLAN_STALE | `TaskCommandService.RedeliverAsync`, `PlanCommandService.ReleaseCurrentAsync` |
+| A10 (tạm xong, 3.7) | Huỷ/giao lại đơn DELIVERY_FAILED cần log `MISSION_CARGO_RETURNED`, nhưng không code nào ghi log đó | Hai thao tác này luôn 409 | `TaskCommandService.cs:15` |
 | A11 | Gửi robot đi sạc đặt ON_TRIP và phiên QUEUED; `StartAsync`, `CompleteAsync`, `InterruptAsync` không ai gọi, không có lệnh MQTT | Robot kẹt ON_TRIP sau khi bấm Sạc | `Business/Features/ChargingSessions/Services/ChargingSessionService.cs` |
-| A12 | Mẫu Excel: backend đòi đúng tiêu đề `MaYeuCau, Khoa, MaHang…` ở hàng 4 và sheet `_RMMS` có hai dòng khoá; mock dùng tiêu đề tiếng Việt, chấp nhận file không dấu phiên bản | File mẫu của mock bị backend từ chối | `Api/Imports/ExcelImportParser.cs`, `src/mocks/server/handlers/requests.js:143` |
+| A12 (xong, 3.7) | Mẫu Excel: backend đòi đúng tiêu đề `MaYeuCau, Khoa, MaHang…` ở hàng 4 và sheet `_RMMS` có hai dòng khoá; mock dùng tiêu đề tiếng Việt, chấp nhận file không dấu phiên bản | File mẫu của mock bị backend từ chối | `Api/Imports/ExcelImportParser.cs`, `src/mocks/server/handlers/requests.js:143` |
 
 ---
 
@@ -75,6 +75,8 @@ Lệch chung (phần refresh đã sửa ở 5a): frontend chưa gọi `/auth/ref
 
 ### 1.3 Dữ liệu nền (mock `catalog.js`)
 
+> Khảo sát ban đầu. Đã sửa ở phiên 5b, kết quả ở mục 3.7.
+
 | Endpoint | Request | Response | Mã lỗi | Quyền | Lọc tầng | KL | Backend |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `GET /floors` | = | `shortName` là mã; phân trang rồi bỏ total | – | * | controller không lọc theo tầng Operator | Lệch | `FloorsController.cs:20` |
@@ -90,6 +92,8 @@ Lệch chung (phần refresh đã sửa ở 5a): frontend chưa gọi `/auth/ref
 | `PATCH /dev/state` | = | `aiDown`, `simulateNoShow` không được dùng | 404 ngoài Development | O (mock: *) | – | Lệch | `DevelopmentController.cs:34` |
 
 ### 1.4 Tạo nhiệm vụ và import (mock `requests.js`)
+
+> Khảo sát ban đầu. Đã sửa ở phiên 5b, kết quả ở mục 3.7.
 
 | Endpoint | Request | Response | Mã lỗi | Quyền | Lọc tầng | KL | Backend |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -107,6 +111,8 @@ Lệch chung (phần refresh đã sửa ở 5a): frontend chưa gọi `/auth/ref
 | `POST /hospital-files/:id/import` | id GUID | file bị đánh dấu đã import ngay khi tạo nháp (mock: khi commit) | `HOSPITAL_FILE_ALREADY_IMPORTED` | O | dòng | Lệch | `HospitalFilesController.cs:21` |
 
 ### 1.5 Hàng chờ và nhiệm vụ (mock `tasks.js`)
+
+> Khảo sát ban đầu. Đã sửa ở phiên 5b (trừ `GET /tasks` của màn B), kết quả ở mục 3.7.
 
 | Endpoint | Request | Response | Mã lỗi | Quyền | Lọc tầng | KL | Backend |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -410,7 +416,7 @@ Hợp đồng chung đề xuất (sửa cả hai file):
 | **Giai đoạn 6 (Sự cố)** | Tạo sự cố từ PICKUP_SHORT, NOT_RECEIVED, PICKUP_FAILED, DELIVERY_FAILED, BATTERY_LOW, BATTERY_CRITICAL (hiện chỉ ghi nhật ký) |
 | **Giai đoạn 6 (Sự cố)** | Điểm RETURN và log `MISSION_CARGO_RETURNED` (A10); BROKER_DOWN; trường `incident` của robot (đang null) |
 | **Giai đoạn 6** | Đánh dấu outbox đã giao theo `COMMAND_DONE` (hiện chỉ ghi log) |
-| Chưa xếp giai đoạn | `path`, `timeoutSec` trong `order`; `plan.drafted`, `import.received`, `passwordReset.requested`, `toast`; `route` của robot còn null; `/events` của Operator rỗng (1.3); màn kiểu B và khung chi tiết robot vẫn là dữ liệu mock khi `VITE_USE_MOCK=false` |
+| Chưa xếp giai đoạn | `path`, `timeoutSec` trong `order`; `plan.drafted`, `toast`; `route` của robot còn null; màn kiểu B và khung chi tiết robot vẫn là dữ liệu mock khi `VITE_USE_MOCK=false` |
 | Chưa kiểm | F3, chạy lâu, nhiều trình duyệt, 9 robot qua MQTT, dọn telemetry 7 ngày, `SignalRDeliveryCheck` (đòi .NET 9, `global.json` ghim 8) |
 
 ### 3.6 Kết quả giai đoạn 5, phiên 5a: Xác thực và Người dùng (30/11/2026, bản thử)
@@ -447,14 +453,61 @@ Thay cho kết luận ở 1.1 và 1.2 của nhóm này; A1 đã sửa cho nhóm 
 - Bản thử có thêm `admin` (ADMIN, không cố định) và `auth014_…` chép từ database chung; mock chỉ có một Admin. Không tự xoá.
 - Thứ tự danh sách theo ngày tạo, nên khác thứ tự mẫu của mock.
 - Như mock, Admin khác đặt lại được mật khẩu của Admin cố định.
-- Đăng xuất không huỷ access token đã cấp (còn hạn tối đa 30 phút); refresh token thì bị thu hồi ngay. Kết nối SignalR đang mở của người vừa bị khoá chưa bị ngắt.
-- Lỗi 500 chưa phải ProblemDetails; nhóm khác vẫn thiếu `detail` tiếng Việt cho tới phiên của nhóm đó.
+- Đăng xuất không huỷ access token đã cấp (còn hạn tối đa 30 phút); refresh token thì bị thu hồi ngay. Kết nối SignalR đang mở của người vừa bị khoá chưa bị ngắt (đã làm ở 5b, xem 3.7).
+- (Đã làm ở 5b, xem 3.7) Lỗi 500 chưa phải ProblemDetails; nhóm khác vẫn thiếu `detail` tiếng Việt cho tới phiên của nhóm đó.
 - Vai trò lạ ở `?role=` trả danh sách rỗng, mock trả tất cả.
 - Chưa làm (6.3 câu 18): mật khẩu tạm hết hạn, khoá sau nhiều lần sai.
 
 **Chưa kiểm:** token 30 phút thật (chỉ thử 1 phút), hết 7 ngày trên web (có test), trình duyệt khác Chrome, trình duyệt chặn IndexedDB hoặc Web Locks, màn 429 trên web. Kịch bản 68 bước bản thật chạy **trước** hai sửa lỗi ở trên; sau đó chỉ chạy lại mock và kịch bản refresh.
 
 **Cần dọn tay:** hai tài khoản test còn trên bản thử, đang khoá: `test5a-rf-17237`, `test5a-rf-86625` (cái sau còn một yêu cầu đặt lại đang mở). Xoá ở màn Người dùng. Các tài khoản `test5a` khác đã xoá mềm.
+
+### 3.7 Kết quả giai đoạn 5, phiên 5b: Dữ liệu nền, Tạo nhiệm vụ và Import, Hàng chờ (30/11/2026, bản thử)
+
+Thay cho kết luận ở 1.3, 1.4, 1.5 của nhóm này. Script `024` đã chạy trên bản thử (mục 6.4).
+
+**Đã làm**
+
+- Dữ liệu nền: `/floors`, `/locations` không phân trang, Operator chỉ thấy tầng mình (bản đồ tầng khác 404 `NOT_FOUND`), `shortName`, `x`, `y`, `room`, `ports`, nhãn loại vị trí của engine; `/items` có `limitedBy` dạng câu; `/mission-types` có `description`; `/robot-types` có `payloadUnit`; `/config` đúng dạng mock (`levels`, `w`, `schedWait`, `timeout`); thứ tự mọi danh mục và robot như mock; ngưỡng pin của robot lấy từ cấu hình. `PATCH /dev/state` mọi vai trò (chỉ Development).
+- `/events`: Operator thấy sự kiện tầng mình, Supervisor/Admin thấy mọi tầng, có `since`. Câu chữ theo `emit()` của engine; ghi khi tạo đơn, import, giao lại, phát lệnh, nhận chuyến, robot tới khoa, lấy hàng, giao xong, giao không thành công, xong chuyến, về trạm.
+- Luật C1 dùng chung cho đơn lẻ và import (`RequestRowRules`), đúng thứ tự và câu của `validate()`; số lượng 1–600, tách ngăn đầy trước; mã hàng không phân biệt hoa thường; `codeIn`, ưu tiên tiếng Việt. Xem trước trả 200 `{valid:false,error}`; tạo đơn trả 400 `VALIDATION` với cùng câu. Khoa tầng khác: câu của engine (mock), không phải 403.
+- Tạo đơn lẻ có lô `NH-…` "Tạo đơn lẻ" trong lịch sử import; `part/parts` đúng; ngăn chỉ gán khi phát lệnh.
+- A12: parser đọc mẫu của mock (tiêu đề tiếng Việt ở hàng 1, `_RMMS!A1`), tiêu đề tiếng Anh, mẫu backend cũ (hàng 4, hai khoá); tìm sheet "YeuCau"/"Yêu cầu" hoặc sheet đầu; đọc giờ dạng phân số ngày. File mẫu backend theo bố cục mock (thêm danh sách thả xuống). Lỗi file: `IMPORT_NOT_XLSX`, `IMPORT_UNREADABLE`, `IMPORT_NO_HEADER`, `IMPORT_MISSING_COLUMNS` với câu của mock; thêm `IMPORT_TOO_LARGE` (> 10 MB), `IMPORT_TOO_MANY_ROWS` (> 600 dòng).
+- Lô nháp `DR-…`, kiểm lại từng dòng mỗi lần đọc và khi tạo; `IMPORT_NO_VALID_ROWS`; nhiều dòng cùng mã yêu cầu chung một yêu cầu, mã đã có thì nối vào; mã tự sinh bỏ qua mã bệnh viện đã dùng; xoá nháp trả `{ok:true}`; `/imports` chỉ lô đã tạo trong ngày (có `date`), có `by`; hộp thư dùng `FILE-…`, chỉ Operator, chỉ đánh dấu đã import khi tạo nhiệm vụ; `/imports/sample` dùng đúng 10 dòng mẫu.
+- Hàng chờ: điểm BR-07 từng phần (mức, hạn, chờ, giao lại 15), 4 tab + tab loại việc, thứ tự chờ → thất bại → đang chạy, "trễ" theo `isLate` (+60 s, tính tới lúc robot tới), thống kê. `taskDto` đủ trường; nhãn theo `mst()`; `/tasks/{id}` và timeline nhận mã `NV-`.
+- Sửa: luật và câu của mock, `changed` thật, hạn không đổi thì không kiểm "đã qua". Huỷ: lý do tuỳ chọn, `TASK_NOT_CANCELLABLE`. Sửa/huỷ khi có kế hoạch nháp thì lập lại (hoặc bỏ nháp khi hết đơn chờ), lý do "Lập lại vì có nhiệm vụ vừa sửa/bị huỷ".
+- A2: tên trạng thái lấy qua `DatabaseNames` (có `_`) ở Tasks, Requests, Plans, Incidents; `?status=IN_PROGRESS` chạy, `INPROGRESS` 400.
+- A9: giao lại xoá chuyến, ngăn, giờ, lý do; NORMAL → HIGH; lần giao cũ lưu vào `MissionDeliveryAttempts`; phát lệnh lại không còn PLAN_STALE (test).
+- A10 (tạm, đã chốt): `OnboardSince` đặt khi lấy hàng, xoá khi giao xong; hàng hụt coi như rời robot khi **chuyến hoàn thành** (ghi `ReturnedAt` và sự kiện `MISSION_CARGO_RETURNED`). Huỷ/giao lại dựa trên `OnboardSince`, không còn dựa vào log. Giai đoạn 6 đổi sang điểm RETURN. Lý do giao hụt theo câu của engine ("Người nhận vắng: chờ m:ss…").
+- Lỗi chưa bắt (500): ProblemDetails `INTERNAL_ERROR` với câu tiếng Việt, không lộ thông báo lỗi, cả ở Development; xung đột ghi đồng thời và trùng khoá: 409 `CONCURRENT_UPDATE`.
+- Khoá hoặc xoá tài khoản: mọi kết nối SignalR đang mở của người đó bị ngắt ngay; kết nối mới bị từ chối.
+
+**Đã kiểm**
+
+| Cách | Kết quả |
+| --- | --- |
+| `dotnet test` (Postgres 17 tạm, 000 rồi 016–024, danh mục nạp bằng Seeder) | 126/126 (82 test mới). Phá tạm 7 luật (khoa tầng khác, 600, A2, A9, A10, lọc `/events`, ngắt SignalR): mỗi lần đều có test báo lỗi |
+| File mẫu tải từ chính mock | Backend nhận, 1 dòng hợp lệ, 3 ngăn (test và web) |
+| curl/fetch vào bản thử | 11 endpoint dữ liệu nền và xem trước so với mock: khớp từng trường (chỉ khác dữ liệu robot thật, bản đồ có thêm `floorName`); mã lỗi, quyền, lọc tầng của 25 lời gọi đúng |
+| Chrome, cùng kịch bản trên mock (5174) và bản thật (5173), 67 bước | 54 bước giống hệt; 13 bước lệch đều do dữ liệu hoặc giờ (xem dưới) |
+| Realtime, hai trình duyệt | Đơn mới hiện ở Hàng chờ F2 sau 0,55 s, không hiện ở F3; huỷ biến mất sau 0,49 s; khung Diễn biến cập nhật sau 0,37 s |
+| Khoá tài khoản đang mở web | Kết nối bị ngắt ngay, hiện "Mất kết nối"; người khác vẫn nhận tin; thao tác tiếp hiện "Tài khoản đã bị khoá" |
+| Lỗi 500 ở Development (API trỏ vào database không tồn tại) | 500 `INTERNAL_ERROR`, câu tiếng Việt, không có chi tiết |
+
+**Còn lệch hoặc giữ nguyên**
+
+- 13 bước lệch trên web: nút "Dùng bộ dòng mẫu" chỉ có ở mock (frontend ẩn khi không mock); lịch sử import thật có các lô vừa tạo, mock thì không (mock để lô đơn lẻ sau `NH-001` cũ); số dòng của FILE-1 là 17, 18 (mock 14, 15) vì file demo của Seeder có tiêu đề ở hàng 4, backend báo đúng số hàng Excel; "đã chờ" của đơn demo tính theo giờ thật (14 giờ); điểm chờ NV-0109 lệch 1; khung Diễn biến của Operator F3 không thấy sự kiện F2 (mock thấy mọi tầng, câu 20 đã chốt lọc theo tầng); 6 bước Supervisor lệch vì Chrome hiện hộp thoại mật khẩu sau lần đăng xuất thứ hai, chạy lại trong cửa sổ ẩn danh thì giống mock.
+- Chặt hơn mock: chỉ người tạo lô nháp được tạo nhiệm vụ hoặc bỏ lô (`IMPORT_FORBIDDEN`); file bệnh viện đã import thì không mở lại (`HOSPITAL_FILE_ALREADY_IMPORTED`); sửa/huỷ/giao lại đơn tầng khác 403 `FLOOR_FORBIDDEN`; giới hạn 10 MB, 600 dòng, mã yêu cầu 40 ký tự, ghi chú 500 ký tự.
+- Mock không có điểm "lập lại kế hoạch" khi giao lại; backend giữ như mock. `plan.drafted` vẫn chưa có nên trình duyệt khác không tự tải lại kế hoạch đã lập lại.
+- Lô nháp bỏ dở (đóng trang) vẫn nằm trong database, chưa có dọn tự động.
+- 4xx do framework (415 sai Content-Type, route không có) vẫn là ProblemDetails mặc định, không có `detail` tiếng Việt.
+- Sau khi bị khoá, trình duyệt cứ 3 giây thử nối lại SignalR (bị từ chối) cho tới khi người dùng thao tác; frontend chưa xử lý trường hợp này.
+- Báo quá hạn tự động (`tickOps`), sự kiện tự soạn kế hoạch, `route`, `incident` của robot: chưa làm. Đổi vai trò hoặc tầng của người đang mở web chưa ngắt SignalR (chỉ khoá/xoá).
+- `MissionRealtimeUpdate` qua SignalR vẫn mang GUID (frontend chỉ dùng để tải lại).
+
+**Chưa kiểm:** sự kiện chuyến với robot Webots thật (chỉ kiểm bằng test gọi `TripExecutionService`, 5c chạy thật); tải file mẫu bằng nút trên web (chỉ kiểm qua API và test); file > 10 MB và 600 dòng trên web; nhiều Operator cùng sửa một đơn; F3 chỉ kiểm hàng chờ, giao lại, khoa và mẫu xét nghiệm.
+
+**Dữ liệu test trên bản thử:** đã xoá 11 nhiệm vụ, 7 yêu cầu, 6 lô, 10 dòng nhật ký thao tác; NV-0109 trả về trạng thái demo. **Còn lại, không dọn:** tài khoản `test5b-39437` (đã xoá mềm), 34 dòng nhật ký đăng nhập/đăng xuất và tạo/khoá/xoá tài khoản test, 22 refresh token của các lần đăng nhập, giá trị các sequence mới đã tăng (NV tới 1010, YC 1005, NH 105, DR 107).
 
 ---
 
@@ -703,6 +756,10 @@ Trạng thái chạy: xem `docs/database-setup.md` của repo backend.
 | 021 | Telemetry nhận RETURNING; outbox thêm 8 lệnh | A5, mục 3.2 |
 | 022 | Mã và tên vị trí, tên tầng (gạch dài), mô tả loại robot, TH-CEFT, TH-INSU, VT-TBANG, pin cảnh báo 20 | A7, mục 2.5. Frontend lấy tên ngắn của tầng từ phần trước dấu ` — ` |
 | 023 | Unique tên đăng nhập chỉ cho tài khoản chưa xoá; mã `YM-` cho yêu cầu đặt lại | Mock cho tạo lại tên đã xoá; `resetRequestDto.id` ngắn |
+| 024 | Sequence `NV-`, `YC-` (từ 1000), `NH-`, `DR-` (từ 100) | Câu 8: mã nhiệm vụ, yêu cầu, lô import và lô nháp như mock (NV-0112, YC-0048, NH-003, DR-001) |
+| 024 | `BatchRows.QuantityText`, `PriorityText` | Bảng xem trước hiện đúng chữ đã gõ (0, "hai", "gấp"); số lượng 0 trước đây phạm CHECK và gây lỗi 500 |
+| 024 | `Batches.HospitalFileId` | File bệnh viện chỉ thành "đã import" khi tạo nhiệm vụ (mock), CHECK của `HospitalFiles` không cho nối lô nháp |
+| 024 | `SortOrder` ở Items, Locations, MissionTypes, RobotTypes | Thứ tự danh mục, ô chọn sẵn ở form và thứ tự robot giống mock |
 | 022 | `DepartDelaySec`, `WaitTimeoutSec` của gom rác và lau: 10/180 → 0/0 | EF coi 0 là "chưa đặt" nên lưu giá trị mặc định; mapping đã thêm sentinel −1 |
 
 Code kèm theo: entity và mapping cho các cột trên; bổ sung `HasPostgresEnum` cho 5 enum còn thiếu và giá trị QUEUED;

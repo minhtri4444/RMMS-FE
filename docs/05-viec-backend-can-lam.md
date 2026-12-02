@@ -66,24 +66,24 @@ Làm đúng đường dẫn, body và dạng trả về như mock. Xong nhóm n�
 - [x] Không cho tạo hoặc đổi sang ADMIN (`ADMIN_FIXED`). Không cho thao tác trên chính mình hoặc Admin cuối cùng (`protectedReason`).
 
 ### 3.2 Dữ liệu nền (chỉ GET)
-- [ ] `GET /floors`, `GET /floors/:code/map`, `GET /locations` (lọc `floor`, `kind`), `GET /items`, `GET /mission-types`, `GET /robot-types`, `GET /config`
-- [ ] `GET /robots` (lọc theo tầng), `GET /events` (khung Diễn biến; `since`)
+- [x] `GET /floors`, `GET /floors/:code/map`, `GET /locations` (lọc `floor`, `kind`), `GET /items`, `GET /mission-types`, `GET /robot-types`, `GET /config`
+- [x] `GET /robots` (lọc theo tầng), `GET /events` (khung Diễn biến; `since`)
 
 ### 3.3 Tạo nhiệm vụ và import Excel
-- [ ] `POST /requests/preview`: kiểm tra một đơn lẻ, trả số ngăn sẽ tách và kg từng ngăn
-- [ ] `POST /requests`: tạo đơn lẻ, trả mã YC-xxxx và các nhiệm vụ
-- [ ] `GET /requests/:code`
-- [ ] `GET /imports/template`: sinh file .xlsx mẫu từ danh mục hiện tại (sheet YeuCau, DanhMuc, `_RMMS`)
-- [ ] `POST /imports` (multipart, field `file`): đọc từng dòng, kiểm tra, lưu lô DRAFT
-- [ ] `GET /imports/:id`, `POST /imports/:id/commit`, `DELETE /imports/:id`, `GET /imports`
-- [ ] `GET /hospital-files`, `POST /hospital-files/:id/import`
-- [ ] `POST /imports/sample` (chỉ để demo)
+- [x] `POST /requests/preview`: kiểm tra một đơn lẻ, trả số ngăn sẽ tách và kg từng ngăn
+- [x] `POST /requests`: tạo đơn lẻ, trả mã YC-xxxx và các nhiệm vụ
+- [x] `GET /requests/:code`
+- [x] `GET /imports/template`: sinh file .xlsx mẫu từ danh mục hiện tại (sheet YeuCau, DanhMuc, `_RMMS`)
+- [x] `POST /imports` (multipart, field `file`): đọc từng dòng, kiểm tra, lưu lô DRAFT
+- [x] `GET /imports/:id`, `POST /imports/:id/commit`, `DELETE /imports/:id`, `GET /imports`
+- [x] `GET /hospital-files`, `POST /hospital-files/:id/import`
+- [x] `POST /imports/sample` (chỉ để demo)
 
 ### 3.4 Hàng chờ và nhiệm vụ
-- [ ] `GET /tasks/queue`: xếp theo điểm ưu tiên BR-07, kèm từng thành phần điểm (`score.level`, `deadline`, `wait`, `requeue`, `total`)
-- [ ] `GET /tasks/:id`, `PUT /tasks/:id` (chỉ khi còn PENDING/RESCHEDULED)
-- [ ] `POST /tasks/:id/cancel`, `POST /tasks/:id/redeliver`
-- [ ] Trường `actions` (`EDIT`, `CANCEL`, `REDELIVER`) do backend tính, frontend chỉ bật/tắt nút theo đó
+- [x] `GET /tasks/queue`: xếp theo điểm ưu tiên BR-07, kèm từng thành phần điểm (`score.level`, `deadline`, `wait`, `requeue`, `total`)
+- [x] `GET /tasks/:id`, `PUT /tasks/:id` (chỉ khi còn PENDING/RESCHEDULED)
+- [x] `POST /tasks/:id/cancel`, `POST /tasks/:id/redeliver`
+- [x] Trường `actions` (`EDIT`, `CANCEL`, `REDELIVER`) do backend tính, frontend chỉ bật/tắt nút theo đó
 
 ### 3.5 Điều phối và chuyến
 - [ ] `GET /plans/current` (không có nháp thì trả 204), `POST /plans` (lập hoặc lập lại)
