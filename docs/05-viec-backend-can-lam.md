@@ -86,11 +86,11 @@ Làm đúng đường dẫn, body và dạng trả về như mock. Xong nhóm n�
 - [x] Trường `actions` (`EDIT`, `CANCEL`, `REDELIVER`) do backend tính, frontend chỉ bật/tắt nút theo đó
 
 ### 3.5 Điều phối và chuyến
-- [ ] `GET /plans/current` (không có nháp thì trả 204), `POST /plans` (lập hoặc lập lại)
-- [ ] `PATCH /plans/current/tasks/:taskId` (chuyển robot hoặc về chờ), `PATCH /plans/current/tasks/:taskId/priority`
-- [ ] `DELETE /plans/current/trips/:robotId`, `DELETE /plans/current`
-- [ ] `POST /plans/current/release`: phát lệnh, gửi MQTT order
-- [ ] `GET /plans` (lịch sử điều phối), `GET /trips` (lọc `status`, `kind`, `robotId`, `floor`)
+- [x] `GET /plans/current` (không có nháp thì trả 204), `POST /plans` (lập hoặc lập lại)
+- [x] `PATCH /plans/current/tasks/:taskId` (chuyển robot hoặc về chờ), `PATCH /plans/current/tasks/:taskId/priority`
+- [x] `DELETE /plans/current/trips/:robotId`, `DELETE /plans/current`
+- [x] `POST /plans/current/release`: phát lệnh, gửi MQTT order
+- [x] `GET /plans` (lịch sử điều phối), `GET /trips` (lọc `status`, `kind`, `robotId`, `floor`)
 
 ### 3.6 Cảnh báo và sự cố
 - [ ] `GET /incidents` (kèm số liệu tổng), `GET /incidents/:id`
@@ -138,9 +138,9 @@ Các màn này chưa gọi API. Làm theo `docs/02`, rồi chuyển từng màn 
   - Mục tiêu: tổng phút trễ × trọng số nhỏ nhất, sau đó Σ trọng số × thời điểm giao + β × quãng đường.
   - Cách tìm: chèn tham lam, rồi tìm kiếm cục bộ (chuyển một đơn, đổi hai đơn), tối đa 30 vòng.
   - Thứ tự điểm giao: vét cạn khi có tối đa 5 điểm.
-- [ ] **Thuật toán dự phòng khi AI không phản hồi (E3):** mỗi chuyến 1 đơn, theo điểm ưu tiên. Kế hoạch ghi nguồn `FALLBACK`.
-- [ ] **Tự soạn kế hoạch khi robot vừa rảnh** (`plan.drafted`). Kế hoạch đang soạn thì khoá (BR-14).
-- [ ] **Phát lệnh:**
+- [x] **Thuật toán dự phòng khi AI không phản hồi (E3):** mỗi chuyến 1 đơn, theo điểm ưu tiên. Kế hoạch ghi nguồn `FALLBACK`.
+- [x] **Tự soạn kế hoạch khi robot vừa rảnh** (`plan.drafted`). Kế hoạch đang soạn thì khoá (BR-14).
+- [x] **Phát lệnh:**
   - kiểm tra lại robot còn AVAILABLE và đang kết nối;
   - chuyến PLANNED → DISPATCHED, robot → ON_TRIP, nhiệm vụ → ASSIGNED, gán số ngăn;
   - gửi MQTT `order` gồm điểm dừng, ngăn và `expectedKg`.

@@ -24,15 +24,15 @@ Viết tắt đường dẫn: `Api/`, `Business/`, `DataAccess/`, `Seeder/` là 
 | --- | --- | --- | --- |
 | A1 (xong cho nhóm 5a và 5b, xem 3.6, 3.7) | Frontend lấy mã lỗi từ `code` hoặc `title`; backend và docs/02 đặt ở `type` | Mất mọi mã lỗi. Sai mật khẩu bị coi là hết phiên. Thông báo hiện tiếng Anh vì backend không có `detail` tiếng Việt | `src/services/api/ApiError.js:19`, `apiClient.js:33` |
 | A2 (xong, 3.7) | Đổi enum bằng `ToString().ToUpperInvariant()` làm mất `_`: `INPROGRESS`, `DELIVERYFAILED`, `COMPLETEDBYHUMAN` | Lọc, nhãn, nút sai. `?status=DELIVERY_FAILED` và `IN_PROGRESS` bị trả 400 | `Business/Features/Tasks/Services/TaskReadService.cs:109,120`; `Plans/Services/PlanReadService.cs:137` (và `TryEnums`); `TaskCommandService`, `TripExecutionService`, `IncidentCommandService`, `IncidentReadService` |
-| A3 | Controller truyền `MissionId`, service so với `DispatchPlanTask.Id` | Chuyển đơn và đổi ưu tiên trong kế hoạch luôn 404 | `Business/Features/Plans/Services/PlanCommandService.cs:81,133`; `Api/Controllers/PlansController.cs:31,42` |
-| A4 | `TripExecutionService.ApplyAsync` không được gọi ở đâu | Chuyến không bao giờ chạy hay hoàn thành; robot kẹt ON_TRIP | `Api/Extensions/PlanServiceCollectionExtensions.cs:12` |
+| A3 (xong, 3.8) | Controller truyền `MissionId`, service so với `DispatchPlanTask.Id` | Chuyển đơn và đổi ưu tiên trong kế hoạch luôn 404 | `Business/Features/Plans/Services/PlanCommandService.cs:81,133`; `Api/Controllers/PlansController.cs:31,42` |
+| A4 (xong, chạy thật ở 3.8) | `TripExecutionService.ApplyAsync` không được gọi ở đâu | Chuyến không bao giờ chạy hay hoàn thành; robot kẹt ON_TRIP | `Api/Extensions/PlanServiceCollectionExtensions.cs:12` |
 | A5 | Telemetry từ chối `RETURNING`; CHECK ở script 012 cũng chặn | Robot về trạm bị coi là mất kết nối sau 5 giây | `Api/Mqtt/RobotStateSubscriberWorker.cs:59`, `database/scripts/012_extend_telemetry_state.sql` |
-| A6 | Chuyến định kỳ tạo Trip PLANNED, robot ON_TRIP, không ghi outbox | Robot không nhận lệnh, kẹt ON_TRIP | `Business/Features/Schedules/Services/ScheduledRouteDispatchService.cs:48` |
+| A6 (xong, 3.8; ScheduleWorker vẫn tắt) | Chuyến định kỳ tạo Trip PLANNED, robot ON_TRIP, không ghi outbox | Robot không nhận lệnh, kẹt ON_TRIP | `Business/Features/Schedules/Services/ScheduledRouteDispatchService.cs:48` |
 | A7 | Mã vị trí seed khác engine và simulator (xem 2.5); bản đồ seed là đường thẳng 60×10 m | `nodeId` trong order không tồn tại ở simulator | `Seeder/ReferenceCatalog.cs:39-45`, `ReferenceDataSeeder.cs` |
 | A8 | Trục y: engine hướng xuống, simulator hướng lên; `ScaleY` không lật. F2.json rộng 102 m nhưng khung web 1000 px ứng với 100 m | Robot hiện sai chỗ trên bản đồ | `Api/Contracts/FrontendLiveContracts.cs:85-86`, `sim/simulator/map/F2.json` |
 | A9 (xong, 3.7) | Giao lại không xoá `TripId`; phát lệnh từ chối nhiệm vụ còn `TripId` | Đơn giao lại làm `release` luôn trả PLAN_STALE | `TaskCommandService.RedeliverAsync`, `PlanCommandService.ReleaseCurrentAsync` |
 | A10 (tạm xong, 3.7) | Huỷ/giao lại đơn DELIVERY_FAILED cần log `MISSION_CARGO_RETURNED`, nhưng không code nào ghi log đó | Hai thao tác này luôn 409 | `TaskCommandService.cs:15` |
-| A11 | Gửi robot đi sạc đặt ON_TRIP và phiên QUEUED; `StartAsync`, `CompleteAsync`, `InterruptAsync` không ai gọi, không có lệnh MQTT | Robot kẹt ON_TRIP sau khi bấm Sạc | `Business/Features/ChargingSessions/Services/ChargingSessionService.cs` |
+| A11 (xong phía backend, 3.8) | Gửi robot đi sạc đặt ON_TRIP và phiên QUEUED; `StartAsync`, `CompleteAsync`, `InterruptAsync` không ai gọi, không có lệnh MQTT | Robot kẹt ON_TRIP sau khi bấm Sạc | `Business/Features/ChargingSessions/Services/ChargingSessionService.cs` |
 | A12 (xong, 3.7) | Mẫu Excel: backend đòi đúng tiêu đề `MaYeuCau, Khoa, MaHang…` ở hàng 4 và sheet `_RMMS` có hai dòng khoá; mock dùng tiêu đề tiếng Việt, chấp nhận file không dấu phiên bản | File mẫu của mock bị backend từ chối | `Api/Imports/ExcelImportParser.cs`, `src/mocks/server/handlers/requests.js:143` |
 
 ---
@@ -125,6 +125,8 @@ Lệch chung (phần refresh đã sửa ở 5a): frontend chưa gọi `/auth/ref
 | `GET /tasks/{id}/timeline` | chỉ GUID | chỉ có lịch sử trạng thái, thiếu tới khoa/cảm biến | – | O,S,A | có | Lệch (màn B) | `TasksController.cs:67` |
 
 ### 1.6 Điều phối và chuyến (mock `plans.js`, `trips.js`)
+
+> Khảo sát ban đầu. Đã sửa ở phiên 5c, kết quả ở mục 3.8.
 
 | Endpoint | Request | Response | Mã lỗi | Quyền | Lọc tầng | KL | Backend |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -412,7 +414,7 @@ Hợp đồng chung đề xuất (sửa cả hai file):
 
 | Thuộc | Việc |
 | --- | --- |
-| **Giai đoạn 5, phiên 5c (Điều phối và Chuyến)** | Chạy chuyến thật từ phát lệnh tới hoàn thành trên bản thử: backend gửi `order` (`DELIVER`) qua outbox, ARRIVED → STOP_DONE → RETURNED, nhánh `DeliveryFailed` (giao hụt), sự kiện không mất khi backend khởi động lại. Ghi vào bản thử nên cần duyệt trước khi chạy |
+| **Giai đoạn 5, phiên 5c (xong, 3.8)** | Chạy chuyến thật từ phát lệnh tới hoàn thành trên bản thử: backend gửi `order` (`DELIVER`) qua outbox, ARRIVED → STOP_DONE → RETURNED, nhánh `DeliveryFailed` (giao hụt), sự kiện không mất khi backend khởi động lại. Ghi vào bản thử nên cần duyệt trước khi chạy |
 | **Giai đoạn 6 (Sự cố)** | Tạo sự cố từ PICKUP_SHORT, NOT_RECEIVED, PICKUP_FAILED, DELIVERY_FAILED, BATTERY_LOW, BATTERY_CRITICAL (hiện chỉ ghi nhật ký) |
 | **Giai đoạn 6 (Sự cố)** | Điểm RETURN và log `MISSION_CARGO_RETURNED` (A10); BROKER_DOWN; trường `incident` của robot (đang null) |
 | **Giai đoạn 6** | Đánh dấu outbox đã giao theo `COMMAND_DONE` (hiện chỉ ghi log) |
@@ -508,6 +510,82 @@ Thay cho kết luận ở 1.3, 1.4, 1.5 của nhóm này. Script `024` đã ch�
 **Chưa kiểm:** sự kiện chuyến với robot Webots thật (chỉ kiểm bằng test gọi `TripExecutionService`, 5c chạy thật); tải file mẫu bằng nút trên web (chỉ kiểm qua API và test); file > 10 MB và 600 dòng trên web; nhiều Operator cùng sửa một đơn; F3 chỉ kiểm hàng chờ, giao lại, khoa và mẫu xét nghiệm.
 
 **Dữ liệu test trên bản thử:** đã xoá 11 nhiệm vụ, 7 yêu cầu, 6 lô, 10 dòng nhật ký thao tác; NV-0109 trả về trạng thái demo. **Còn lại, không dọn:** tài khoản `test5b-39437` (đã xoá mềm), 34 dòng nhật ký đăng nhập/đăng xuất và tạo/khoá/xoá tài khoản test, 22 refresh token của các lần đăng nhập, giá trị các sequence mới đã tăng (NV tới 1010, YC 1005, NH 105, DR 107).
+
+### 3.8 Kết quả giai đoạn 5, phiên 5c: Điều phối và Chuyến (02/12/2026, bản thử)
+
+Thay cho kết luận ở 1.6 của nhóm này. Script `025` đã chạy trên bản thử (mục 6.4). Kế hoạch vẫn chỉ dùng thuật toán dự phòng; gọi AI là Giai đoạn 6.
+
+**Đã làm**
+
+- **Lập kế hoạch theo engine.js** (`DispatchPlanner`, `PlanningContext`, `MapRoutes`):
+  - robot hợp lệ: AVAILABLE, đang kết nối, không tạm ngưng, pin ≥ `Battery.MinDispatchPercent`;
+  - dự phòng BR-15: mỗi chuyến 1 đơn, theo điểm BR-07, robot có trạm nhà gần điểm lấy nhất (Dijkstra trên bản đồ đã phát hành, bỏ cạnh khoá);
+  - giờ giao dự kiến, quãng đường, giờ về trạm, phút trễ × trọng số (GRACE lấy từ `Scheduler.GraceSeconds`);
+  - phương án "theo thứ tự nhập" để so sánh; lý do trễ theo `reasonFor()`;
+  - không còn đơn chờ: 409 `NO_PENDING_TASKS`.
+- **Sửa kế hoạch như `moveTask`/`setPriority`:**
+  - A3 đã sửa: tìm theo mã nhiệm vụ;
+  - chuyển đơn được kiểm lần lượt: robot có trong kế hoạch (`PLAN_ROBOT_NOT_IN_PLAN`), rồi BR-11 (`BR-11_SLOT_FULL`), rồi BR-10/BR-13 (gộp một câu, mã `BR-10_PICKUP_MISMATCH` như mock);
+  - "robot trong kế hoạch" lưu ở `DispatchPlans.CandidateRobotIds` (025);
+  - đổi ưu tiên đổi cả nhiệm vụ;
+  - mỗi lần sửa thì tìm lại thứ tự trong chuyến và tăng số lần chỉnh tay; bỏ chuyến tăng theo số đơn chuyển ra;
+  - bỏ kế hoạch luôn trả `{ok:true}`.
+- **Phát lệnh:**
+  - kiểm lại robot (AVAILABLE, kết nối, pin) và nhiệm vụ. Có thay đổi thì rollback, lập lại nháp "Lập lại vì robot thay đổi", trả 409 `PLAN_STALE` **kèm `plan` mới**, và ghi sự kiện;
+  - không có chuyến: 409 `PLAN_EMPTY`;
+  - mã chuyến `CH-100…` (025);
+  - outbox `order` có `issuedAt`, `expectedKg` (đã sửa hợp đồng ở cả hai repo, v0.6);
+  - trả `{batch}` có `by`;
+  - `GET /plans` chỉ trả lô đã phát, `result` "Đang chạy" rồi "a/b hoàn thành · n không thành công".
+- **`planDto`, `tripDto`, `batchDto` đủ trường như mock**, không còn hằng số:
+  - pin, khối lượng, tải trọng, trạm nhà, `moveTargets`, `targets` theo loại robot, `lateRows`, `busy`, `due`;
+  - ngăn `EMPTY`/`LOADED`/`FAILED_ONBOARD`, `sensorText`;
+  - điểm dừng: `now` "Đang tới · ~hh:mm" hoặc "Chờ khoa lấy hàng · còn m:ss", giờ dự kiến dời theo giờ phát lệnh;
+  - 10 chuyến đã kết thúc, `lowBattery`;
+  - `robot` của chuyến là `robotDto` như `GET /robots`.
+- **Lỗi** là ProblemDetails có câu tiếng Việt của mock (`PLAN_NOT_FOUND`, `NOT_FOUND`, `VALIDATION`…). Supervisor/Admin gọi `GET /plans/current` không có `floor` thì nhận 204.
+- **BR-14 và tự soạn (dự phòng):**
+  - robot vừa rảnh (chuyến xong, hoặc phiên sạc kết thúc) mà còn đơn chờ cùng loại thì tự soạn "Tự soạn vì X vừa rảnh";
+  - nháp đã chỉnh tay thì giữ nguyên và chỉ ghi sự kiện "X vừa rảnh nhưng kế hoạch đang có chỉnh tay…";
+  - báo "Có kế hoạch mới…" không lặp trong 45 giây;
+  - SignalR `plan.drafted` cho mọi thay đổi nháp.
+- **A4 chạy thật:** backend tự suy `STARTED` (tin `MOVING` đầu tiên của một `orderId`) nên chuyến thành IN_PROGRESS ngay khi robot chạy. `trip.updated` được gửi cả lúc phát lệnh.
+- **A6:**
+  - chuyến định kỳ là DISPATCHED, loại WASTE/CLEAN, mã `CH-`, ghi outbox `order` với các điểm `ROUTE_POINT`;
+  - nhiệm vụ tuyến chạy khi chuyến bắt đầu và xong khi chuyến xong;
+  - CHECK outbox không còn bắt `PlanId` cho `DISPATCH_TRIP` (025);
+  - `ScheduleWorker` vẫn tắt.
+- **A11 (chỉ backend):**
+  - bấm Sạc: robot CHARGING (không còn ON_TRIP), phiên QUEUED;
+  - phiên đi theo trạng thái robot báo: `CHARGING` thì bắt đầu, `IDLE` thì hoàn thành (kể cả khi chưa sạc), trạng thái khác thì ngắt;
+  - robot về AVAILABLE rồi gọi tự soạn;
+  - lỗi `/robots/{id}/charge` có câu tiếng Việt.
+
+**Đã kiểm**
+
+| Cách | Kết quả |
+| --- | --- |
+| `dotnet test` (Postgres 17 tạm, 000 rồi 016–025) | 145/145 (19 test mới: `PlanTests`, `TripTests`) |
+| curl/fetch vào bản thử | Các endpoint nhóm này trả đúng dạng mock; quyền: S/A ghi bị 403, Operator F3 không thấy hay sửa F2 |
+| Webots, chuyến thật (giao được) | Tạo NV-1011 trên web → lập kế hoạch → phát lệnh L-102 → outbox gửi `order` CH-100 → lấy hàng → cảm biến ngăn trống ở Khoa Nội A → NV-1011 COMPLETED, CH-100 COMPLETED (có StartedAt), MED-01 AVAILABLE. Khung Diễn biến đủ câu engine; lô "1/1 hoàn thành" |
+| Webots, giao hụt | NV-1012, chuyển sang MED-02 trên web (A3) rồi phát lệnh CH-101. Y tá giả vắng (`send_order.py nurse absent`) → NOT_RECEIVED sau 3 phút, DELIVERY_FAILED sau 2 phút ân hạn → NV-1012 DELIVERY_FAILED "Người nhận vắng: chờ 5:09…", CH-101 kết thúc, hàng theo robot về trạm, MED-02 rảnh; lô "0/1 hoàn thành · 1 không thành công" |
+| Chrome, cùng kịch bản trên mock (5174, bật "AI không phản hồi") và bản thật (5173) | 3 đơn giống nhau → lập kế hoạch → chuyển đơn → để chờ → đổi ưu tiên → bỏ chuyến → bỏ kế hoạch → lập lại → phát lệnh 3 chuyến. Mọi bước cùng số chuyến, cùng robot, cùng quãng đường (377/323 m, 165 m…), cùng câu, cùng nút, cùng thông báo; chỉ khác pin robot, giờ, mã |
+| Realtime | Bản đồ trực tiếp: 3 robot "Đang chạy", "Tới: Phòng thuốc · CH-102"; màn Chuyến tự cập nhật lấy hàng, cảm biến, giao; Hàng chờ đổi trạng thái không cần tải lại |
+
+**Còn lệch hoặc giữ nguyên**
+
+- Mỗi thao tác sửa kế hoạch mất khoảng 2 giây; đọc kế hoạch khoảng 0,6 giây (Supabase ở xa, transaction Serializable). Mock tức thì.
+- Robot về trạm tự sạc khi pin < 95 (simulator). Database đặt AVAILABLE nên kế hoạch có thể giao chuyến cho robot đang sạc; engine thì không. Simulator nhận lệnh khi đang sạc.
+- A11: robot đang rảnh, pin cao mà bấm Sạc thì không sạc thật (simulator không có lệnh sạc); phiên hoàn thành ở lần lưu trạng thái kế tiếp (≤ 30 giây).
+- `GET /plans` mặc định 20 lô gần nhất; mock trả mọi lô trong phiên.
+- Chuyến demo CH-08 (CLEAN-01) vẫn hiện ở màn Chuyến vì database ghi đang chạy, nhưng robot chưa từng nhận lệnh (dữ liệu demo, như B6 ở 3.4). Chuyến demo cũ có số điểm dừng; mock để "—".
+- Thông báo tự sinh (sự kiện `draft`) chỉ vào khung Diễn biến; chưa có SignalR `toast`.
+
+**Chưa kiểm:** sự kiện chuyến khi backend khởi động lại giữa chuyến (backend có khởi động lại 2 lần trong buổi nhưng lúc đó không có chuyến đang chạy); F3; nhiều Operator cùng sửa một nháp (có test version/khoá dòng, chưa thử trên web); `PLAN_STALE` trên web (chỉ có test và curl); tự soạn khi robot rảnh trên Webots (chỉ có test; lần chạy thật không còn đơn chờ lúc robot về); A6 và A11 trên Webots (chỉ có test, `ScheduleWorker` tắt); chạy lâu.
+
+**Dữ liệu test trên bản thử:** đã xoá 5 nhiệm vụ (NV-1011…1015) cùng lịch sử trạng thái, 5 yêu cầu và 5 lô đơn lẻ, 5 chuyến (CH-100…104) và outbox của chúng, 6 kế hoạch (L-100…105), 81 dòng nhật ký vận hành. **Còn lại, không dọn:** 33 dòng nhật ký đăng nhập/refresh và 33 refresh token, 41 dòng telemetry, pin và vị trí robot do Webots cập nhật, 3 dòng `RobotCompartments`, giá trị sequence đã tăng (NV tới 1015, YC 1010, CH 104, L 105).
+
+**Giai đoạn 6:** gọi AI scheduler (nguồn `AI`, `aiDown`); tạo sự cố từ NOT_RECEIVED, DELIVERY_FAILED, PICKUP_SHORT…; điểm RETURN thay cho "hàng về trạm"; bật lại `ScheduleWorker` (dọn lượt chạy tay còn WAITING_FOR_ROBOT trước); đánh dấu outbox theo `COMMAND_DONE`.
 
 ---
 
@@ -760,6 +838,9 @@ Trạng thái chạy: xem `docs/database-setup.md` của repo backend.
 | 024 | `BatchRows.QuantityText`, `PriorityText` | Bảng xem trước hiện đúng chữ đã gõ (0, "hai", "gấp"); số lượng 0 trước đây phạm CHECK và gây lỗi 500 |
 | 024 | `Batches.HospitalFileId` | File bệnh viện chỉ thành "đã import" khi tạo nhiệm vụ (mock), CHECK của `HospitalFiles` không cho nối lô nháp |
 | 024 | `SortOrder` ở Items, Locations, MissionTypes, RobotTypes | Thứ tự danh mục, ô chọn sẵn ở form và thứ tự robot giống mock |
+| 025 | `TripCode_seq`, mặc định `Trips.TripCode` = `CH-…` | `tripDto.id` như mock (CH-100) |
+| 025 | `DispatchPlans.CandidateRobotIds`, `BaselineLateCount` | `robotsAtPlan` của engine (chuyển đơn chỉ sang robot của nháp); `baseLateCount` |
+| 025 | CHECK outbox: `DISPATCH_TRIP` không bắt `PlanId` | Chuyến định kỳ đi qua outbox (A6) |
 | 022 | `DepartDelaySec`, `WaitTimeoutSec` của gom rác và lau: 10/180 → 0/0 | EF coi 0 là "chưa đặt" nên lưu giá trị mặc định; mapping đã thêm sentinel −1 |
 
 Code kèm theo: entity và mapping cho các cột trên; bổ sung `HasPostgresEnum` cho 5 enum còn thiếu và giá trị QUEUED;
