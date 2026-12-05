@@ -164,18 +164,19 @@ const find = (id) => {
 
 route('GET', '/incidents/:id', ({ params }) => sim.inFloor(() => detailDto(find(params.id))))
 
-// Operator xử lý sự cố. body: { action, assignee?, after?, reason? } — xem bảng hành động ở mục 9 Danh sách API
+// Operator xử lý sự cố. body: { action, assignee?, after?, reason? } — xem bảng hành động ở mục 9 Danh sách API.
+// Sai giai đoạn hoặc không được phép: 409 ACTION_NOT_ALLOWED (mục 9), câu tiếng Việt cho biết vì sao
 route('POST', '/incidents/:id/actions', ({ params, body }) => {
   const i = find(params.id)
-  if (i.status !== 'open') throw conflict('INCIDENT_CLOSED', 'Sự cố này đã được xử lý')
+  if (i.status !== 'open') throw conflict('ACTION_NOT_ALLOWED', 'Sự cố này đã được xử lý')
   const ph = sim.phaseOf(i)
   const a = body.action
   const { messages } = withToasts(() => {
     if (a === 'HUMAN_DONE') {
-      if (ph !== 'human') throw conflict('INCIDENT_WRONG_PHASE', 'Sự cố không ở bước giao tay')
+      if (ph !== 'human') throw conflict('ACTION_NOT_ALLOWED', 'Sự cố không ở bước giao tay')
       const after = body.after === 'MAINTENANCE' ? 'MAINT' : body.after || undefined
       sim.resolve(i, 'HUMAN_DONE', null, { after })
-    } else if (ph !== 'decide') throw conflict('INCIDENT_WRONG_PHASE', 'Sự cố này không chờ Operator quyết định')
+    } else if (ph !== 'decide') throw conflict('ACTION_NOT_ALLOWED', 'Sự cố này không chờ Operator quyết định')
     else if (a === 'HUMAN' || (a === 'ACCEPT' && i.proposal && i.proposal.action === 'HUMAN')) {
       if (!body.assignee) throw bad('VALIDATION', 'Chọn Operator được cử')
       sim.resolve(i, 'HUMAN', null, { name: body.assignee })

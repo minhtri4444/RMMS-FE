@@ -93,11 +93,11 @@ Làm đúng đường dẫn, body và dạng trả về như mock. Xong nhóm n�
 - [x] `GET /plans` (lịch sử điều phối), `GET /trips` (lọc `status`, `kind`, `robotId`, `floor`)
 
 ### 3.6 Cảnh báo và sự cố
-- [ ] `GET /incidents` (kèm số liệu tổng), `GET /incidents/:id`
-- [ ] `POST /incidents/:id/actions` với body `{ action, assignee?, after?, robotId? }`. Sai giai đoạn trả 409 `ACTION_NOT_ALLOWED`.
+- [x] `GET /incidents` (kèm số liệu tổng), `GET /incidents/:id`
+- [x] `POST /incidents/:id/actions` với body `{ action, assignee?, after?, robotId? }`. Sai giai đoạn trả 409 `ACTION_NOT_ALLOWED`.
   - `ACCEPT` mà đề xuất là HUMAN thì phải có `assignee`;
   - `HUMAN_DONE` nhận `after: 'MAINTENANCE' | 'CHARGE'`.
-- [ ] `GET /dev/scenarios?code=`, `POST /dev/scenarios` (chỉ ở môi trường Development: ra lệnh cho Webots tạo tình huống)
+- [x] `GET /dev/scenarios?code=`, `POST /dev/scenarios` (chỉ ở môi trường Development: ra lệnh cho Webots tạo tình huống; xem docs/06 mục 3.9)
 - [ ] `GET /dev/state`, `PATCH /dev/state` (`frozen`, `speed`, `aiDown`, `simulateNoShow`): chỉ khi demo. Với Webots thật, tốc độ và tạm dừng có thể bỏ.
 
 ## 4. API làm sau: cho 15 màn kiểu B
@@ -150,8 +150,8 @@ Các màn này chưa gọi API. Làm theo `docs/02`, rồi chuyển từng màn 
   - hết giờ mà ngăn còn hàng: DELIVERY_FAILED, robot giao nốt các điểm còn lại rồi thêm điểm RETURN về điểm lấy.
 - [ ] **Sự cố (`docs/03`):**
   - Phát hiện 14 loại sự cố, tính đề xuất và giai đoạn (tự xử lý, chờ Operator, giao tay…).
-  - Thực hiện các hành động: ACCEPT, REASSIGN, REQUEUE, HUMAN, HUMAN_DONE, WAIT_MORE, GO_ON, GO_PARTIAL, WAIT_CONN, AS_FAULT…
-  - REASSIGN: robot thay thế lấy lại hàng, robot cũ vào bảo trì.
+  - [x] Thực hiện các hành động: ACCEPT, REASSIGN, REQUEUE, HUMAN, HUMAN_DONE, WAIT_MORE, GO_ON, GO_PARTIAL, WAIT_CONN, AS_FAULT… (phiên 5d)
+  - [x] REASSIGN: robot thay thế lấy lại hàng, robot cũ vào bảo trì (phiên 5d). Còn lại phát hiện sự cố: Giai đoạn 6.
 - [ ] **Sạc tự động:** pin dưới ngưỡng thì robot tự về trạm. Hết cổng thì xếp chờ cổng.
 - [ ] **Lịch định kỳ:** gom rác, lau hành lang. Quá 15 phút chưa có robot thì tạo SCHEDULE_LATE.
 - [ ] **Nhật ký hệ thống:** xác nhận giao hàng, giao không thành công, trả hàng về kho…

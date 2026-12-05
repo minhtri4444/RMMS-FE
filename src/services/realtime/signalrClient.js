@@ -67,6 +67,8 @@ export function connectSignalr(onMessage) {
     emitRobots()
   })
   Object.entries(KEYS).forEach(([event, keys]) => hub.on(event, () => invalidate(keys)))
+  // người được cử giao tay chỉ có trong ảnh chụp GET /robots (humans), không có trong robot.updated
+  ;['incident.created', 'incident.updated'].forEach((event) => hub.on(event, () => loadSnapshot().catch(() => {})))
   hub.on('toast', ({ data }) => !closed && onMessage('toast', data))
 
   const notifyLost = () => {

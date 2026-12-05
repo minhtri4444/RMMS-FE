@@ -2,8 +2,9 @@ import { useState } from 'react'
 import { useResource } from '../../../hooks/useResource'
 import { useCommand } from '../../../hooks/useCommand'
 import { Chip } from '../../../components/ui/Chips'
+import { USE_MOCK } from '../../../services/api/apiClient'
 
-// Giả lập tình huống để demo (chỉ có khi chạy mock). onCreated(incidentId): chọn sự cố vừa tạo.
+// Giả lập tình huống để demo: mock, hoặc backend ở môi trường Development (Webots). onCreated(incidentId): chọn sự cố vừa tạo.
 export function ScenarioPanel({ onCreated }) {
   const run = useCommand()
   const [scenario, setScenario] = useState('B2')
@@ -33,11 +34,18 @@ export function ScenarioPanel({ onCreated }) {
   return (
     <>
       <div className="card">
-        <h2>Giả lập tình huống (chỉ có khi chạy mô phỏng)</h2>
-        <p className="muted" style={{ fontSize: 12.5, margin: '0 0 8px' }}>
-          Chọn tình huống rồi bấm Tạo. Hệ thống tự chọn robot đang ở đúng trạng thái; nếu chưa có thì <b>tua nhanh</b> một robot đang chạy, hoặc <b>tạo một chuyến mẫu</b> 3
-          điểm giao cho robot rảnh rồi tua tới đúng thời điểm. Ngoài ra A1 còn tự xảy ra khi bật “Có khoa không lấy hàng”, A2 tự xảy ra với khoảng 1/5 ngăn.
-        </p>
+        <h2>Giả lập tình huống ({USE_MOCK ? 'chỉ có khi chạy mô phỏng' : 'chỉ có ở môi trường Development'})</h2>
+        {USE_MOCK ? (
+          <p className="muted" style={{ fontSize: 12.5, margin: '0 0 8px' }}>
+            Chọn tình huống rồi bấm Tạo. Hệ thống tự chọn robot đang ở đúng trạng thái; nếu chưa có thì <b>tua nhanh</b> một robot đang chạy, hoặc <b>tạo một chuyến mẫu</b> 3
+            điểm giao cho robot rảnh rồi tua tới đúng thời điểm. Ngoài ra A1 còn tự xảy ra khi bật “Có khoa không lấy hàng”, A2 tự xảy ra với khoảng 1/5 ngăn.
+          </p>
+        ) : (
+          <p className="muted" style={{ fontSize: 12.5, margin: '0 0 8px' }}>
+            Chọn tình huống rồi bấm Tạo. Hệ thống chọn robot đang ở đúng trạng thái. Mất kết nối và pin yếu được gửi xuống robot Webots (<b>FAULT</b>); robot báo lỗi thì
+            dừng bằng lệnh <b>STOP</b>; các tình huống khác chỉ ghi sự cố. Webots không tua nhanh được: lập kế hoạch, phát lệnh rồi tạo tình huống khi robot tới đúng lúc.
+          </p>
+        )}
         <div className="actions" style={{ alignItems: 'flex-end', flexWrap: 'wrap', gap: 10 }}>
           <label className="f" style={{ minWidth: 300 }}>
             Tình huống
