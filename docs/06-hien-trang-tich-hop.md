@@ -589,9 +589,27 @@ Thay cho kết luận ở 1.6 của nhóm này. Script `025` đã chạy trên b
 
 ---
 
+### 3.9 Kết quả giai đoạn 6 (một phần): gọi AI và tự tạo sự cố (05/12/2026, nhánh `long/integration`, DB thử local)
+
+Chạy trên database Postgres local dựng mới (000 rồi 016–025, Seeder `--apply` và `--demo`), Mosquitto, AI `server.py`, backend, frontend (`VITE_USE_MOCK=false`), Webots `rmms_F2.wbt`. Không đụng Supabase.
+
+| Kiểm | Kết quả |
+| --- | --- |
+| Nhánh Trí, chưa sửa: chuyến thật | 4 việc chờ → luật dự phòng giao 2 (mỗi robot 1 việc) → phát lệnh → MED-01, MED-02 lấy, giao, về trạm → NV-1000, NV-1001 COMPLETED, chuyến COMPLETED |
+| Backend gọi AI | `POST /plans` → nguồn `AI`, lý do "AI greedy-insertion + local-search, 21 ms"; 6/6 việc vào 2 chuyến (3 điểm giao mỗi chuyến), 298 m so với 410 m của luật nháp. Phát lệnh → Webots chạy đủ 6 việc → COMPLETED |
+| AI tắt (`aiDown`) | Kế hoạch nguồn `FALLBACK`, lý do "AI không trả lời, dùng luật dự phòng"; mở sự cố E3 `AI_DOWN`. Bật lại → nguồn `AI`, E3 tự đóng ("AI trả lời lại") |
+| Khoa không nhận hàng | Y tá giả vắng ở Khoa Nội B → robot báo `NOT_RECEIVED` → backend mở sự cố A1 gắn robot, chuyến, nhiệm vụ (một sự cố cho cả `NOT_RECEIVED` và `DELIVERY_FAILED`) |
+| Test | `AiPlannerClientTests` 9/9 (không cần database). Bộ test có database cần Docker, chưa chạy trên máy này |
+
+Code: `Business/Features/Plans/Services/AiPlannerClient.cs` (gọi `POST /plan`, timeout 5 s), `PlanCommandService.CreatePlanAsync` (hỏi AI trước transaction, kiểm lại trong transaction, lỗi thì luật dự phòng, sự cố E3), `Api/Mqtt/RobotEventWorker.OpenIncidentAsync` (NOT_RECEIVED/DELIVERY_FAILED → A1, PICKUP_SHORT/PICKUP_FAILED → A5, BATTERY_LOW → B6, BATTERY_CRITICAL → B2).
+
+**Chưa làm:** nút xử lý sự cố chưa gửi lệnh xuống robot (EXTEND/CONFIRM/RETURN cần mở rộng outbox); điểm RETURN; lưu `explain` của AI; 15 màn còn `useSim` khi tắt mock.
+
 ## 4. AI scheduler
 
-**Backend chưa gọi AI.** Không có HttpClient hay cấu hình URL; `DispatchPlanSource.Ai` không được gán ở đâu. `POST /plans` gọi thẳng `CreateFallbackAsync`.
+**Cập nhật 05/12/2026 (nhánh `long/integration`): backend ĐÃ gọi AI**, xem mục 3.9. Đoạn dưới là khảo sát ban đầu.
+
+~~Backend chưa gọi AI.~~ Không có HttpClient hay cấu hình URL; `DispatchPlanSource.Ai` không được gán ở đâu. `POST /plans` gọi thẳng `CreateFallbackAsync`.
 
 | Mục | contracts/ai-api.md | Code AI | Frontend/backend cần |
 | --- | --- | --- | --- |
