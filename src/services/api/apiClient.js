@@ -53,7 +53,7 @@ async function request(config) {
 
 export const api = {
   get: (url, params) => request({ method: 'GET', url, params }),
-  post: (url, data) => request({ method: 'POST', url, data }),
+  post: (url, data, headers) => request({ method: 'POST', url, data, headers }),
   put: (url, data) => request({ method: 'PUT', url, data }),
   patch: (url, data) => request({ method: 'PATCH', url, data }),
   delete: (url) => request({ method: 'DELETE', url }),

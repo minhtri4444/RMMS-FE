@@ -29,6 +29,9 @@ export const SCREENS = {
   config: { code: 'SC-06', title: 'Loại nhiệm vụ & luật', path: '/admin/config', roles: [ADMIN], legacy: 'sc06' },
 }
 
+// Đường dẫn Chi tiết robot của một robot (mã robot, ví dụ MED-01)
+export const robotDetailPath = (id) => `${SCREENS.robotDetail.path}?id=${encodeURIComponent(id)}`
+
 export const NAV = {
   [OP]: [
     ['Vận hành', ['live', 'taskNew', 'queue', 'dispatch', 'trips', 'incidents']],
