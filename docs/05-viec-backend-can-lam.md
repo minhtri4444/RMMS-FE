@@ -146,32 +146,36 @@ Các màn này chưa gọi API. Làm theo `docs/02`, rồi chuyển từng màn 
   - chuyến PLANNED → DISPATCHED, robot → ON_TRIP, nhiệm vụ → ASSIGNED, gán số ngăn;
   - gửi MQTT `order` gồm điểm dừng, ngăn và `expectedKg`.
 - [ ] **Giao hàng bằng cảm biến:**
-  - ARRIVED: mở ngăn, bắt đầu đếm giờ chờ;
-  - COMPARTMENT_EMPTY: nhiệm vụ COMPLETED, hoặc WRONG_SLOT nếu lấy nhầm ngăn của khoa khác;
-  - hết giờ mà ngăn còn hàng: DELIVERY_FAILED, robot giao nốt các điểm còn lại rồi thêm điểm RETURN về điểm lấy.
+  - [x] ARRIVED: mở ngăn, bắt đầu đếm giờ chờ (robot đếm, backend gửi số giây trong `order`, phiên 6b);
+  - COMPARTMENT_EMPTY: nhiệm vụ COMPLETED, hoặc WRONG_SLOT nếu lấy nhầm ngăn của khoa khác (WRONG_SLOT chưa làm);
+  - [x] hết giờ mà ngăn còn hàng: DELIVERY_FAILED, robot giao nốt các điểm còn lại rồi thêm điểm RETURN về điểm lấy (phiên 6b, docs/06 mục 3.15).
 - [ ] **Sự cố (`docs/03`):**
-  - Phát hiện 14 loại sự cố, tính đề xuất và giai đoạn (tự xử lý, chờ Operator, giao tay…).
+  - Phát hiện sự cố từ robot: [x] NOT_RECEIVED, PICKUP_SHORT, LOW_BATTERY (B6, B6C), OBSTACLE, FAULT, DISCONNECTED, BROKER_DOWN (phiên 6b);
+    [ ] WRONG_SLOT, CONGESTION, WRONG_WAY, NO_ROUTE, MEET (robot Webots chưa báo), SCHEDULE_LATE (phiên 6c).
   - [x] Thực hiện các hành động: ACCEPT, REASSIGN, REQUEUE, HUMAN, HUMAN_DONE, WAIT_MORE, GO_ON, GO_PARTIAL, WAIT_CONN, AS_FAULT… (phiên 5d)
-  - [x] REASSIGN: robot thay thế lấy lại hàng, robot cũ vào bảo trì (phiên 5d). Còn lại phát hiện sự cố: Giai đoạn 6.
+  - [x] REASSIGN: robot thay thế lấy lại hàng, robot cũ vào bảo trì (phiên 5d).
 - [ ] **Sạc tự động:** pin dưới ngưỡng thì robot tự về trạm. Hết cổng thì xếp chờ cổng.
+  - [x] Robot Webots tự sạc sau chuyến: database theo robot, có phiên sạc của hệ thống, không xếp chuyến cho robot đang sạc (phiên 6b).
 - [ ] **Lịch định kỳ:** gom rác, lau hành lang. Quá 15 phút chưa có robot thì tạo SCHEDULE_LATE.
 - [ ] **Nhật ký hệ thống:** xác nhận giao hàng, giao không thành công, trả hàng về kho…
 
 ## 6. Dịch vụ chạy nền (BackgroundService)
 
-- [ ] Hết giờ chờ khoa lấy hàng (A1). Sau đó 2 phút chờ Operator chọn (`A1_GRACE = 120`).
-- [ ] Ngăn đã trống mà không ai bấm nút: robot tự đi sau 15 giây (A2, `DEPART_X = 15`).
-- [ ] Hết giờ xếp hàng ở điểm lấy (A5, PICKUP_SHORT).
-- [ ] Mất heartbeat 5 giây → DISCONNECTED (B5). Kết nối lại thì đóng sự cố.
+Phiên 6b chốt: bộ đếm ở điểm dừng do **robot** đếm và là chuẩn, backend gửi số giây và phản ứng theo event (bảng `contracts/mqtt.md` 1d).
+
+- [x] Hết giờ chờ khoa lấy hàng (A1). Sau đó 2 phút chờ Operator chọn (`A1_GRACE = 120`). Robot đếm.
+- [x] Ngăn đã trống mà không ai bấm nút: robot tự đi sau 15 giây (A2, `DEPART_X = 15`). Robot đếm, backend ghi thông báo.
+- [x] Hết giờ xếp hàng ở điểm lấy (A5, PICKUP_SHORT). Robot đếm, sau đó chờ Operator không hạn như mock.
+- [x] Mất heartbeat 5 giây → DISCONNECTED (B5). Kết nối lại thì đóng sự cố. Backend đếm (`RobotConnectionMonitor`).
 - [ ] Đến giờ chạy lịch định kỳ, và mốc 15 phút chờ (E1).
 - [ ] Cập nhật điểm chờ trong hàng chờ, và báo quá hạn.
-- [ ] Theo dõi broker MQTT: mất broker thì tạo một sự cố BROKER_DOWN duy nhất.
+- [x] Theo dõi broker MQTT: mất broker thì tạo một sự cố BROKER_DOWN duy nhất (phiên 6b; chỉ kiểm bằng test, xem docs/06 mục 3.15).
 
 ## 7. Cầu nối MQTT với robot (Webots)
 
 - [x] Nghe `rmms/v1/+/state`: vị trí, pin, heartbeat, và các sự kiện ARRIVED, COMPARTMENT_EMPTY, BUTTON_PRESSED, STOP_COMPLETED. Sự kiện đi qua `rmms/v1/+/event` (`SLOT`, `STOP_DONE`, `RETURNED`…) và `connection` theo `contracts/mqtt.md` (docs/06 mục 3.5).
 - [ ] Nghe `rmms/v1/+/alert`: tạo sự cố.
-- [ ] Gửi `rmms/v1/{id}/order` (phát lệnh, REASSIGN, lịch định kỳ, điểm RETURN) và `rmms/v1/{id}/command` (CLOSE_AND_CONTINUE, dừng, tiếp tục, về sạc, bảo trì).
+- [ ] Gửi `rmms/v1/{id}/order` (phát lệnh, REASSIGN, lịch định kỳ; điểm RETURN đã làm ở phiên 6b, gửi trên `command` với `addStop`) và `rmms/v1/{id}/command` (CLOSE_AND_CONTINUE, dừng, tiếp tục, về sạc, bảo trì).
 - [x] Mẫu nội dung tin nhắn: xem các lời gọi `mqtt(...)` trong `engine.js`. Frontend đang hiện đúng các trường đó ở màn Tin nhắn MQTT. Đã chốt trong `contracts/mqtt.md` ở cả hai repo.
 - [ ] Lưu 80 tin gần nhất cho `GET /dev/mqtt-messages`.
 

@@ -31,7 +31,7 @@ Viết tắt đường dẫn: `Api/`, `Business/`, `DataAccess/`, `Seeder/` là 
 | A7 | Mã vị trí seed khác engine và simulator (xem 2.5); bản đồ seed là đường thẳng 60×10 m | `nodeId` trong order không tồn tại ở simulator | `Seeder/ReferenceCatalog.cs:39-45`, `ReferenceDataSeeder.cs` |
 | A8 | Trục y: engine hướng xuống, simulator hướng lên; `ScaleY` không lật. F2.json rộng 102 m nhưng khung web 1000 px ứng với 100 m | Robot hiện sai chỗ trên bản đồ | `Api/Contracts/FrontendLiveContracts.cs:85-86`, `sim/simulator/map/F2.json` |
 | A9 (xong, 3.7) | Giao lại không xoá `TripId`; phát lệnh từ chối nhiệm vụ còn `TripId` | Đơn giao lại làm `release` luôn trả PLAN_STALE | `TaskCommandService.RedeliverAsync`, `PlanCommandService.ReleaseCurrentAsync` |
-| A10 (tạm xong, 3.7) | Huỷ/giao lại đơn DELIVERY_FAILED cần log `MISSION_CARGO_RETURNED`, nhưng không code nào ghi log đó | Hai thao tác này luôn 409 | `TaskCommandService.cs:15` |
+| A10 (xong, 3.15: điểm RETURN thay cho "hàng về trạm") | Huỷ/giao lại đơn DELIVERY_FAILED cần log `MISSION_CARGO_RETURNED`, nhưng không code nào ghi log đó | Hai thao tác này luôn 409 | `TaskCommandService.cs:15` |
 | A11 (xong phía backend, 3.8) | Gửi robot đi sạc đặt ON_TRIP và phiên QUEUED; `StartAsync`, `CompleteAsync`, `InterruptAsync` không ai gọi, không có lệnh MQTT | Robot kẹt ON_TRIP sau khi bấm Sạc | `Business/Features/ChargingSessions/Services/ChargingSessionService.cs` |
 | A12 (xong, 3.7) | Mẫu Excel: backend đòi đúng tiêu đề `MaYeuCau, Khoa, MaHang…` ở hàng 4 và sheet `_RMMS` có hai dòng khoá; mock dùng tiêu đề tiếng Việt, chấp nhận file không dấu phiên bản | File mẫu của mock bị backend từ chối | `Api/Imports/ExcelImportParser.cs`, `src/mocks/server/handlers/requests.js:143` |
 | A13 (xong, 3.11) | Kết nối tới Supabase rớt giữa transaction Serializable của `TripExecutionService.ApplyAsync`: phiên phía server còn `idle in transaction`, giữ khoá dòng `Robots`/`Trips` (database để `idle_in_transaction_session_timeout = 0`). `RobotEventWorker` thử lại 3 lần, lần nào cũng bị chính phiên đó chặn rồi bỏ sự kiện | Sự kiện RETURNED bị bỏ, chuyến kẹt IN_PROGRESS; ghi telemetry cũng bị chặn. Khởi động lại backend thì khoá được nhả và chuyến tự hoàn tất | `Api/Mqtt/RobotEventWorker.cs`, `Api/Mqtt/RobotStatePersistenceWorker.cs`, `DataAccess/Persistence/TransactionTimeoutInterceptor.cs`, `Api/Program.cs` |
@@ -353,19 +353,19 @@ Bẫy cần nhớ:
 ### 3.2 Chỗ lệch phải xử lý
 
 1. Backend phải đọc `event` và `connection`, gọi `TripExecutionService` (A4), nhận `RETURNING` (A5).
-2. `StopCompleted` và `Complete` đòi mọi nhiệm vụ COMPLETED, nên chuyến có một đơn giao hụt sẽ **không kết thúc được**. Nhánh DELIVERY_FAILED đã thêm ở giai đoạn 4 (chạy thật ở **5c**); RETURN thuộc **Giai đoạn 6**.
+2. `StopCompleted` và `Complete` đòi mọi nhiệm vụ COMPLETED, nên chuyến có một đơn giao hụt sẽ **không kết thúc được**. Nhánh DELIVERY_FAILED đã thêm ở giai đoạn 4 (chạy thật ở **5c**); RETURN xong ở **6b** (3.15).
 3. `mapVersionId`: backend gửi GUID, simulator bỏ qua. Hợp đồng backend lại đòi kiểm.
-4. Outbox SENT chỉ nghĩa là broker đã nhận; `COMMAND_DONE` chỉ ghi log, dùng để đánh dấu outbox là việc **Giai đoạn 6**.
+4. Outbox SENT chỉ nghĩa là broker đã nhận; `COMMAND_DONE` chỉ ghi log, dùng để đánh dấu outbox là việc **phiên 6c**.
 5. Backend nhận state trễ, sai thứ tự vẫn ghi đè; ghi telemetry từng giây từng robot vào Supabase (9 robot ≈ 780.000 dòng mỗi ngày), cần lấy mẫu hoặc dọn.
-6. Heartbeat backend dùng cấu hình `Mqtt:HeartbeatTimeoutSeconds`, không dùng SystemSettings mà Admin sửa.
+6. ~~Heartbeat backend dùng cấu hình `Mqtt:HeartbeatTimeoutSeconds`~~ Xong ở 6b: dùng setting `Robot.HeartbeatTimeoutSeconds`, nạp lại mỗi phút.
 
 Lỗi phía simulator:
-- Thời gian chờ theo tiền tố `MAU`, nhưng mã mẫu là `XN-` nên chờ 180 giây thay vì 120. Backend nên gửi `timeoutSec` cho từng điểm.
+- ~~Thời gian chờ theo tiền tố `MAU`~~ Xong ở 6b: backend gửi `timeoutSec` theo `WaitTimeoutSec` của loại nhiệm vụ.
 - `order` mới ghi đè `order` đang chạy; không chặn trùng `orderId`.
 - `commandId` trùng thì bỏ qua nhưng không gửi lại COMMAND_DONE.
 - `state` gửi theo giờ mô phỏng; Webots chạy chậm hơn thời gian thực dễ quá 5 giây.
 - Mất điện giữa chừng: event gửi khi offline bị bỏ, không gửi lại.
-- Giao hụt: hàng theo robot về trạm sạc, không có điểm RETURN. Không có nút bấm (A3), không phát hiện lấy nhầm (A4).
+- ~~Giao hụt: hàng theo robot về trạm sạc~~ Xong ở 6b: điểm RETURN, nút bấm A2. Còn thiếu: bấm nút khi ngăn còn hàng (A3), phát hiện lấy nhầm (A4).
 - Robot rác và robot lau không có ngăn nên mỗi điểm đứng cứng 5 giây; `ROUTE_POINT` chạy được vì code chỉ xét tiền tố PICK.
 
 ### 3.3 Đề xuất
@@ -373,10 +373,10 @@ Lỗi phía simulator:
 **Lấy `sim/simulator` làm chuẩn.** Lý do: nhận order, đủ 5 robot F2 lấy từ engine, cảm biến ngăn, pin, last will, y tá giả để thử A1/A5. `webots/` trong backend chỉ là bản thử một robot, không nhận order; giữ lại để tham khảo, **không chạy cùng lúc** vì cả hai dùng client id `webots-MED-01`, broker sẽ đá nhau.
 
 Hợp đồng chung đề xuất (sửa cả hai file):
-- Giữ topic `event`; backend ánh xạ: state chuyển AT_STOP → ARRIVED; SLOT (DELIVER, trống) → COMPARTMENT_EMPTY; STOP_DONE → STOP_COMPLETED; DELIVERY_FAILED/PICKUP_SHORT/BATTERY_* → sự cố (**Giai đoạn 6**). Tên sự kiện docs/02 giữ ở tầng backend và SignalR.
+- Giữ topic `event`; backend ánh xạ: state chuyển AT_STOP → ARRIVED; SLOT (DELIVER, trống) → COMPARTMENT_EMPTY; STOP_DONE → STOP_COMPLETED; DELIVERY_FAILED/PICKUP_SHORT/BATTERY_* → sự cố (xong ở 6b). Tên sự kiện docs/02 giữ ở tầng backend và SignalR.
 - Action thống nhất `DELIVER` (6.3 câu 26; trước đây đề xuất `DROP`). Lệnh CANCEL, CONFIRM, EXTEND, RECOVER, FAULT chuyển sang `command`, có `commandId`.
-- Backend gửi `path`, `timeoutSec`, `graceSec`, `expectedKg`; thêm `RETURN` (**Giai đoạn 6**).
-- Backend bật theo dõi broker để tạo một BROKER_DOWN (**Giai đoạn 6**).
+- Backend gửi `path`, `timeoutSec`, `graceSec`, `expectedKg`; thêm `RETURN`. Xong ở 6b trừ `path`.
+- Backend bật theo dõi broker để tạo một BROKER_DOWN (xong ở 6b).
 
 ### 3.4 Lỗi thấy khi chạy thật (30/11/2026), làm ở giai đoạn 4
 
@@ -481,7 +481,7 @@ Thay cho kết luận ở 1.3, 1.4, 1.5 của nhóm này. Script `024` đã ch�
 - Sửa: luật và câu của mock, `changed` thật, hạn không đổi thì không kiểm "đã qua". Huỷ: lý do tuỳ chọn, `TASK_NOT_CANCELLABLE`. Sửa/huỷ khi có kế hoạch nháp thì lập lại (hoặc bỏ nháp khi hết đơn chờ), lý do "Lập lại vì có nhiệm vụ vừa sửa/bị huỷ".
 - A2: tên trạng thái lấy qua `DatabaseNames` (có `_`) ở Tasks, Requests, Plans, Incidents; `?status=IN_PROGRESS` chạy, `INPROGRESS` 400.
 - A9: giao lại xoá chuyến, ngăn, giờ, lý do; NORMAL → HIGH; lần giao cũ lưu vào `MissionDeliveryAttempts`; phát lệnh lại không còn PLAN_STALE (test).
-- A10 (tạm, đã chốt): `OnboardSince` đặt khi lấy hàng, xoá khi giao xong; hàng hụt coi như rời robot khi **chuyến hoàn thành** (ghi `ReturnedAt` và sự kiện `MISSION_CARGO_RETURNED`). Huỷ/giao lại dựa trên `OnboardSince`, không còn dựa vào log. Giai đoạn 6 đổi sang điểm RETURN. Lý do giao hụt theo câu của engine ("Người nhận vắng: chờ m:ss…").
+- A10 (tạm, đã chốt; thay ở 6b bằng điểm RETURN, mục 3.15): `OnboardSince` đặt khi lấy hàng, xoá khi giao xong; hàng hụt coi như rời robot khi **chuyến hoàn thành** (ghi `ReturnedAt` và sự kiện `MISSION_CARGO_RETURNED`). Huỷ/giao lại dựa trên `OnboardSince`, không còn dựa vào log. Giai đoạn 6 đổi sang điểm RETURN. Lý do giao hụt theo câu của engine ("Người nhận vắng: chờ m:ss…").
 - Lỗi chưa bắt (500): ProblemDetails `INTERNAL_ERROR` với câu tiếng Việt, không lộ thông báo lỗi, cả ở Development; xung đột ghi đồng thời và trùng khoá: 409 `CONCURRENT_UPDATE`.
 - Khoá hoặc xoá tài khoản: mọi kết nối SignalR đang mở của người đó bị ngắt ngay; kết nối mới bị từ chối.
 
@@ -590,7 +590,7 @@ Thay cho kết luận ở 1.6 của nhóm này. Script `025` đã chạy trên b
 
 ### 3.9 Kết quả giai đoạn 5, phiên 5d: Cảnh báo và Sự cố (02/12/2026, bản thử)
 
-Thay cho kết luận ở 1.7. Không có script SQL mới: trạng thái riêng của engine (coi như hỏng, chờ kết nối, robot tự thử, khoa của A1/A4) đọc lại từ `AlertTimelineEntries` (backend `docs/incident-contract.md`). Phát hiện sự cố từ event robot và bộ đếm giờ vẫn là Giai đoạn 6; hiện chỉ `/dev/scenarios` tạo sự cố.
+Thay cho kết luận ở 1.7. Không có script SQL mới: trạng thái riêng của engine (coi như hỏng, chờ kết nối, robot tự thử, khoa của A1/A4) đọc lại từ `AlertTimelineEntries` (backend `docs/incident-contract.md`). Phát hiện sự cố từ event robot và bộ đếm giờ: xong ở 6b (mục 3.15).
 
 **Đã làm**
 
@@ -652,7 +652,7 @@ Thay cho kết luận ở 1.7. Không có script SQL mới: trạng thái riêng
 
 **Dữ liệu test trên bản thử (không xoá được qua API, cần SQL DELETE được duyệt):** 12 sự cố SC-100…SC-111 (40 dòng dòng thời gian, liên kết nhiệm vụ), 4 nhiệm vụ NV-1016, NV-1017 (COMPLETED_BY_HUMAN), NV-1018, NV-1019 (CANCELLED) cùng yêu cầu YC-1011…1014 và lô đơn lẻ, 4 chuyến CH-105…CH-108 (ABORTED), 5 kế hoạch L-106 trở đi (đã phát hoặc đã bỏ), 19 dòng outbox, 1 phiên sạc của MED-01, khoảng 86 dòng nhật ký, telemetry; pin MED-01 trong Webots còn khoảng 11 %; sequence đã tăng (SC tới 111, NV 1019, CH 108). Đã dọn qua API: mọi sự cố đã đóng, đơn test huỷ, kế hoạch nháp bỏ, MED-01 và MED-02 về AVAILABLE.
 
-**Giai đoạn 6:** tự tạo sự cố từ event (PICKUP_SHORT, NOT_RECEIVED, BATTERY_*, mất kết nối) và bộ đếm giờ (A1 tự đi sau 2 phút); BROKER_DOWN tự động; SignalR `toast`; robot tránh nhau (B7).
+**Giai đoạn 6:** tự tạo sự cố từ event và bộ đếm giờ, BROKER_DOWN tự động: xong ở 6b (3.15). Còn: SignalR `toast` (6c); robot tránh nhau (B7).
 
 ---
 
@@ -900,6 +900,63 @@ Bản sao đã restore: 40 bảng, có NV-1040/1041. Bản sao không nhận tha
 - `dev-up -Db Supabase` sau khi sửa: không chạy, để không ghi thêm vào bản thử. Nhánh này chỉ đổi tên chuỗi được chọn.
 - Màn web trên Local: chỉ kiểm qua API.
 - Hai máy trong nhóm dùng chung Local: mỗi máy có bản riêng, không đồng bộ.
+
+### 3.15 Kết quả giai đoạn 6, phiên 6b: tự phát hiện sự cố, bộ đếm giờ, điểm RETURN, đồng bộ sạc (06/12/2026, database Local)
+
+Chỉ chạy trên `LocalConnection` (`dev-up.ps1 -Db Local -Webots F2`). **Không có script SQL mới:** enum `RETURN` đã có từ 000, outbox `RETURN` đi topic `command` nên CHECK của 025 không phải nới.
+
+**Quyết định đã chốt với người dùng:**
+
+| Việc | Chốt |
+| --- | --- |
+| Bộ đếm ở điểm dừng (A1, A1_GRACE, A2, A5, RETURN) | **Robot đếm, là chuẩn.** Backend gửi `timeoutSec`, `graceSec`, `departSec` trong `order`, phản ứng theo event. Backend đếm mất kết nối 5 giây và mất broker. Bảng ở `contracts/mqtt.md` 1d (v0.8) |
+| Sạc | Database theo robot: robot báo `CHARGING` khi rảnh → phiên sạc của hệ thống, robot CHARGING, không xếp chuyến; `IDLE` → phiên xong, AVAILABLE, tự soạn kế hoạch |
+| A5 | Như mock: điểm lấy không có `graceSec`, robot chờ Operator mãi. `PICKUP_FAILED` chỉ giữ để tương thích, xử lý như GO_PARTIAL |
+| Webots | Nút bấm A2 (y tá giả quên 1/5), `FAULT OBSTACLE` |
+
+**Đã làm:**
+- Backend:
+  - `Api/Mqtt/RobotIncidentDetector`: sự cố từ NOT_RECEIVED, PICKUP_SHORT, PICKUP_FAILED, DELIVERY_FAILED, BATTERY_LOW, BATTERY_CRITICAL, lỗi trong `state` (OBSTACLE, mã khác → FAULT) và tự đóng khi STOP_DONE. Câu chữ theo engine.js.
+  - `Api/Mqtt/RobotConnectionMonitor`: DISCONNECTED sau `Robot.HeartbeatTimeoutSeconds` (B5); một BROKER_DOWN khi mất broker, không tạo DISCONNECTED từng robot.
+  - `IncidentCommandService`: chống trùng (`SkipIfOpen`), đóng bởi hệ thống, `PickupAbandonedAsync`, `RobotClearedAsync`. `IncidentSelfFixWorker` chạy ở mọi môi trường.
+  - `RobotOrderStops`: số giây ở điểm dừng, dùng chung cho phát lệnh và giao lại B1.
+  - Điểm RETURN (`TripExecutionService`): điểm giao cuối xong mà còn hàng hụt → thêm `TripStop` RETURN tại điểm lấy, lệnh `RETURN` có `addStop`. STOP_DONE ở RETURN ghi `ReturnedAt`; robot về trạm mà chưa làm RETURN thì điểm đó SKIPPED. Điểm SKIPPED được tính là đã qua (sửa lỗi ẩn: chuyến có GO_PARTIAL không kết thúc được).
+  - Sạc: `ChargingSessionService.StartBySelfAsync`; chuyến xong mà robot về thẳng CHARGING thì phiên mở cùng transaction, không tự soạn.
+- Webots (`rmms_robot.py`, `rmms_nurse.py`, `send_order.py`): `addStop`/RETURN, điểm lấy không grace, A2 (bước `DEPARTING`, lệnh `BUTTON`, `button` trong STOP_DONE), `FAULT OBSTACLE N`, giả lập pin ≤ 15% vẫn báo BATTERY_LOW. Y tá giả lấy hàng ở RETURN dù đang "vắng", bấm nút (`nurse button random|always|never`).
+- Hợp đồng: `contracts/mqtt.md` v0.8; backend `docs/mqtt-webots-contract.md`, `docs/incident-contract.md`.
+
+**Đã kiểm:**
+- `dotnet test`: 197/197 (14 test mới trong `IncidentDetectionTests`, sửa 2 test cũ theo luật RETURN). B5, BROKER_DOWN, vật cản dùng đồng hồ giả. Phá tạm luật chống trùng và luật thêm RETURN: 6 test báo lỗi. AI unittest 63/63.
+- Chạy thật Webots F2, xử lý bằng nút trên web (Operator1):
+
+| Tình huống | Kết quả |
+| --- | --- |
+| A5 | SC-114 tự hiện; "Chờ thêm" → EXTEND 60; hết giờ lần 2 → SC-115; "Đi với phần đã có" → CONFIRM, NV-1050 RESCHEDULED |
+| A2 | Y tá bấm nút → `button: true`, robot đi ngay; ngăn trống không ai bấm → tự đi sau 15 s, thông báo A2 |
+| A1 hết grace | SC-118 sau 3:00; im lặng 2 phút → tự đóng "Operator không phản hồi…", DELIVERY_FAILED; lệnh RETURN, robot về Phòng thuốc, y tá lấy hàng, robot về trạm. Chuyến COMPLETED; nhiệm vụ "Giao lại / Huỷ" |
+| Sạc | Robot về trạm 73% → CHARGING trong database; sạc tới 95% → AVAILABLE, "Tự soạn vì MED-02 vừa rảnh" |
+| Vật cản tự vượt (`fault obstacle 12`) | SC-116 SELF, robot báo gỡ → đóng ở lần thử 2 |
+| Vật cản không vượt (`fault obstacle 0`) | SC-117 sang DECIDE sau 3 lần; "Chấp nhận đề xuất" (bảo trì) → CANCEL xoá lỗi |
+| B6 (`fault battery 15` khi đang chuyến) | SC-126 cảnh báo, "Ghi nhận" |
+| B6C | SC-119, SC-127: robot ERROR, đề xuất cử người; cử Operator → "giao tay xong" → COMPLETED_BY_HUMAN |
+| B5 (`fault offline 20`) | SC-120 sau ~5 s, tự đóng khi robot kết nối lại; một sự cố. Đóng cả Webots: mỗi robot một DISCONNECTED, tự đóng khi mở lại |
+
+- Màn Sự cố và Bản đồ trực tiếp hiện sự cố và robot đang chờ khoa.
+
+**Lệch còn lại:**
+- "Giao tay xong, robot về sạc" (có từ 5d): không có lệnh MQTT về sạc, robot Webots đứng giữa hành lang ở IDLE, database AVAILABLE với pin thấp.
+- WRONG_SLOT, CONGESTION, WRONG_WAY, NO_ROUTE, MEET: robot Webots chưa báo nên chưa tự phát hiện. A3, A4 chưa có trong Webots.
+- Robot vẫn đi qua điểm đã SKIPPED (sau GO_PARTIAL) và đứng 15 s ở đó; backend bỏ qua thông báo A2 ở điểm này.
+- Khung "chờ khoa" vẫn hiện trong 15 s đếm A2 (như mock giữ `await`), nhưng số giây là thời gian còn lại trước khi tự đi.
+
+**Chưa kiểm:**
+- BROKER_DOWN chạy thật: dừng service Mosquitto cần quyền Administrator; chỉ kiểm bằng test.
+- F3; robot cũ còn gửi `PICKUP_FAILED` (chỉ test).
+- `VITE_USE_MOCK=true`: phiên này không sửa frontend nên không chạy lại.
+
+**Dữ liệu test để lại trong Local:** đơn NV-1050, NV-1051 và chuyến CH-124 tới CH-128, sự cố SC-114 tới SC-127 (đã đóng). MED-01, MED-02, SUP-01 còn pin 10% trong database (MED-01 đã 10% từ trước); Webots khởi động lại sẽ nhận pin này qua `INIT`. SUP-01 đã đưa khỏi bảo trì bằng API.
+
+**Để cho 6c:** ScheduleWorker, đánh dấu outbox theo COMMAND_DONE, SignalR `toast`.
 
 ## 4. AI scheduler
 
