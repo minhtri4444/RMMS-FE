@@ -34,6 +34,7 @@ Viết tắt đường dẫn: `Api/`, `Business/`, `DataAccess/`, `Seeder/` là 
 | A10 (tạm xong, 3.7) | Huỷ/giao lại đơn DELIVERY_FAILED cần log `MISSION_CARGO_RETURNED`, nhưng không code nào ghi log đó | Hai thao tác này luôn 409 | `TaskCommandService.cs:15` |
 | A11 (xong phía backend, 3.8) | Gửi robot đi sạc đặt ON_TRIP và phiên QUEUED; `StartAsync`, `CompleteAsync`, `InterruptAsync` không ai gọi, không có lệnh MQTT | Robot kẹt ON_TRIP sau khi bấm Sạc | `Business/Features/ChargingSessions/Services/ChargingSessionService.cs` |
 | A12 (xong, 3.7) | Mẫu Excel: backend đòi đúng tiêu đề `MaYeuCau, Khoa, MaHang…` ở hàng 4 và sheet `_RMMS` có hai dòng khoá; mock dùng tiêu đề tiếng Việt, chấp nhận file không dấu phiên bản | File mẫu của mock bị backend từ chối | `Api/Imports/ExcelImportParser.cs`, `src/mocks/server/handlers/requests.js:143` |
+| A13 (gặp ở 3.10) | Kết nối tới Supabase rớt giữa transaction Serializable của `TripExecutionService.ApplyAsync`: phiên phía server còn `idle in transaction`, giữ khoá dòng `Robots`/`Trips` (database để `idle_in_transaction_session_timeout = 0`). `RobotEventWorker` thử lại 3 lần, lần nào cũng bị chính phiên đó chặn rồi bỏ sự kiện | Sự kiện RETURNED bị bỏ, chuyến kẹt IN_PROGRESS; ghi telemetry cũng bị chặn. Khởi động lại backend thì khoá được nhả và chuyến tự hoàn tất | `Api/Mqtt/RobotEventWorker.cs:36`, `Business/Features/Trips/Services/TripExecutionService.cs:18` |
 
 ---
 
@@ -655,6 +656,15 @@ Thay cho kết luận ở 1.7. Không có script SQL mới: trạng thái riêng
 
 ---
 
+### 3.10 Tầng F3 trong Webots (05/12/2026, bản thử)
+
+- `map/F3.json`, `worlds/rmms_F3.wbt` sinh bằng `tools/fe_to_map.py F3`, `tools/build_world.py F3` từ `capstone-project/src/legacy/engine.js`. Sinh lại F2 bằng cùng engine: `F2.json` giống từng byte; `rmms_F2.wbt` chỉ thêm `controllerArgs` của y tá.
+- Đối chiếu bản thử (SELECT): 4 robot F3 (mã, loại, trạm nhà, số ngăn, tốc độ), 25 mã vị trí, khung phòng, số cổng sạc, 37 nút, 36 cạnh, toạ độ nút, 102 × 44 m đều khớp world. Không phải sửa Seeder hay script.
+- Y tá `rmms_nurse`: client id `webots-nurse-<tầng>`, tầng truyền qua `controllerArgs`, chỉ nghe `order`/`state` của robot có trong world.
+- Chạy thử: F3 riêng, CH-109 (SUP-02) tới COMPLETED. F2 và F3 cùng lúc: broker giữ 15 client, không có client bị ngắt; CH-110 (SUP-02, F3) và CH-111 (MED-02, F2) chạy chồng thời gian, mỗi y tá chỉ đặt/lấy hàng cho robot tầng mình. CH-111 kẹt IN_PROGRESS do lỗi A13, khởi động lại backend thì tự COMPLETED.
+- Dữ liệu demo cũ vẫn còn: MED-03 ON_TRIP với CH-07 (NV-0110), CLEAN-01 ON_TRIP với CH-08. Khi Webots chạy, robot báo IDLE nhưng backend giữ trạng thái này; Bản đồ trực tiếp ghi "Chuyến CH-07 chưa chạy trên robot".
+- **Dữ liệu test trên bản thử:** đã xoá (psql, được duyệt) 3 nhiệm vụ NV-1020…1022 cùng lịch sử, 3 yêu cầu YC-1015…1017, 3 lô NH-115…117, 3 chuyến CH-109…111 cùng điểm dừng và outbox, 3 kế hoạch L-111…113, 42 dòng nhật ký vận hành. **Còn lại, không dọn:** nhật ký đăng nhập/đăng xuất/refresh, 32 dòng telemetry, pin và vị trí robot do Webots cập nhật, phiên sạc demo của CLEAN-02 đã bị đóng (CHARGING → AVAILABLE), sequence đã tăng (YC 1017, NV 1022, CH 111, L 113, NH 117).
+
 ## 4. AI scheduler
 
 **Backend chưa gọi AI.** Không có HttpClient hay cấu hình URL; `DispatchPlanSource.Ai` không được gán ở đâu. `POST /plans` gọi thẳng `CreateFallbackAsync`.
@@ -693,7 +703,7 @@ Cần sửa trong fallback: chọn robot **gần điểm lấy nhất** (docs/01
 | Webots | R2025a ở `D:\Webots\`. Không có trong PATH |
 | .NET SDK | 8.0.428 (khớp `global.json`), 9.0.301 |
 | Node | 22.16.0 |
-| Python | 3.14.5, bản WindowsApps. Có `paho-mqtt` 2.1.0; **chưa có Pillow** (chỉ cần khi sinh lại world). Webots cấu hình lệnh `python`, chạy đúng bản 3.14.5 này: đủ thư viện |
+| Python | 3.14.5, bản WindowsApps. Có `paho-mqtt` 2.1.0, Pillow 13.0.0 (cài 05/12/2026, chỉ cần khi sinh lại world). Webots cấu hình lệnh `python`, chạy đúng bản 3.14.5 này: đủ thư viện |
 | Docker | Có client; Docker Desktop đang tắt (30/11/2026) |
 | PostgreSQL client | `pg_dump`, `psql`, `pg_restore` 17.12 ở `C:/Program Files/PostgreSQL/17/bin` (không trong PATH, không có service server) |
 | supabase CLI | Không có |
@@ -704,12 +714,14 @@ Cần sửa trong fallback: chọn robot **gần điểm lấy nhất** (docs/01
 
 ```
 powershell -ExecutionPolicy Bypass -File D:\RMMS\dev-up.ps1
+powershell -ExecutionPolicy Bypass -File D:\RMMS\dev-up.ps1 -Webots F3        # kèm Webots tầng 3; -Webots F2,F3 mở cả hai
 powershell -ExecutionPolicy Bypass -File D:\RMMS\dev-down.ps1
 ```
 
 - `dev-up`: kiểm service Mosquitto (tắt thì thử bật, cần quyền Administrator), rồi chạy backend, AI, frontend. Không khởi động backend nếu `DefaultConnection` trùng `SharedConnection`, thiếu một trong hai, hoặc có biến môi trường `ConnectionStrings__DefaultConnection`. Phần nào cổng đã bận thì không chạy thêm. Thiếu `node_modules` thì tự `npm install`.
 - Biến đặt sẵn: `Mqtt__Enabled=true`, `Schedules__Enabled=false`, `VITE_USE_MOCK=true`, log SQL của EF mức Warning.
-- `dev-down`: chỉ dừng tiến trình do `dev-up` chạy (khớp PID và giờ bắt đầu). Giữ service Mosquitto, không đóng Webots. Log bị ghi đè ở lần `dev-up` sau.
+- `-Webots`: mỗi tầng một cửa sổ Webots (`--batch --mode=realtime`, chạy ngay, không có hộp thoại chặn), đặt `RMMS_LOG=1` nên log controller ở `sim/simulator/logs/<robot>.log` và `NURSE-<tầng>.log`. Tầng đã mở thì không mở thêm.
+- `dev-down`: chỉ dừng tiến trình do `dev-up` chạy (khớp PID và giờ bắt đầu), gồm cả Webots mở bằng `-Webots`. Giữ service Mosquitto; Webots mở tay thì tự đóng. Log bị ghi đè ở lần `dev-up` sau.
 - `_logs\mqtt.log` là mọi tin `rmms/#`.
 - **Chạy Webots kèm backend là có ghi vào bản thử** (xem B3 ở 3.4); chạy ngắn, xong thì đóng Webots.
 
@@ -721,7 +733,7 @@ Chạy từng phần:
 | Backend | repo BE | `dotnet run --project RobotMissionMS.Api --launch-profile http` | 5224 (profile https: 7256) |
 | AI | repo sim | `python ai-scheduler/server.py` | 8000 |
 | Frontend | capstone-project | `npm install` rồi `npm run dev` | 5173 |
-| Webots | repo sim | `& 'D:\Webots\msys64\mingw64\bin\webotsw.exe' simulator\worlds\rmms_F2.wbt` (thêm `--mode=pause` để mở ở trạng thái dừng), bấm ▶ | – |
+| Webots | repo sim | `& 'D:\Webots\msys64\mingw64\bin\webotsw.exe' simulator\worlds\rmms_F2.wbt` (hoặc `rmms_F3.wbt`; thêm `--mode=pause` để mở ở trạng thái dừng), bấm ▶. Hai tầng chạy cùng lúc được: client id robot là `webots-<mã robot>`, y tá là `webots-nurse-<tầng>` và chỉ nghe robot của tầng mình | – |
 | Demo không cần backend | repo sim | `python demo/mini_backend.py` (`--offline --dry-run` để chỉ xem) | – |
 | Gửi lệnh tay cho robot | repo sim, `simulator` | `python tools/send_order.py MED-01 F2-PHARM F2-WARD-A` (không tạo chuyến trong database) | – |
 | Test AI | repo sim | `python -m unittest discover -s ai-scheduler/tests -v` | – |
@@ -811,7 +823,7 @@ Chạy từng phần:
 | 12 | Backend tính `path` bằng Dijkstra, dùng chung với AI |
 | 13 | Như mock: giao nốt các điểm còn lại → đem hàng hụt về điểm lấy (RETURN, **Giai đoạn 6**) → về trạm |
 | 14 | RESUME chạy tiếp lệnh đang dở |
-| 15 | Demo F2 trước. Mẫu xét nghiệm chỉ ở F2. F3 làm sau nếu còn thời gian |
+| 15 | Demo F2 trước. Mẫu xét nghiệm chỉ ở F2. **F3 đã có world** `rmms_F3.wbt` (05/12/2026, xem 3.10); chạy riêng hoặc cùng F2, mỗi tầng một Webots |
 | 16 | Trọng số và β theo frontend (6/3/1, β 0,005). Gọi AI khi Operator lập kế hoạch và khi robot rảnh (giống `plan.drafted`). Có lưu điểm AI |
 | 17 | Bỏ đồng hồ mô phỏng của backend khi chạy Webots. Frontend ẩn nút tốc độ/tạm dừng khi `VITE_USE_MOCK=false`. Giữ `/dev/scenarios` ở Development nếu làm được qua Webots (cần cho demo) |
 | 18 | Chưa làm hết hạn mật khẩu tạm và khoá sau nhiều lần sai |
@@ -969,5 +981,5 @@ Hiện trạng và lỗi đã biết: `capstone-project/docs/06-hien-trang-tich-
 
 ## 8. Phần chưa kiểm
 
-- Giai đoạn 3 đã chạy API, MQTT, AI, Webots (mục 5.4). **Còn chưa kiểm:** frontend với `VITE_USE_MOCK=false` và thao tác trên giao diện; SignalR; luồng backend gửi `order` qua outbox và STOP/RESUME; AI gọi từ backend (chưa có); sự cố pin, mất mạng, hết giờ chờ (tạo sự cố: **Giai đoạn 6**); chuyến thật (**Giai đoạn 5, phiên 5c**); robot F3 (world chỉ có F2); chạy lâu; `dev-up` khi service Mosquitto tắt hoặc thiếu `node_modules`; nhánh từ chối khi trùng SharedConnection.
+- Giai đoạn 3 đã chạy API, MQTT, AI, Webots (mục 5.4). **Còn chưa kiểm:** frontend với `VITE_USE_MOCK=false` và thao tác trên giao diện; SignalR; luồng backend gửi `order` qua outbox và STOP/RESUME; AI gọi từ backend (chưa có); sự cố pin, mất mạng, hết giờ chờ (tạo sự cố: **Giai đoạn 6**); chuyến thật (**Giai đoạn 5, phiên 5c**); chạy lâu; `dev-up` khi service Mosquitto tắt hoặc thiếu `node_modules`; nhánh từ chối khi trùng SharedConnection.
 - Chưa đọc hết: repository của backend (trừ một phần Auth, User), Robot/Item/Report/Floor/Map service, các project trong `database/tools`, phần giữa `planner.py`, `build_world.py`, `rmms_nurse.py`, các màn kiểu B và phần lớn `engine.js`. Nhận xét ở 1.8 chủ yếu dựa trên controller và DTO.
