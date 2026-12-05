@@ -832,6 +832,75 @@ Log backend: **0 lần 25P03**, 0 lỗi chưa xử lý. Mọi lệnh gọi đề
 
 **Dữ liệu test trên bản thử:** NV-1042…1045, YC-1035…1038 cùng 4 lô đơn lẻ, CH-120…121, L-126…131, SC-113, nhật ký vận hành 14:07–15:02 UTC. NV-1040 và NV-1041 (của người khác, tạo 13:09Z) vẫn PENDING, không bị đổi. **Chờ duyệt** script dọn.
 
+### 3.14 Database cục bộ cho chạy thử và demo (05/12/2026)
+
+Lý do: pooler Supabase kẹt từng lúc (3.13), nên một request có thể mất 29 s hay hơn 2 phút.
+
+**Kết nối trực tiếp Supabase (`db.<ref>.supabase.co`): máy này không dùng được.**
+- DNS chỉ có bản ghi AAAA (IPv6), không có A.
+- Máy không có địa chỉ IPv6 toàn cầu và không ra Internet qua IPv6, nên TCP 5432 thất bại.
+- Muốn dùng phải có mạng IPv6 hoặc gói IPv4 add-on của Supabase.
+
+**Pooler (Session, 5432) đo lại lúc 23:16:** 8 luồng, 2 phút, chỉ `BEGIN READ ONLY` + SELECT.
+- 499 transaction, p50 50 ms, p95 62 ms, p99 87 ms, max 435 ms, 0 lỗi.
+- Lần đo này không gặp kẹt, nhưng trong 41 phút ở 3.13 đã kẹt tới 8,8 s khứ hồi và 32,6 s idle.
+
+**Phương án Local:** Postgres 17 trong Docker.
+- Container `rmms-pg`, chỉ mở ở `127.0.0.1:55432`, không mật khẩu (trust).
+- Dữ liệu nằm trong volume `rmms-pgdata`.
+- Chuỗi kết nối: User Secrets `ConnectionStrings:LocalConnection` = `Host=127.0.0.1;Port=55432;Database=rmms;Username=postgres`.
+
+Dựng một lần:
+```
+docker run -d --name rmms-pg -p 127.0.0.1:55432:5432 -v rmms-pgdata:/var/lib/postgresql/data -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=rmms postgres:17
+dotnet user-secrets set ConnectionStrings:LocalConnection "Host=127.0.0.1;Port=55432;Database=rmms;Username=postgres" --project RobotMissionMS.Api
+database\tools\clone\Clone-SharedToTrial.ps1 -Mode Dump -PgDumpTransactionOnly -Source DefaultConnection -Target LocalConnection
+database\tools\clone\Clone-SharedToTrial.ps1 -Mode Restore -Source DefaultConnection -Target LocalConnection
+```
+
+- **Tool clone**, thêm `-Source` và `-Target`; mặc định vẫn chép database chung sang bản thử như cũ.
+  - Dump chạy trong transaction READ ONLY và kiểm outbox không còn lệnh chờ.
+  - File dump đặt tên theo nguồn (`default.dump`), không đè `shared.dump`.
+  - Đích cục bộ: tạo role Supabase (`anon`, `authenticated`, `service_role`, `supabase_admin`), restore `--no-acl`, SSL tắt.
+  - Bắt đích phải trống.
+  - Từ chối đích là `SharedConnection`, đích trùng database chung, hoặc nguồn trùng đích.
+- **Backend**: `Database:ConnectionName` chọn chuỗi kết nối, mặc định `DefaultConnection`.
+  - Backend từ chối khởi động nếu tên là `SharedConnection`, hoặc chuỗi đang dùng trùng host/user/database với `SharedConnection`.
+  - Đã thử với `Database__ConnectionName=SharedConnection`: dừng ngay ở khởi động, không mở kết nối nào.
+- **`dev-up -Db Local|Supabase`**, mặc định `Local`.
+  - Local: bật container nếu đang dừng, chờ `pg_isready`, backend chạy với `LocalConnection`.
+  - Supabase: dùng `DefaultConnection` như trước.
+  - Cả hai đều so chuỗi được chọn với `SharedConnection`.
+- **`dev-down`**: chỉ `docker stop rmms-pg`, không xoá container hay volume.
+
+Bản sao đã restore: 40 bảng, có NV-1040/1041. Bản sao không nhận thay đổi của bản thử sau lúc dump; cần đồng bộ thì xoá volume và chép lại.
+
+**Chạy thử** (`dev-up -Db Local -Webots F2`, Operator1, thời gian đo ở client):
+
+| Request | Local lượt 1 (vừa khởi động) | Local lượt 2 (sau 5 phút rảnh) | Supabase pooler (3.13) |
+| --- | --- | --- | --- |
+| Đăng nhập | 239 ms | 321 ms | – |
+| GET robots / tasks / trips / incidents | 97–191 ms | 31–41 ms | 0,7–2,7 s |
+| GET plans/current | 15 ms (trống) | 118 ms | – |
+| POST requests (2 đơn) | 766 / 74 ms | 91 / 68 ms | – |
+| POST plans (AI) | 1 314 ms | 197 ms | 4 s, 42 s khi AI không trả lời |
+| PATCH bỏ NV-1040, NV-1041 khỏi nháp | 348 / 145 ms | 140 / 131 ms | hơn 2 phút một lần |
+| POST release | 529 ms | 135 ms | 3 s, 29 s |
+
+- Hai lượt phát lệnh L-132, L-134.
+- Hai chuyến CH-122, CH-123 (MED-02) đều COMPLETED, mỗi chuyến khoảng 3 phút.
+- Log backend: 0 lần 25P03, 0 lỗi chưa xử lý, không có 500.
+- Lượt đầu chậm hơn vì backend vừa khởi động (EF dựng truy vấn lần đầu); AI trả lời trong 70 ms.
+- Lượt 2 mọi request dưới 350 ms.
+- `dev-down`, rồi bật lại container: số nhiệm vụ 22 → 22, dữ liệu còn.
+- `dev-up` khi container đang dừng: tự bật, backend lên.
+- `dotnet test` 183/183 (fixture không đổi vì mặc định vẫn `DefaultConnection`).
+
+**Chưa kiểm:**
+- `dev-up -Db Supabase` sau khi sửa: không chạy, để không ghi thêm vào bản thử. Nhánh này chỉ đổi tên chuỗi được chọn.
+- Màn web trên Local: chỉ kiểm qua API.
+- Hai máy trong nhóm dùng chung Local: mỗi máy có bản riêng, không đồng bộ.
+
 ## 4. AI scheduler
 
 **Đã nối ở phiên 6a (xem 3.12).** Hợp đồng `contracts/ai-api.md` **v0.2** (repo Simulator-AI) theo engine.js; bảng khảo sát cũ đã xử lý như sau:
@@ -873,13 +942,14 @@ Dự phòng (quyết định 16): `POST /plan` lỗi mạng, quá `Ai:TimeoutSec
 ```
 powershell -ExecutionPolicy Bypass -File D:\RMMS\dev-up.ps1
 powershell -ExecutionPolicy Bypass -File D:\RMMS\dev-up.ps1 -Webots F3        # kèm Webots tầng 3; -Webots F2,F3 mở cả hai
+powershell -ExecutionPolicy Bypass -File D:\RMMS\dev-up.ps1 -Db Supabase      # database bản thử qua pooler; mặc định -Db Local (Docker rmms-pg, 3.14)
 powershell -ExecutionPolicy Bypass -File D:\RMMS\dev-down.ps1
 ```
 
-- `dev-up`: kiểm service Mosquitto (tắt thì thử bật, cần quyền Administrator), rồi chạy backend, AI, frontend. Không khởi động backend nếu `DefaultConnection` trùng `SharedConnection`, thiếu một trong hai, hoặc có biến môi trường `ConnectionStrings__DefaultConnection`. Phần nào cổng đã bận thì không chạy thêm. Thiếu `node_modules` thì tự `npm install`.
+- `dev-up`: kiểm service Mosquitto (tắt thì thử bật, cần quyền Administrator), rồi chạy backend, AI, frontend. Với `-Db Local` (mặc định) bật container `rmms-pg` và dùng `LocalConnection`; `-Db Supabase` dùng `DefaultConnection`. Không khởi động backend nếu chuỗi được chọn trùng `SharedConnection`, thiếu một trong hai, hoặc có biến môi trường ghi đè chuỗi kết nối. Phần nào cổng đã bận thì không chạy thêm. Thiếu `node_modules` thì tự `npm install`.
 - Biến đặt sẵn: `Mqtt__Enabled=true`, `Schedules__Enabled=false`, `VITE_USE_MOCK=true`, log SQL của EF mức Warning.
 - `-Webots`: mỗi tầng một cửa sổ Webots (`--batch --mode=realtime`, chạy ngay, không có hộp thoại chặn), đặt `RMMS_LOG=1` nên log controller ở `sim/simulator/logs/<robot>.log` và `NURSE-<tầng>.log`. Tầng đã mở thì không mở thêm.
-- `dev-down`: chỉ dừng tiến trình do `dev-up` chạy (khớp PID và giờ bắt đầu), gồm cả Webots mở bằng `-Webots`. Giữ service Mosquitto; Webots mở tay thì tự đóng. Log bị ghi đè ở lần `dev-up` sau.
+- `dev-down`: chỉ dừng tiến trình do `dev-up` chạy (khớp PID và giờ bắt đầu), gồm cả Webots mở bằng `-Webots`. Giữ service Mosquitto; Webots mở tay thì tự đóng. Container `rmms-pg` chỉ bị `docker stop`, dữ liệu giữ trong volume. Log bị ghi đè ở lần `dev-up` sau.
 - `_logs\mqtt.log` là mọi tin `rmms/#`.
 - **Chạy Webots kèm backend là có ghi vào bản thử** (xem B3 ở 3.4); chạy ngắn, xong thì đóng Webots.
 
