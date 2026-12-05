@@ -43,12 +43,10 @@ export function Sidebar() {
                 return (
                   <NavLink key={k} to={sc.path} className={({ isActive }) => (isActive ? 'on' : '')}>
                     <span>{sc.title}</span>
-                    {b ? (
+                    {b && (
                       <span className="badge" style={b.accent ? { background: 'var(--accent)', color: 'var(--accent-fg)' } : undefined}>
                         {b.text}
                       </span>
-                    ) : (
-                      <span className="code">{sc.code}</span>
                     )}
                   </NavLink>
                 )

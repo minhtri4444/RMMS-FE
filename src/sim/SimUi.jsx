@@ -1,5 +1,5 @@
 // Các mảnh giao diện nhỏ dùng dữ liệu của lõi mô phỏng (chip trạng thái, thanh pin, tiêu đề màn hình)
-import { SCREENS } from '../constants/navigation'
+import { PageHeader } from '../components/ui/PageHeader'
 import { BatteryBar, Chip, RobotStateChips, RobotTag } from '../components/ui/Chips'
 import { Kpi } from '../components/ui/Kpi'
 import { robotDto } from '../mocks/server/dto'
@@ -9,13 +9,9 @@ const tone = (k) => TONE[k] || 'muted'
 
 export function Head({ screen, sub, children }) {
   return (
-    <div className="page-h">
-      <div>
-        <h1>{SCREENS[screen].title}</h1>
-        {sub && <p>{sub}</p>}
-      </div>
-      <div className="actions">{children}</div>
-    </div>
+    <PageHeader screen={screen} actions={children}>
+      {sub}
+    </PageHeader>
   )
 }
 
