@@ -13,45 +13,45 @@ Mock hiện có 56 endpoint, phục vụ 8 nhóm màn "kiểu A" (đăng nhập,
 
 ## 1. Nền tảng chung
 
-- [ ] Project ASP.NET Core Web API, đường dẫn gốc `/api/v1`, JSON camelCase.
-- [ ] Database theo FinalDB (EF Core + migration). Tên trạng thái giữ nguyên như FinalDB (mục 9 bên dưới).
-- [ ] Xác thực JWT Bearer: access token 30 phút, refresh token 7 ngày. Mock đang dùng token giả `mock.<username>`, nên frontend chỉ cần đổi chỗ lưu token.
-- [ ] Phân quyền theo vai trò `OPERATOR`, `SUPERVISOR`, `ADMIN`. Supervisor chỉ được gọi các API GET.
-- [ ] **Lọc theo tầng cho Operator:** backend tự lọc mọi API đọc theo `floor` của Operator. Operator ghi vào bản ghi tầng khác thì trả 403 `FLOOR_FORBIDDEN`.
-- [ ] Khi tài khoản còn `mustChangePassword`, chỉ cho gọi `/auth/change-password`, `/auth/me`, `/auth/logout`. Các API khác trả 403 `PASSWORD_CHANGE_REQUIRED`.
-- [ ] Lỗi theo ProblemDetails `{ type, title, status, detail, errors }`. Mã lỗi nghiệp vụ nằm trong `type`. Frontend đang đọc các mã:
+- [x] Project ASP.NET Core Web API, đường dẫn gốc `/api/v1`, JSON camelCase.
+- [x] Database theo FinalDB (EF Core Database First; thay đổi là script đánh số trong `database/scripts`, không dùng migration). Tên trạng thái giữ nguyên như FinalDB (mục 9 bên dưới).
+- [x] Xác thực JWT Bearer: access token 30 phút, refresh token 7 ngày. Mock đang dùng token giả `mock.<username>`, nên frontend chỉ cần đổi chỗ lưu token.
+- [x] Phân quyền theo vai trò `OPERATOR`, `SUPERVISOR`, `ADMIN`. Supervisor chỉ được gọi các API GET.
+- [x] **Lọc theo tầng cho Operator:** backend tự lọc mọi API đọc theo `floor` của Operator. Operator ghi vào bản ghi tầng khác thì trả 403 `FLOOR_FORBIDDEN`.
+- [x] Khi tài khoản còn `mustChangePassword`, chỉ cho gọi `/auth/change-password`, `/auth/me`, `/auth/logout`. Các API khác trả 403 `PASSWORD_CHANGE_REQUIRED`.
+- [x] Lỗi theo ProblemDetails `{ type, title, status, detail, errors }`. Mã lỗi nghiệp vụ nằm trong `type`. Frontend đang đọc các mã:
   - `UNAUTHENTICATED`, `ACCOUNT_LOCKED`, `PASSWORD_CHANGE_REQUIRED`, `FORBIDDEN`, `NOT_FOUND`;
   - `BR-11_SLOT_FULL`, `BR-10_PICKUP_MISMATCH`, `BR-13_WRONG_TYPE`, `TASK_NOT_PENDING`, `ACTION_NOT_ALLOWED`, `ADMIN_FIXED`.
-- [ ] Mỗi API ghi tự ghi một dòng nhật ký (ai, lúc nào, làm gì).
-- [ ] CORS cho cổng Vite khi chạy dev. Hoặc frontend dùng proxy `/api` và `/hubs` trong `vite.config.js`.
-- [ ] Swagger để test.
+- [ ] Mỗi API ghi tự ghi một dòng nhật ký (ai, lúc nào, làm gì). Các nhóm 5a–5d đã ghi nhật ký cho thao tác của mình; chưa đối chiếu từng API.
+- [x] CORS cho cổng Vite khi chạy dev. Hoặc frontend dùng proxy `/api` và `/hubs` trong `vite.config.js`.
+- [x] Swagger để test.
 
 ## 2. Database và dữ liệu mẫu (seed)
 
 Lấy đúng số liệu đang chạy trong `src/legacy/engine.js` và `docs/04-du-lieu-cau-hinh.md`, để màn hình khi chạy backend thật giống lúc chạy mock.
 
-- [ ] **Tầng** F2, F3, gồm bản đồ: node, cạnh, độ dài, hình chữ nhật của phòng để vẽ.
-- [ ] **Vị trí:**
+- [x] **Tầng** F2, F3, gồm bản đồ: node, cạnh, độ dài, hình chữ nhật của phòng để vẽ.
+- [x] **Vị trí:**
   - phòng thuốc, kho vật tư, phòng lấy máu (chỉ có ở F2);
   - các khoa;
   - trạm sạc kèm số cổng;
   - trạm rác, điểm gom rác, trạm lau, hành lang.
-- [ ] **Loại robot**, có số ngăn, tải mỗi ngăn, tải trọng, kích thước ngăn, tốc độ:
+- [x] **Loại robot**, có số ngăn, tải mỗi ngăn, tải trọng, kích thước ngăn, tốc độ:
   - MED_CART: 4 ngăn × 5 kg = 20 kg;
   - SUPPLY_CART: 3 ngăn × 10 kg = 30 kg;
   - WASTE_CART và CLEAN_BOT: không có ngăn.
-- [ ] **Robot** kèm trạm nhà và tầng.
-- [ ] **16 mặt hàng:** mã, tên, loại việc, đơn vị, quy cách, kg mỗi đơn vị, tối đa mỗi ngăn (`capPerSlot`), giới hạn bởi gì.
-- [ ] **5 loại nhiệm vụ:** loại robot, theo lô hay theo lịch, loại điểm lấy, thời gian chờ khoa lấy hàng, đang bật không.
-- [ ] **Cấu hình luật:**
+- [x] **Robot** kèm trạm nhà và tầng.
+- [x] **16 mặt hàng:** mã, tên, loại việc, đơn vị, quy cách, kg mỗi đơn vị, tối đa mỗi ngăn (`capPerSlot`), giới hạn bởi gì.
+- [x] **5 loại nhiệm vụ:** loại robot, theo lô hay theo lịch, loại điểm lấy, thời gian chờ khoa lấy hàng, đang bật không.
+- [x] **Cấu hình luật:**
   - ngưỡng pin 20%;
   - thời gian dừng ở điểm lấy;
   - heartbeat 5 giây;
   - lịch chờ tối đa 15 phút;
   - trọng số ưu tiên;
   - β (hệ số quãng đường) của AI.
-- [ ] **Tài khoản mẫu:** 1 Admin cố định, Operator F2, Operator F3, Supervisor (xem `docs/02` mục 2, "Tài khoản có sẵn").
-- [ ] **Dữ liệu ban đầu cho demo:** nhiệm vụ, chuyến, sự cố, hộp thư file bệnh viện, nhật ký. Nên có giống mock để các màn không trống.
+- [x] **Tài khoản mẫu:** 1 Admin cố định, Operator F2, Operator F3, Supervisor (xem `docs/02` mục 2, "Tài khoản có sẵn").
+- [x] **Dữ liệu ban đầu cho demo:** nhiệm vụ, chuyến, sự cố, hộp thư file bệnh viện, nhật ký. Nên có giống mock để các màn không trống.
 
 ## 3. API phải làm trước: frontend đang gọi qua mock
 
@@ -98,7 +98,7 @@ Làm đúng đường dẫn, body và dạng trả về như mock. Xong nhóm n�
   - `ACCEPT` mà đề xuất là HUMAN thì phải có `assignee`;
   - `HUMAN_DONE` nhận `after: 'MAINTENANCE' | 'CHARGE'`.
 - [x] `GET /dev/scenarios?code=`, `POST /dev/scenarios` (chỉ ở môi trường Development: ra lệnh cho Webots tạo tình huống; xem docs/06 mục 3.9)
-- [ ] `GET /dev/state`, `PATCH /dev/state` (`frozen`, `speed`, `aiDown`, `simulateNoShow`): chỉ khi demo. Với Webots thật, tốc độ và tạm dừng có thể bỏ.
+- [ ] `GET /dev/state`, `PATCH /dev/state` (`frozen`, `speed`, `aiDown`, `simulateNoShow`): chỉ khi demo. Với Webots thật, tốc độ và tạm dừng có thể bỏ. `aiDown` đã hoạt động như mock (phiên 6a); `simulateNoShow` chưa dùng (Webots giả y tá vắng bằng `send_order.py nurse absent`).
 
 ## 4. API làm sau: cho 15 màn kiểu B
 
@@ -132,12 +132,13 @@ Các màn này chưa gọi API. Làm theo `docs/02`, rồi chuyển từng màn 
   - số lượng nguyên, từ 1 đến 600; ưu tiên hợp lệ; hạn giao dạng HH:MM và chưa qua.
 - [ ] **Tách số lượng thành ngăn:** xếp đầy ngăn trước, ngăn cuối chứa phần lẻ (`splitQty`). Mỗi phần là một nhiệm vụ, kg = số lượng × kg mỗi đơn vị.
 - [ ] **Điểm ưu tiên hàng chờ (BR-07):** mức ưu tiên + độ gấp của hạn giao + thời gian chờ (tăng dần) + 15 điểm nếu giao lại.
-- [ ] **AI lập kế hoạch (NSF-02):**
+- [x] **AI lập kế hoạch (NSF-02):**
   - Tính riêng từng tầng.
   - Một nhiệm vụ chỉ được gán cho robot khi: đúng loại robot (BR-13), cùng tầng (BR-12), còn ngăn trống (BR-11), cùng điểm lấy với các đơn đã trên xe (BR-10).
   - Mục tiêu: tổng phút trễ × trọng số nhỏ nhất, sau đó Σ trọng số × thời điểm giao + β × quãng đường.
   - Cách tìm: chèn tham lam, rồi tìm kiếm cục bộ (chuyển một đơn, đổi hai đơn), tối đa 30 vòng.
   - Thứ tự điểm giao: vét cạn khi có tối đa 5 điểm.
+  - Đã nối ở phiên 6a (docs/06 mục 3.12): backend gọi AI khi lập kế hoạch và khi tự soạn; AI lỗi, quá giờ hay phạm luật thì dùng dự phòng và tạo một sự cố AI_DOWN.
 - [x] **Thuật toán dự phòng khi AI không phản hồi (E3):** mỗi chuyến 1 đơn, theo điểm ưu tiên. Kế hoạch ghi nguồn `FALLBACK`.
 - [x] **Tự soạn kế hoạch khi robot vừa rảnh** (`plan.drafted`). Kế hoạch đang soạn thì khoá (BR-14).
 - [x] **Phát lệnh:**
@@ -168,10 +169,10 @@ Các màn này chưa gọi API. Làm theo `docs/02`, rồi chuyển từng màn 
 
 ## 7. Cầu nối MQTT với robot (Webots)
 
-- [ ] Nghe `rmms/v1/+/state`: vị trí, pin, heartbeat, và các sự kiện ARRIVED, COMPARTMENT_EMPTY, BUTTON_PRESSED, STOP_COMPLETED.
+- [x] Nghe `rmms/v1/+/state`: vị trí, pin, heartbeat, và các sự kiện ARRIVED, COMPARTMENT_EMPTY, BUTTON_PRESSED, STOP_COMPLETED. Sự kiện đi qua `rmms/v1/+/event` (`SLOT`, `STOP_DONE`, `RETURNED`…) và `connection` theo `contracts/mqtt.md` (docs/06 mục 3.5).
 - [ ] Nghe `rmms/v1/+/alert`: tạo sự cố.
 - [ ] Gửi `rmms/v1/{id}/order` (phát lệnh, REASSIGN, lịch định kỳ, điểm RETURN) và `rmms/v1/{id}/command` (CLOSE_AND_CONTINUE, dừng, tiếp tục, về sạc, bảo trì).
-- [ ] Mẫu nội dung tin nhắn: xem các lời gọi `mqtt(...)` trong `engine.js`. Frontend đang hiện đúng các trường đó ở màn Tin nhắn MQTT.
+- [x] Mẫu nội dung tin nhắn: xem các lời gọi `mqtt(...)` trong `engine.js`. Frontend đang hiện đúng các trường đó ở màn Tin nhắn MQTT. Đã chốt trong `contracts/mqtt.md` ở cả hai repo.
 - [ ] Lưu 80 tin gần nhất cho `GET /dev/mqtt-messages`.
 
 ## 8. Realtime: SignalR hub `/hubs/ops`
@@ -190,8 +191,8 @@ Mock đang báo "nhóm dữ liệu nào vừa đổi" qua tin `invalidate { keys
 | `users` | `passwordReset.requested` (chỉ gửi Admin) |
 | `toast` | thông báo góc màn hình (`message`, `kind`, `screen`) |
 
-- [ ] Kết nối hub kèm access token. Client gọi `JoinFloor(floorCode)`; Operator chỉ được vào tầng của mình.
-- [ ] Phía frontend cần làm thêm: viết phần SignalR trong `src/services/realtime/realtimeClient.js` (hiện là TODO), đổi sự kiện thành `invalidate` như mock đang làm.
+- [x] Kết nối hub kèm access token. Client gọi `JoinFloor(floorCode)`; Operator chỉ được vào tầng của mình.
+- [x] Phía frontend cần làm thêm: viết phần SignalR trong `src/services/realtime/realtimeClient.js` (hiện là TODO), đổi sự kiện thành `invalidate` như mock đang làm.
 
 ## 9. Chỗ mock khác tài liệu, cần chốt với nhóm
 

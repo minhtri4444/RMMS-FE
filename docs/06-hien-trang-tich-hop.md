@@ -34,7 +34,7 @@ Viết tắt đường dẫn: `Api/`, `Business/`, `DataAccess/`, `Seeder/` là 
 | A10 (tạm xong, 3.7) | Huỷ/giao lại đơn DELIVERY_FAILED cần log `MISSION_CARGO_RETURNED`, nhưng không code nào ghi log đó | Hai thao tác này luôn 409 | `TaskCommandService.cs:15` |
 | A11 (xong phía backend, 3.8) | Gửi robot đi sạc đặt ON_TRIP và phiên QUEUED; `StartAsync`, `CompleteAsync`, `InterruptAsync` không ai gọi, không có lệnh MQTT | Robot kẹt ON_TRIP sau khi bấm Sạc | `Business/Features/ChargingSessions/Services/ChargingSessionService.cs` |
 | A12 (xong, 3.7) | Mẫu Excel: backend đòi đúng tiêu đề `MaYeuCau, Khoa, MaHang…` ở hàng 4 và sheet `_RMMS` có hai dòng khoá; mock dùng tiêu đề tiếng Việt, chấp nhận file không dấu phiên bản | File mẫu của mock bị backend từ chối | `Api/Imports/ExcelImportParser.cs`, `src/mocks/server/handlers/requests.js:143` |
-| A13 (gặp ở 3.10) | Kết nối tới Supabase rớt giữa transaction Serializable của `TripExecutionService.ApplyAsync`: phiên phía server còn `idle in transaction`, giữ khoá dòng `Robots`/`Trips` (database để `idle_in_transaction_session_timeout = 0`). `RobotEventWorker` thử lại 3 lần, lần nào cũng bị chính phiên đó chặn rồi bỏ sự kiện | Sự kiện RETURNED bị bỏ, chuyến kẹt IN_PROGRESS; ghi telemetry cũng bị chặn. Khởi động lại backend thì khoá được nhả và chuyến tự hoàn tất | `Api/Mqtt/RobotEventWorker.cs:36`, `Business/Features/Trips/Services/TripExecutionService.cs:18` |
+| A13 (xong, 3.11) | Kết nối tới Supabase rớt giữa transaction Serializable của `TripExecutionService.ApplyAsync`: phiên phía server còn `idle in transaction`, giữ khoá dòng `Robots`/`Trips` (database để `idle_in_transaction_session_timeout = 0`). `RobotEventWorker` thử lại 3 lần, lần nào cũng bị chính phiên đó chặn rồi bỏ sự kiện | Sự kiện RETURNED bị bỏ, chuyến kẹt IN_PROGRESS; ghi telemetry cũng bị chặn. Khởi động lại backend thì khoá được nhả và chuyến tự hoàn tất | `Api/Mqtt/RobotEventWorker.cs`, `Api/Mqtt/RobotStatePersistenceWorker.cs`, `DataAccess/Persistence/TransactionTimeoutInterceptor.cs`, `Api/Program.cs` |
 
 ---
 
@@ -662,36 +662,194 @@ Thay cho kết luận ở 1.7. Không có script SQL mới: trạng thái riêng
 - Đối chiếu bản thử (SELECT): 4 robot F3 (mã, loại, trạm nhà, số ngăn, tốc độ), 25 mã vị trí, khung phòng, số cổng sạc, 37 nút, 36 cạnh, toạ độ nút, 102 × 44 m đều khớp world. Không phải sửa Seeder hay script.
 - Y tá `rmms_nurse`: client id `webots-nurse-<tầng>`, tầng truyền qua `controllerArgs`, chỉ nghe `order`/`state` của robot có trong world.
 - Chạy thử: F3 riêng, CH-109 (SUP-02) tới COMPLETED. F2 và F3 cùng lúc: broker giữ 15 client, không có client bị ngắt; CH-110 (SUP-02, F3) và CH-111 (MED-02, F2) chạy chồng thời gian, mỗi y tá chỉ đặt/lấy hàng cho robot tầng mình. CH-111 kẹt IN_PROGRESS do lỗi A13, khởi động lại backend thì tự COMPLETED.
-- Dữ liệu demo cũ vẫn còn: MED-03 ON_TRIP với CH-07 (NV-0110), CLEAN-01 ON_TRIP với CH-08. Khi Webots chạy, robot báo IDLE nhưng backend giữ trạng thái này; Bản đồ trực tiếp ghi "Chuyến CH-07 chưa chạy trên robot".
+- Dữ liệu demo cũ vẫn còn: MED-03 ON_TRIP với CH-07 (NV-0110), CLEAN-01 ON_TRIP với CH-08. Khi Webots chạy, robot báo IDLE nhưng backend giữ trạng thái này; Bản đồ trực tiếp ghi "Chuyến CH-07 chưa chạy trên robot". Đã gỡ ở 3.11.
 - **Dữ liệu test trên bản thử:** đã xoá (psql, được duyệt) 3 nhiệm vụ NV-1020…1022 cùng lịch sử, 3 yêu cầu YC-1015…1017, 3 lô NH-115…117, 3 chuyến CH-109…111 cùng điểm dừng và outbox, 3 kế hoạch L-111…113, 42 dòng nhật ký vận hành. **Còn lại, không dọn:** nhật ký đăng nhập/đăng xuất/refresh, 32 dòng telemetry, pin và vị trí robot do Webots cập nhật, phiên sạc demo của CLEAN-02 đã bị đóng (CHARGING → AVAILABLE), sequence đã tăng (YC 1017, NV 1022, CH 111, L 113, NH 117).
+
+### 3.11 Sửa A13: tự hồi phục khi mất kết nối database (05/12/2026, bản thử)
+
+**Nguyên nhân gốc**, bốn điểm cộng lại:
+1. Database không cắt phiên bị bỏ dở (`idle_in_transaction_session_timeout = 0`). Kết nối client tới pooler bị reset giữa transaction thì phiên phía server vẫn giữ khoá `FOR UPDATE` vô hạn.
+2. Chờ khoá không giới hạn (`lock_timeout = 0`): mỗi lần thử lại chờ hết `Command Timeout` 30 s.
+3. `RobotEventWorker` thử lại 3 lần cách nhau 0,3–0,6 s rồi **bỏ sự kiện**.
+4. `RobotStatePersistenceWorker` khoá mọi robot đến hạn trong một transaction trong lúc chạy truy vấn từng robot, giữ khoá lâu và tranh chấp với xử lý chuyến (sinh 40001).
+
+**Kiểm trên bản thử (chỉ đọc):** tham số khởi động (`Options`/`PGOPTIONS -c lock_timeout=…`) bị pooler Supavisor (session mode, cổng 5432) bỏ qua; `SET LOCAL idle_in_transaction_session_timeout` trong transaction có hiệu lực (server cắt phiên đúng hạn). Vì vậy không cần `ALTER ROLE`/`ALTER DATABASE`, không có script mới.
+
+**Sửa (backend):**
+- `TransactionTimeoutInterceptor`: mọi transaction EF chạy `SET LOCAL lock_timeout = 5 s; SET LOCAL idle_in_transaction_session_timeout = 15 s` (từ 3.13: 60 s) ngay sau BEGIN (thêm một lượt khứ hồi mỗi transaction). Cấu hình `Database:LockTimeout`, `Database:IdleInTransactionTimeout`.
+- `RobotEventWorker`: lỗi tạm thời (mất kết nối, 40001, 40P01, 55P03, 25P03, 57P0x, 08xxx, timeout) thử lại 4 lần, chờ 0,5/1/2 s; lỗi mất kết nối thì xoá pool để lần sau mở kết nối mới. Vẫn lỗi thì **giữ sự kiện trong bộ nhớ**, các sự kiện sau của cùng robot xếp sau nó (giữ thứ tự), thử lại mỗi 5 s; robot khác chạy bình thường. Lỗi không phải tạm thời vẫn ghi log và bỏ như cũ. Sự kiện đang giữ mất khi tắt backend (như hàng đợi hiện có).
+- `RobotStatePersistenceWorker`: mỗi robot một transaction ngắn.
+
+**Test (xUnit, Postgres 17 trong Docker):** `DatabaseRecoveryTests`, fixture đặt 2 s/4 s. (1) Một phiên khoá dòng robot rồi bỏ dở, sự kiện RETURNED tới, kết nối của worker bị `pg_terminate_backend` khi đang chờ khoá: chuyến COMPLETED sau 4,5 s, server đã tự cắt phiên bỏ dở. Phép thử ngược (tắt idle timeout) làm test hết giờ, chuyến kẹt. (2) Khoá bị giữ lâu hơn số lần thử: RETURNED được giữ, BATTERY_LOW đến sau phải chờ sau nó; nhả khoá thì cả hai được áp dụng đúng thứ tự. Cả bộ: 164/164 đạt.
+
+**Chạy thật:** Webots F2+F3, hai lượt, mỗi lượt một chuyến mỗi tầng chạy song song: CH-112 (MED-02) và CH-113 (SUP-02), rồi CH-114 (SUP-02) và CH-115 (SUP-01). Lượt 1, đúng lúc hai robot ở điểm lấy hàng, đã `pg_terminate_backend` 9 phiên của backend qua pooler. Cả 4 chuyến COMPLETED, robot về AVAILABLE, không có sự kiện bị bỏ, không phải khởi động lại, không còn phiên `idle in transaction`.
+
+**Còn mở:** ngoài lần ngắt chủ động, backend vẫn gặp kết nối chết sẵn trong pool. Lệnh đầu tiên chờ ~19 s rồi báo "connection forcibly closed by the remote host" (khớp thời gian Windows bỏ gửi lại TCP; sự cố gốc cũng 19 024 ms). Worker sự kiện đã tự thử lại được, nhưng request HTTP dính kết nối như vậy trả 500 cho web (gặp 3 lần trong lúc đăng nhập ở lượt 1). Đã thử Npgsql `Keepalive=30` ở lượt 2 nhưng vẫn gặp một lần, nên đã gỡ ra. Nên đo thêm (`Tcp Keepalive`, giảm `Connection Idle Lifetime`) trước khi chốt.
+
+**Chuyến demo treo (được duyệt, psql):** CH-07, CH-08 → ABORTED, 6 điểm dừng → SKIPPED, NV-0110 → RESCHEDULED (về hàng chờ F3), NV-0111 → CANCELLED, 2 dòng lịch sử, MED-03 và CLEAN-01 → AVAILABLE. Không endpoint nào làm được (huỷ chỉ áp cho nhiệm vụ đang chờ). `DemoDataSeeder` vẫn tạo hai chuyến IN_PROGRESS này cho database mới: nên đổi Seeder nếu demo chạy với Webots.
+
+**Dữ liệu test trên bản thử:** đã xoá (psql, được duyệt) NV-1023…1026 cùng lịch sử, YC-1018…1021, NH-118…121, CH-112…115 cùng điểm dừng và outbox, L-114…117, 60 dòng nhật ký vận hành. **Còn lại:** nhật ký đăng nhập, telemetry, pin và vị trí robot, sequence đã tăng (YC 1021, NV 1026, CH 115, L 117, NH 121).
+
+### 3.12 Kết quả giai đoạn 6, phiên 6a: nối AI scheduler (05/12/2026, bản thử)
+
+Không có script SQL mới: `DispatchPlans` đã có `Source`, `LateMinutes`, `Score` (020).
+
+**Đã làm**
+
+- **AI (repo Simulator-AI), hợp đồng `contracts/ai-api.md` v0.2:**
+  - `planner.py` chấm và xếp như engine.js:
+    - 3 mức ưu tiên, trọng số 6/3/1, GRACE 60 s, β 0,005, dừng 60 s;
+    - mục tiêu hai tầng (trễ trước, rồi tổng), so như `better()`;
+    - chuyến nhà → điểm lấy → khoa → nhà;
+    - đơn không hạn thì không trễ;
+    - thứ tự giao vét cạn khi ≤ 5 đơn (`bestSeq`);
+    - đơn chờ có giờ giao ước tính theo hàng robot (`busyRobots`, lượt sau 600 s, 7200 s khi không có robot);
+    - chia nháp theo hạn rồi trọng số; sửa dần được chuyển một đơn về chờ; tối đa 30 vòng.
+  - BR-10 mặc định bật. Xếp hàng ở điểm lấy và kiểm pin cả chuyến thành tuỳ chọn, mặc định tắt.
+  - `score` là cặp `{late, sum}`.
+  - Cập nhật `server.py`, `xem_ai_nghi.py`, `benchmark.py`, `demo/mini_backend.py`.
+- **Backend:**
+  - `IAiScheduler` (Business) và `HttpAiScheduler` (Api/Ai): `Ai:BaseUrl`, `Ai:TimeoutSeconds` = 5; `aiDown` của `/dev/state` thì không gọi HTTP.
+  - `AiPlanning.Request` dựng yêu cầu từ `PlanningContext`: robot sẵn sàng, robot bận có giờ rảnh, đơn chờ, khoảng cách từ `MapRoutes`, cấu hình.
+  - `AiPlanning.Assign` kiểm lại kết quả:
+    - robot sẵn sàng, không trùng;
+    - đơn có thật, không trùng, lấy đủ rồi mới giao;
+    - `Fits` (BR-10/11/13).
+
+    Đạt thì `Evaluate` như `compose()` và ghi `AI`.
+  - `CreateFallbackAsync` đổi thành `CreateDraftAsync`, dùng cho mọi nơi lập nháp: lập kế hoạch, sửa/huỷ nhiệm vụ, đơn về chờ sau sự cố, lập lại khi phát lệnh mà robot đổi.
+  - Tự soạn (`AutoDraftAsync`) hỏi AI trước khi mở transaction.
+  - Sửa/huỷ nhiệm vụ lập nháp mới **sau** commit, để không gọi HTTP khi giữ khoá.
+  - AI lỗi hay phạm luật: dự phòng BR-15, nguồn `FALLBACK`, một sự cố `AI_DOWN` (`AiDownReporter` sau commit; đã có sự cố mở thì không tạo thêm).
+  - `elapsedMs` ghi vào log ứng dụng, không vào `ActivityLogs` (bảng không có cột chi tiết).
+  - Hợp đồng phía backend: `docs/ai-scheduler-contract.md`.
+- **Frontend:** không sửa. Chip AI/Dự phòng, ô cảnh báo và công tắc "AI không phản hồi" đã đọc `source` và `/dev/state` từ trước.
+
+**Đã kiểm**
+
+| Cách | Kết quả |
+| --- | --- |
+| AI `python -m unittest discover -s ai-scheduler/tests -v` | 63/63. Test mới `EngineRules`: mặc định, `better`, GRACE và trọng số, quãng về nhà, BR-10, thứ tự giao so với vét cạn, giờ giao của đơn chờ (có và không có `busyRobots`), không có robot cùng loại |
+| `benchmark.py` (60 kịch bản) | AI tốt hơn luật dự phòng ở 40/60, không kịch bản nào kém hơn |
+| `dotnet test` (Postgres 17 tạm trong Docker) | 178/178. Test mới `AiPlanTests`: gộp nhiều đơn vào một chuyến, nội dung yêu cầu gửi AI; AI không trả lời → FALLBACK và đúng một `AI_DOWN` sau hai lần lập, AI trả lời lại → AI; kế hoạch phạm BR-10 hoặc trùng đơn → FALLBACK + `AI_DOWN`; không có địa chỉ → FALLBACK, không sự cố; tự soạn và sửa nhiệm vụ dùng AI. `HttpAiSchedulerTests`: đúng dạng gửi/nhận, 500, 400, JSON sai, thiếu `plans`, lỗi kết nối, quá giờ, `aiDown`, địa chỉ rỗng |
+| So với engine.js (Node chạy `optimize` + `evaluate` của `src/legacy/engine.js`, dữ liệu mock F2/F3; cùng bộ đơn gửi `POST /plan`; kế hoạch AI được engine chấm lại theo đúng thứ tự AI trả) | Bảng dưới |
+
+| Bộ đơn | Tầng | Đơn | engine.js: chuyến (robot: thứ tự khoa) | AI: chuyến | Chuyến E/AI | Mét E/AI | Trễ (phút×trọng số) E/AI | Đơn trễ E/AI | Tổng E/AI | Chờ E/AI | Khớp |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1. Gộp cùng điểm lấy (4 đơn thuốc) | F2 | 4 | MED-01: ICU→CARD; MED-02: WARD-A→PEDS | MED-01: ICU→CARD; MED-02: WARD-A→PEDS | 2/2 | 330,4/330,4 | 0/0 | 0/0 | 16,36/16,36 | 0/0 | trùng |
+| 2. Trộn ưu tiên, hạn sát | F2 | 6 | MED-01: WARD-B→LAB→WARD-A; MED-02: ICU→CARD→RESP | MED-01: WARD-B→LAB→WARD-A; MED-02: ICU→CARD→RESP | 2/2 | 313,6/313,6 | 0/0 | 0/0 | 81,15/81,15 | 0/0 | trùng |
+| 3. Nhiều đơn hơn số ngăn (10 đơn, 8 ngăn) | F2 | 10 | MED-01: LAB→WARD-B→PEDS→WARD-A; MED-02: ICU→RESP→CARD→SURG | MED-01: LAB→WARD-B→PEDS→WARD-A; MED-02: ICU→RESP→CARD→SURG | 2/2 | 360,8/360,8 | 0/0 | 0/0 | 111,36/111,36 | 2/2 | trùng |
+| 4. Hai điểm lấy PHARM + STORE + mẫu BLOOD | F2 | 8 | MED-01: WARD-A→ICU→CARD; MED-02: LAB; SUP-01: RESP→SURG→PEDS | MED-01: WARD-A→ICU→CARD; MED-02: LAB; SUP-01: RESP→SURG→PEDS | 3/3 | 478,8/478,8 | 0/0 | 0/0 | 123,07/123,07 | 1/1 | trùng |
+| 5. F3, có đơn không hạn | F3 | 6 | MED-03: RECOV→OBS→ENT→SURG-A; SUP-02: XRAY→ORTHO | MED-03: RECOV→OBS→ENT→SURG-A; SUP-02: XRAY→ORTHO | 2/2 | 345,6/345,6 | 0/0 | 0/0 | 56,67/56,67 | 0/0 | trùng |
+| 6. MED-02 đang sạc (robot bận) | F2 | 6 | MED-01: WARD-A→ICU→CARD→PEDS | MED-01: WARD-A→ICU→CARD→PEDS | 1/1 | 212,4/212,4 | 0/0 | 0/0 | 82,58/82,58 | 2/2 | trùng |
+| 7. Hạn quá sát, chắc chắn trễ (9 đơn) | F2 | 9 | MED-01: RESP→RESP→CARD→ICU; MED-02: SURG→WARD-B→LAB→PEDS | MED-01: RESP→RESP→CARD→ICU; MED-02: SURG→WARD-B→LAB→PEDS | 2/2 | 385,2/385,2 | 44,58/44,58 | 8/8 | 149,75/149,75 | 1/1 | trùng |
+
+**200 bộ ngẫu nhiên** (3–11 đơn, F2/F3, thuốc và vật tư, 15% không hạn): trùng chuyến + thứ tự 187/200, cùng điểm 200/200, AI tốt hơn 0, engine tốt hơn 0, điểm AI tự chấm khớp engine 200/200.
+13 bộ khác chuyến nhưng điểm (trễ, tổng) bằng nhau trong sai số 0,001: có nhiều phương án tốt như nhau, mỗi bên giữ phương án tìm thấy trước theo thứ tự duyệt của mình.
+
+| Webots, bản thử | Kết quả |
+| --- | --- |
+| F2 (MED-01 pin 10% nên không được chọn) | 5 đơn khác khoa → kế hoạch **AI**: SUP-01 3 đơn (Ngoại tổng hợp → Nhi → Nội B), MED-02 2 đơn (Hồi sức → Tim mạch), 338 m. Phát lệnh L-118: `order` CH-117, CH-116 đúng thứ tự AI; robot lấy hàng một lần rồi `STOP_DONE` lần lượt seq 2, 3, 4; NV-1027…1031 **COMPLETED**, CH-116/117 COMPLETED, lô "5/5" |
+| F2, tự soạn | Tạo 2 đơn thuốc khi MED-02 đang chạy; MED-02 về rảnh → "Tự soạn vì MED-02 vừa rảnh", nguồn **AI**, gộp 2 đơn |
+| F2, `aiDown` | Bật → hai lần lập đều **FALLBACK** (1 đơn mỗi chuyến), **một** sự cố SC-112 AI_DOWN; tắt → lập lại ra **AI** |
+| F2, tắt tiến trình AI | **FALLBACK** ("connection refused"), cả request 9,8 s (phần lớn là database) |
+| F3 | 6 đơn → kế hoạch **AI**. NV-0110 (dữ liệu demo, RESCHEDULED) bị AI xếp vào MED-03; đã chuyển tay về chờ và đưa NV-1036 lên MED-03 để không đổi dữ liệu demo (adjust 2). L-124: MED-03 4 đơn (Ngoại A → Hồi tỉnh → Sản → Tai Mũi Họng), SUP-02 2 đơn (Ngoại B → Chẩn đoán hình ảnh); 6 `STOP_DONE` đúng thứ tự, NV-1034…1039 **COMPLETED**, CH-118/119 COMPLETED, lô "6/6 hoàn thành". MED-03 rảnh → tự soạn nguồn AI cho NV-0110 (đã bỏ nháp) |
+
+Hai robot mỗi tầng chạy cùng lúc, điểm lấy và khoa không trùng nhau; không có va chạm.
+
+**Còn lệch hoặc giữ nguyên**
+
+- **Lỗi database (A13, chưa rõ gốc):** trong buổi chạy gặp 3 lần `25P03 terminating connection due to idle-in-transaction timeout` ở lệnh **đầu tiên** của request hay worker: phát lệnh lần 1 (500, lần 2 thành công), worker outbox, một lần lập kế hoạch (500, lần sau thành công). Kết nối đã bị server cắt khi còn nằm trong pool. Ngay sau khởi động, trước mọi lần gọi AI, log đã có lỗi kết nối và lệnh chờ 33 s. Nên kiểm `pg_stat_activity` khi gặp lại, và cân nhắc cho request tự thử lại lỗi kết nối (hiện chỉ worker sự kiện thử lại). **Đã tìm gốc và sửa ở 3.13.**
+- Sự cố `AI_DOWN` không tự đóng khi AI trả lời lại; Operator đóng tay. **Đã sửa ở 3.13.**
+- AI vẫn xếp đơn demo NV-0110 (hàng chờ F3) vì nó đúng là đơn chờ; muốn demo sạch thì Seeder nên bỏ đơn này khỏi hàng chờ.
+- Webots chưa tránh va chạm và AI cũng không xét (hợp đồng mục 6); khi chạy thật phải chọn đơn để hai robot không tới cùng một điểm.
+
+**Chưa kiểm:** xem bằng mắt chip "AI"/"Dự phòng" và ô cảnh báo trên web thật (Chrome cần đăng nhập, không nhập mật khẩu; dữ liệu `source` đã kiểm qua API và màn đã chạy ở 3.8); mock `VITE_USE_MOCK=true` không chạy lại (frontend không đổi code); AI quá giờ thật trên bản thử (chỉ có test xUnit 0,3 s); hai Operator cùng lập kế hoạch khi AI chậm; tầng có nhiều hơn 5 đơn một chuyến.
+
+**Dữ liệu test trên bản thử:** NV-1027…1039 (13), YC-1022…1034 (13) cùng lô đơn lẻ, CH-116…119, kế hoạch tạo từ 12:00 UTC (gồm L-118, L-124), sự cố SC-112 AI_DOWN, nhật ký vận hành từ 12:00 UTC. **Chờ duyệt** script dọn.
+
+### 3.13 Sửa nhỏ sau 6a: lỗi 25P03 và AI_DOWN tự đóng (05/12/2026, bản thử)
+
+**Tìm gốc 25P03.** Server cắt phiên khi phiên nằm "idle in transaction" quá `idle_in_transaction_session_timeout` (15 s).
+- Code không để transaction nằm yên:
+  - Test thăm dò (process nguội, đọc `pg_stat_activity` mỗi 100 ms trong lúc chạy 18 GET song song, lập kế hoạch có/không AI, phát lệnh): không phiên nào idle in transaction quá 300 ms.
+  - Rà mọi transaction: không có HTTP, SignalR, MQTT hay chờ trước COMMIT (outbox gửi MQTT sau commit, AI được hỏi trước BEGIN).
+  - Kết nối trả về pool khi transaction còn dở thì Npgsql gửi ROLLBACK ngay.
+- Pooler không trao phiên còn transaction cho client khác. Đã thử ba cách (psql bị giết khi đang chờ, khi server đang chạy lệnh, psql thoát giữa transaction): client sau luôn nhận phiên mới, không còn phiên idle in transaction.
+- Log 6a: cả 12 lần 25P03 rơi vào lệnh **ngay sau** một lệnh vừa xong (sau `FOR UPDATE` khoá tầng, nháp, robot, outbox) và lỗi trả về sau 7–350 ms. Thông điệp FATAL đã nằm sẵn trong socket: server đã chờ ≥15 s trong khi phía client không nghỉ. Trước mỗi đợt đều có timeout mở kết nối 5 s ở bước xác thực với pooler.
+- **Chạy thật lần này, có monitor chỉ đọc mỗi 2 s:**
+  - Phiên của backend nằm idle in transaction tới **32,6 s** ngay sau `FOR UPDATE SKIP LOCKED` của outbox, sau `INSERT DispatchPlanTasks`, sau `SET LOCAL`. 4 phút có lần quá 15 s, 8 phút quá 5 s.
+  - Cùng lúc, backend trả HTTP ≤ 281 ms, nên thread pool không nghẽn.
+  - Monitor (tiến trình riêng) đo khứ hồi tới pooler tối đa 8,8 s; 17/41 phút có lần quá 1 s; 4 lần lỗi đọc stream.
+  - Ping 8.8.8.8: 0% mất gói, ~39 ms.
+
+  **Kết luận:** đường qua pooler Supavisor kẹt theo từng kết nối, có lúc vài chục giây, và server tính khoảng đó là client bỏ đi. Đây không phải lỗi code.
+- Thêm: pooler session mode của project chỉ nhận **15 client** (`EMAXCONNSESSION ... pool_size: 15`, đo bằng 25 kết nối song song). Pool Npgsql mặc định 100.
+
+**Sửa (backend):**
+- `Database:IdleInTransactionTimeout` từ 15 s lên **60 s**. Pooler đã tự cắt phiên server khi client mất socket, nên ngưỡng này chỉ còn phòng kết nối treo nửa vời.
+- `DatabaseRetryStrategy.IsConnectionFailure` thêm `25P03` và `57P05`. Qua pooler, client nhận đúng thông điệp FATAL, nên trước đây lỗi nằm ngoài phân loại và trả 500. Nay kết nối chết bị bỏ khỏi pool, lệnh hay BEGIN chạy lại trên kết nối mới, như 08xxx/57P01.
+- `DatabaseTransactions.RunWithRetryAsync`: chạy lại **một lần** trên kết nối mới cả transaction của **Lập kế hoạch** và **Phát lệnh** khi mất kết nối. Cả hai khoá và đổi chính dòng nháp, nên lần chạy lại không thể phát hai lần. Phần đẩy SignalR sau COMMIT của Phát lệnh nằm ngoài vòng chạy lại.
+- `DatabaseDataSource.MaxPoolSize = 10`: chừa chỗ trong 15 client cho công cụ.
+- `Program`: interceptor EF đăng ký trong DI được gắn thêm, để test giả lập client bị kẹt.
+
+**AI_DOWN tự đóng:** AI trả kế hoạch dùng được thì `IncidentCommandService.AiRecoveredAsync` đóng sự cố đang mở.
+- Người đóng là hệ thống (`AutoResolvedAt`).
+- Kết quả: "AI dispatcher hoạt động lại, kế hoạch dùng AI".
+- Dòng thời gian: "AI dispatcher phản hồi lại, tự đóng sự cố", như `closeInc(…, true)` của engine.js.
+- Hợp đồng đã sửa ở cả hai repo.
+
+**Test (xUnit, Postgres 17 trong Docker): 183/183.** Test mới viết trước khi sửa và đã thấy hỏng:
+- Lập kế hoạch và Phát lệnh với client bị giữ 5 s trong transaction (fixture idle 4 s, interceptor `CommandStall`): trước sửa trả 503; sau sửa 201/200, một nháp, một chuyến, một lệnh outbox.
+- Phân loại `25P03`, `57P05`, `57P01`.
+- `AiPlanTests`: AI_DOWN tự đóng có dòng thời gian, và mở lại khi AI lại hỏng.
+
+Ở Docker cục bộ client thấy lỗi IO thay vì thông điệp 25P03, nên vòng chạy lại nhận mọi lỗi mất kết nối.
+
+**Chạy thật** (`dev-up.ps1 -Webots F2`, backend 21:07–22:00 giờ máy, 53 phút):
+
+| Lúc | Thao tác | Kết quả |
+| --- | --- | --- |
+| 21:19 | 2 đơn thuốc, lập kế hoạch | 201, nguồn AI |
+| 21:20–21:27 | bỏ NV-1040/1041 (dữ liệu người khác) khỏi nháp, phát lệnh L-126 | 200; PATCH chờ hơn 2 phút, phát lệnh 29 s do pooler kẹt; CH-120 (MED-02) giao xong 21:29 |
+| 21:31–21:43 | rảnh 12 phút | – |
+| 21:43 | bật `aiDown`, 2 đơn, lập | 201 FALLBACK (42 s), mở SC-113 AI_DOWN |
+| 21:44 | tắt `aiDown`, lập | 201 AI (4 s), **SC-113 tự đóng**, dòng thời gian của hệ thống |
+| 21:45 | phát lệnh L-129 | 200 (3 s); CH-121 giao xong 21:47 |
+| 21:49–21:59 | rảnh 10 phút | – |
+| 22:00 | 5 GET, lập, huỷ nháp | tất cả 2xx (GET 0,7–2,7 s) |
+
+Log backend: **0 lần 25P03**, 0 lỗi chưa xử lý. Mọi lệnh gọi đều 2xx, không có 500.
+- 13 lệnh lỗi, đều được thử lại: 9 lần quá `CommandTimeout` 30 s do pooler kẹt, 4 lần 40001 khi khoá robot.
+- 3 lần hết số lần thử (worker self-fix, outbox); vòng sau chạy được.
+- Không sự kiện robot nào bị bỏ.
+
+**Còn mở:**
+- Pooler thường kẹt 1–30 s, nên request vẫn có thể chậm, và trả 503 nếu một lệnh kẹt quá 30 s. Gốc ở pooler/mạng tới Supabase: nên thử kết nối trực tiếp (IPv6) hay đổi region/gói trước khi demo.
+- Request khác ngoài Lập kế hoạch và Phát lệnh chưa có vòng chạy lại cả transaction; chỉ có thử lại lệnh đơn và BEGIN.
+- Chưa mở web xem SC-113 trên màn Sự cố; đã kiểm qua API.
+- Mock `VITE_USE_MOCK=true` không chạy lại (frontend không đổi code).
+
+**Dữ liệu test trên bản thử:** NV-1042…1045, YC-1035…1038 cùng 4 lô đơn lẻ, CH-120…121, L-126…131, SC-113, nhật ký vận hành 14:07–15:02 UTC. NV-1040 và NV-1041 (của người khác, tạo 13:09Z) vẫn PENDING, không bị đổi. **Chờ duyệt** script dọn.
 
 ## 4. AI scheduler
 
-**Backend chưa gọi AI.** Không có HttpClient hay cấu hình URL; `DispatchPlanSource.Ai` không được gán ở đâu. `POST /plans` gọi thẳng `CreateFallbackAsync`.
+**Đã nối ở phiên 6a (xem 3.12).** Hợp đồng `contracts/ai-api.md` **v0.2** (repo Simulator-AI) theo engine.js; bảng khảo sát cũ đã xử lý như sau:
 
-| Mục | contracts/ai-api.md | Code AI | Frontend/backend cần |
-| --- | --- | --- | --- |
-| Ưu tiên | URGENT, NORMAL | thêm HIGH | NORMAL, HIGH, URGENT |
-| Trọng số | 3 / 1 | 3 / 2 / 1 | 6 / 3 / 1 (gửi qua `config.priorityWeight`) |
-| Mục tiêu | phút trễ × trọng số + mét ÷ 100 | như vậy | trễ trước, rồi Σ trọng số × giờ giao + β × quãng đường; GRACE 60 s |
-| Cùng điểm lấy (BR-10) | không nói | `onePickupPerTrip` mặc định **false** | phải gửi `true` |
-| Số ngăn (BR-11), loại robot (BR-13) | có | có (`slots` tối thiểu 1) | = |
-| Cùng tầng (BR-12) | không | không | gọi riêng từng tầng |
-| Tải kg | không | không | ngăn đã đảm bảo khi tách đơn |
-| Robot | chỉ rảnh | bỏ robot pin < 20 | AVAILABLE, kết nối, không chờ tạm ngưng |
-| `distances` | Dijkstra | = | backend **chưa có** Dijkstra; phải viết, bỏ cạnh đang khoá |
-| Kết quả | `DELIVER` | = | đổi sang `DROP` |
-| Thời gian đứng | 30 s (Webots: 6) | 30 | 60 s ở điểm lấy |
+| Mục | Trước 6a | Sau 6a |
+| --- | --- | --- |
+| Ưu tiên, trọng số | URGENT/NORMAL; code 3/2/1 | NORMAL/HIGH/URGENT, 6/3/1 (`config.priorityWeight`) |
+| Mục tiêu | phút trễ × trọng số + mét ÷ 100 | hai tầng như `better()`: trễ = Σ w·max(0, giao − (hạn + GRACE 60 s))/60 trước, rồi Σ w·giao/60 + β 0,005 × mét |
+| BR-10 | `onePickupPerTrip` mặc định false | mặc định true; backend vẫn kiểm lại |
+| BR-11, BR-13 | có | = |
+| BR-12 | không | mỗi lần gọi một tầng |
+| Chuyến | không về trạm, hạn mặc định cho đơn không hạn, xếp hàng ở điểm lấy, kiểm pin cả chuyến | nhà → điểm lấy → các khoa → nhà; đơn không hạn không trễ; xếp hàng và pin cả chuyến thành tuỳ chọn, mặc định tắt như engine |
+| Đơn chưa giao được | không tính | ước giờ giao theo hàng robot như `evaluate()` (`busyRobots`, NEXT_ROUND 600 s, 7200 s khi không có robot) |
+| Thứ tự giao | chèn | vét cạn khi ≤ 5 đơn như `bestSeq` |
+| `distances` | – | backend gửi từ `MapRoutes` (Dijkstra, bỏ cạnh khoá) |
+| Thời gian dừng | 30 s | `serviceSeconds` 60 (Webots: tuỳ cấu hình) |
 
-Phương án dự phòng:
-1. `GET /health` chỉ để hiển thị; quyết định dựa vào `POST /plan`, timeout 5 giây (contracts).
-2. Lỗi mạng, timeout, 400, 500, JSON sai, hoặc kế hoạch phạm BR-10/11/12/13 → dùng `CreateFallbackAsync`, ghi `FALLBACK`, tạo **một** sự cố AI_DOWN, tự đóng khi AI trả lời lại.
-3. Không gọi HTTP khi đang giữ transaction: đọc dữ liệu → gọi AI → mở transaction, kiểm lại, ghi.
-4. Nối `aiDown` của `/dev/state` để demo E3.
-
-Cần sửa trong fallback: chọn robot **gần điểm lấy nhất** (docs/01 mục 7; hiện lấy theo mã), lọc pin ngay khi lập (hiện chỉ chặn < 20% lúc phát nên thành PLAN_STALE), tính ETA và quãng đường, xét chế độ bảo trì tầng.
-
----
+Dự phòng (quyết định 16): `POST /plan` lỗi mạng, quá `Ai:TimeoutSeconds` (5 s), mã lỗi, JSON sai, hoặc kế hoạch phạm BR-10/11/13 hay trùng đơn → `Fallback` (BR-15), nguồn `FALLBACK`, một sự cố `AI_DOWN` (đã có sự cố mở thì không tạo thêm). `Ai:BaseUrl` rỗng → dự phòng, không tạo sự cố. `aiDown` của `/dev/state` → không gọi AI, như AI không trả lời. Không gọi HTTP khi đang giữ transaction. `GET /health` chưa dùng. Lần sau AI trả kế hoạch dùng được thì sự cố `AI_DOWN` đang mở tự đóng (3.13).
 
 ## 5. Cách chạy trên Windows
 
@@ -741,6 +899,7 @@ Chạy từng phần:
 ### 5.3 Cấu hình
 
 - **User Secrets của Api:** `ConnectionStrings:DefaultConnection`, `Jwt:Issuer`, `Jwt:Audience`, `Jwt:SigningKey` (Base64, ≥ 32 byte). Tuỳ chọn `Jwt:AccessTokenMinutes`, mặc định 30. Thiếu thì API không khởi động.
+- **Database (A13):** `Database:LockTimeout` (mặc định 5 s), `Database:IdleInTransactionTimeout` (15 s), đặt bằng `SET LOCAL` đầu mỗi transaction vì pooler bỏ qua tham số khởi động.
 - **MQTT backend:** `appsettings.Development.json` đã bật `Mqtt:Enabled`, localhost:1883. Simulator dùng `MQTT_HOST`, `MQTT_PORT`, mặc định 127.0.0.1:1883. Không cần mật khẩu; chỉ dùng trên máy phát triển.
 - **Docker compose** của backend cũng mở 1883. Chỉ chạy **một** broker: muốn dùng Docker thì phải dừng service trước.
 - **World:** chuẩn `sim/simulator/worlds/rmms_F2.wbt` (khai báo R2023b; **đã chạy được** bằng R2025a). `webots/worlds/hospital_f2.wbt` (R2025a) chỉ để tham khảo.
