@@ -3,10 +3,13 @@ import { Battery, FloorTabs, Head, RobotState } from '../../../sim/SimUi'
 import { Chip } from '../../../components/ui/Chips'
 import { Kpi } from '../../../components/ui/Kpi'
 import { Loading } from '../../../components/ui/States'
+import { USE_MOCK } from '../../../services/api/apiClient'
+import { ChargingLive } from './ChargingLive'
 
 const STATE_VN = { moving: 'đang chạy', stopped: 'đang dừng', returning: 'về trạm', idle: 'ở trạm', fault: 'lỗi', maintenance: 'bảo trì', suspended: 'tạm ngưng', waiting: 'chờ kết nối' }
 
-export function ChargingPage() {
+// Bản mô phỏng: chạy khi VITE_USE_MOCK khác false (không có backend)
+function ChargingSim() {
   const sim = useSim('sc18')
   if (!sim) return <Loading />
   return sim.inFloor(() => {
@@ -149,4 +152,9 @@ export function ChargingPage() {
       </>
     )
   })
+}
+
+// Có backend thì dùng bản gọi API thật (ChargingLive.jsx)
+export function ChargingPage() {
+  return USE_MOCK ? <ChargingSim /> : <ChargingLive />
 }

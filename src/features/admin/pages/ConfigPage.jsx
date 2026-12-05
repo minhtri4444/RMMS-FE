@@ -2,6 +2,8 @@ import { useSim } from '../../../sim/useSim'
 import { Head, Html, TypeTag } from '../../../sim/SimUi'
 import { Chip } from '../../../components/ui/Chips'
 import { Loading } from '../../../components/ui/States'
+import { USE_MOCK } from '../../../services/api/apiClient'
+import { ConfigLive } from './ConfigLive'
 
 // Ô số chưa lưu: người dùng gõ tự do, bấm "Lưu cấu hình" thì bộ điều khiển đọc theo id
 const Num = ({ id, label, value, ...rest }) => (
@@ -11,7 +13,8 @@ const Num = ({ id, label, value, ...rest }) => (
   </label>
 )
 
-export function ConfigPage() {
+// Bản mô phỏng: chạy khi VITE_USE_MOCK khác false (không có backend)
+function ConfigSim() {
   const sim = useSim('sc06', 3000)
   if (!sim) return <Loading />
   return sim.inFloor(() => {
@@ -139,4 +142,9 @@ export function ConfigPage() {
       </>
     )
   })
+}
+
+// Có backend thì dùng bản gọi API thật (ConfigLive.jsx)
+export function ConfigPage() {
+  return USE_MOCK ? <ConfigSim /> : <ConfigLive />
 }

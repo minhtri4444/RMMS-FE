@@ -3,8 +3,11 @@ import { GoalKpi, Head, Html } from '../../../sim/SimUi'
 import { Chip } from '../../../components/ui/Chips'
 import { Kpi } from '../../../components/ui/Kpi'
 import { Loading } from '../../../components/ui/States'
+import { USE_MOCK } from '../../../services/api/apiClient'
+import { RobotPerformanceLive } from './RobotPerformanceLive'
 
-export function RobotPerformancePage() {
+// Bản mô phỏng: chạy khi VITE_USE_MOCK khác false (không có backend)
+function RobotPerformanceSim() {
   const sim = useSim('sc23', 2000)
   if (!sim) return <Loading />
   return sim.inFloor(() => {
@@ -121,4 +124,9 @@ export function RobotPerformancePage() {
       </>
     )
   })
+}
+
+// Có backend thì dùng bản gọi API thật (RobotPerformanceLive.jsx)
+export function RobotPerformancePage() {
+  return USE_MOCK ? <RobotPerformanceSim /> : <RobotPerformanceLive />
 }

@@ -2,8 +2,11 @@ import { useSim } from '../../../sim/useSim'
 import { Head, TypeTag } from '../../../sim/SimUi'
 import { Chip } from '../../../components/ui/Chips'
 import { Loading } from '../../../components/ui/States'
+import { USE_MOCK } from '../../../services/api/apiClient'
+import { SchedulesLive } from './SchedulesLive'
 
-export function SchedulesPage() {
+// Bản mô phỏng: chạy khi VITE_USE_MOCK khác false (không có backend)
+function SchedulesSim() {
   const sim = useSim('sc15')
   if (!sim) return <Loading />
   return sim.inFloor(() => {
@@ -91,4 +94,9 @@ export function SchedulesPage() {
       </>
     )
   })
+}
+
+// Có backend thì dùng bản gọi API thật (SchedulesLive.jsx)
+export function SchedulesPage() {
+  return USE_MOCK ? <SchedulesSim /> : <SchedulesLive />
 }

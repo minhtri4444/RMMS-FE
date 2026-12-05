@@ -2,8 +2,11 @@ import { useSim } from '../../../sim/useSim'
 import { Head, TaskState } from '../../../sim/SimUi'
 import { Chip } from '../../../components/ui/Chips'
 import { Loading } from '../../../components/ui/States'
+import { USE_MOCK } from '../../../services/api/apiClient'
+import { TaskHistoryLive } from './TaskHistoryLive'
 
-export function TaskHistoryPage() {
+// Bản mô phỏng: chạy khi VITE_USE_MOCK khác false (không có backend)
+function TaskHistorySim() {
   const sim = useSim('sc19', 3000)
   if (!sim) return <Loading />
   return sim.inFloor(() => {
@@ -73,4 +76,9 @@ export function TaskHistoryPage() {
       </>
     )
   })
+}
+
+// Có backend thì dùng bản gọi API thật (TaskHistoryLive.jsx)
+export function TaskHistoryPage() {
+  return USE_MOCK ? <TaskHistorySim /> : <TaskHistoryLive />
 }

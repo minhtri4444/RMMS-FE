@@ -2,8 +2,11 @@ import { useSim } from '../../../sim/useSim'
 import { Battery, GoalKpi, Head, Html, RobotState } from '../../../sim/SimUi'
 import { Kpi } from '../../../components/ui/Kpi'
 import { Loading } from '../../../components/ui/States'
+import { USE_MOCK } from '../../../services/api/apiClient'
+import { DashboardLive } from './DashboardLive'
 
-export function DashboardPage() {
+// Bản mô phỏng: chạy khi VITE_USE_MOCK khác false (không có backend)
+function DashboardSim() {
   const sim = useSim('sc20', 2000)
   if (!sim) return <Loading />
   return sim.inFloor(() => {
@@ -157,4 +160,9 @@ export function DashboardPage() {
       </>
     )
   })
+}
+
+// Có backend thì dùng bản gọi API thật (DashboardLive.jsx)
+export function DashboardPage() {
+  return USE_MOCK ? <DashboardSim /> : <DashboardLive />
 }

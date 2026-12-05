@@ -3,8 +3,11 @@ import { useSim } from '../../../sim/useSim'
 import { Head, TaskChips } from '../../../sim/SimUi'
 import { Chip, PriorityChip } from '../../../components/ui/Chips'
 import { Loading } from '../../../components/ui/States'
+import { USE_MOCK } from '../../../services/api/apiClient'
+import { DispatchHistoryLive } from './DispatchHistoryLive'
 
-export function DispatchHistoryPage() {
+// Bản mô phỏng: chạy khi VITE_USE_MOCK khác false (không có backend)
+function DispatchHistorySim() {
   const sim = useSim('sc22', 3000)
   if (!sim) return <Loading />
   return sim.inFloor(() => {
@@ -73,4 +76,9 @@ export function DispatchHistoryPage() {
       </>
     )
   })
+}
+
+// Có backend thì dùng bản gọi API thật (DispatchHistoryLive.jsx)
+export function DispatchHistoryPage() {
+  return USE_MOCK ? <DispatchHistorySim /> : <DispatchHistoryLive />
 }

@@ -1,10 +1,13 @@
 import { useSim } from '../../../sim/useSim'
 import { Head } from '../../../sim/SimUi'
 import { Loading } from '../../../components/ui/States'
+import { USE_MOCK } from '../../../services/api/apiClient'
+import { LogsLive } from './LogsLive'
 
 const rowLabel = { flexDirection: 'row', alignItems: 'center', gap: 6 }
 
-export function LogsPage() {
+// Bản mô phỏng: chạy khi VITE_USE_MOCK khác false (không có backend)
+function LogsSim() {
   const sim = useSim('sc07', 3000)
   if (!sim) return <Loading />
   return sim.inFloor(() => {
@@ -88,4 +91,9 @@ export function LogsPage() {
       </>
     )
   })
+}
+
+// Có backend thì dùng bản gọi API thật (LogsLive.jsx)
+export function LogsPage() {
+  return USE_MOCK ? <LogsSim /> : <LogsLive />
 }

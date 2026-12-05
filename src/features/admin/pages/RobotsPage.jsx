@@ -2,8 +2,11 @@ import { useSim } from '../../../sim/useSim'
 import { Battery, Head, RobotState, TypeTag } from '../../../sim/SimUi'
 import { Kpi } from '../../../components/ui/Kpi'
 import { Loading } from '../../../components/ui/States'
+import { USE_MOCK } from '../../../services/api/apiClient'
+import { RobotsLive } from './RobotsLive'
 
-export function RobotsPage() {
+// Bản mô phỏng: chạy khi VITE_USE_MOCK khác false (không có backend)
+function RobotsSim() {
   const sim = useSim('sc05')
   if (!sim) return <Loading />
   return sim.inFloor(() => {
@@ -183,4 +186,9 @@ export function RobotsPage() {
       </>
     )
   })
+}
+
+// Có backend thì dùng bản gọi API thật (RobotsLive.jsx)
+export function RobotsPage() {
+  return USE_MOCK ? <RobotsSim /> : <RobotsLive />
 }

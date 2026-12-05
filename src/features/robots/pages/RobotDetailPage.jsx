@@ -6,6 +6,8 @@ import { Loading } from '../../../components/ui/States'
 import { useResource } from '../../../hooks/useResource'
 import { selectHumans, selectRobots } from '../../live/liveSlice'
 import { FloorMap } from '../../live/components/FloorMap'
+import { USE_MOCK } from '../../../services/api/apiClient'
+import { RobotDetailLive } from './RobotDetailLive'
 
 // Bảng ngăn chứa hàng: mỗi ngăn một đơn, trạng thái theo cảm biến
 function SlotsCard({ sim, r }) {
@@ -85,7 +87,8 @@ function loadedSlots(sim, r) {
   }).length
 }
 
-export function RobotDetailPage() {
+// Bản mô phỏng: chạy khi VITE_USE_MOCK khác false (không có backend)
+function RobotDetailSim() {
   const sim = useSim('sc14')
   const liveRobots = useSelector(selectRobots)
   const humans = useSelector(selectHumans)
@@ -259,4 +262,9 @@ export function RobotDetailPage() {
       </>
     )
   })
+}
+
+// Có backend thì dùng bản gọi API thật (RobotDetailLive.jsx)
+export function RobotDetailPage() {
+  return USE_MOCK ? <RobotDetailSim /> : <RobotDetailLive />
 }

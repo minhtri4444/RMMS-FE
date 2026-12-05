@@ -1,8 +1,11 @@
 import { useSim } from '../../../sim/useSim'
 import { Head } from '../../../sim/SimUi'
 import { Loading } from '../../../components/ui/States'
+import { USE_MOCK } from '../../../services/api/apiClient'
+import { MqttLive } from './MqttLive'
 
-export function MqttPage() {
+// Bản mô phỏng: chạy khi VITE_USE_MOCK khác false (không có backend)
+function MqttSim() {
   const sim = useSim('mqtt')
   if (!sim) return <Loading />
   return sim.inFloor(() => {
@@ -60,4 +63,9 @@ export function MqttPage() {
       </>
     )
   })
+}
+
+// Có backend thì dùng bản gọi API thật (MqttLive.jsx)
+export function MqttPage() {
+  return USE_MOCK ? <MqttSim /> : <MqttLive />
 }

@@ -3,9 +3,12 @@ import { GoalKpi, Head, Html } from '../../../sim/SimUi'
 import { Chip } from '../../../components/ui/Chips'
 import { Kpi } from '../../../components/ui/Kpi'
 import { Loading } from '../../../components/ui/States'
+import { USE_MOCK } from '../../../services/api/apiClient'
+import { OperationsReportLive } from './OperationsReportLive'
 
 // Biểu đồ (cột, đường, thanh ngang), chú giải và ô số nhỏ do bộ vẽ của lõi mô phỏng dựng: sim.colChart, sim.hBars, sim.mini…
-export function OperationsReportPage() {
+// Bản mô phỏng: chạy khi VITE_USE_MOCK khác false (không có backend)
+function OperationsReportSim() {
   const sim = useSim('sc21', 4000)
   if (!sim) return <Loading />
   return sim.inFloor(() => {
@@ -242,4 +245,9 @@ export function OperationsReportPage() {
       </>
     )
   })
+}
+
+// Có backend thì dùng bản gọi API thật (OperationsReportLive.jsx)
+export function OperationsReportPage() {
+  return USE_MOCK ? <OperationsReportSim /> : <OperationsReportLive />
 }

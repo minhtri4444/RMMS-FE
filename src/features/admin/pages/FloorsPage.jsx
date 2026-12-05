@@ -1,8 +1,11 @@
 import { useSim } from '../../../sim/useSim'
 import { Head, Html } from '../../../sim/SimUi'
 import { Loading } from '../../../components/ui/States'
+import { USE_MOCK } from '../../../services/api/apiClient'
+import { FloorsLive } from './FloorsLive'
 
-export function FloorsPage() {
+// Bản mô phỏng: chạy khi VITE_USE_MOCK khác false (không có backend)
+function FloorsSim() {
   const sim = useSim('sc03', 3000)
   if (!sim) return <Loading />
   return sim.inFloor(() => (
@@ -74,4 +77,9 @@ export function FloorsPage() {
       </div>
     </>
   ))
+}
+
+// Có backend thì dùng bản gọi API thật (FloorsLive.jsx)
+export function FloorsPage() {
+  return USE_MOCK ? <FloorsSim /> : <FloorsLive />
 }

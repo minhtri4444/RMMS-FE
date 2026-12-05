@@ -2,8 +2,11 @@ import { useSim } from '../../../sim/useSim'
 import { Head } from '../../../sim/SimUi'
 import { Kpi } from '../../../components/ui/Kpi'
 import { Loading } from '../../../components/ui/States'
+import { USE_MOCK } from '../../../services/api/apiClient'
+import { ItemsLive } from './ItemsLive'
 
-export function ItemsPage() {
+// Bản mô phỏng: chạy khi VITE_USE_MOCK khác false (không có backend)
+function ItemsSim() {
   const sim = useSim('sc08', 3000)
   if (!sim) return <Loading />
   return sim.inFloor(() => {
@@ -85,4 +88,9 @@ export function ItemsPage() {
       </>
     )
   })
+}
+
+// Có backend thì dùng bản gọi API thật (ItemsLive.jsx)
+export function ItemsPage() {
+  return USE_MOCK ? <ItemsSim /> : <ItemsLive />
 }
