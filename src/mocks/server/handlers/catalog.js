@@ -1,7 +1,7 @@
 import * as sim from '../simulation'
 import { route } from '../router'
 import { notFound } from '../errors'
-import { floorDto, locationDto, robotDto, robotTypeDto, retiredDto, humanMarkers, itemDto, clock } from '../dto'
+import { floorDto, locationDto, robotDto, robotTypeDto, retiredDto, humanMarkers, itemDto, missionTypeDto, clock } from '../dto'
 import { SIZE_M, mapGraph, modeOf, publishedVersion } from '../navMap'
 import { invalidate } from '../realtime'
 
@@ -41,21 +41,12 @@ route('GET', '/locations', ({ query, user }) =>
 )
 
 route('GET', '/items', ({ query }) => ({
-  items: S.items.filter((i) => !query.missionType || i.type === query.missionType).map(itemDto),
+  items: S.items.filter((i) => !i.off && (!query.missionType || i.type === query.missionType)).map(itemDto),
   maxPerRow: sim.QMAX,
+  templateVersion: sim.TPL_VER,
 }))
 
-route('GET', '/mission-types', () => ({
-  items: Object.entries(sim.MTYPE).map(([code, m]) => ({
-    code,
-    name: m.name,
-    mode: m.mode,
-    robotType: m.robot,
-    enabled: !!m.enabled,
-    confirmTimeout: m.confirmTimeout || null,
-    description: m.desc,
-  })),
-}))
+route('GET', '/mission-types', () => scoped(() => ({ items: Object.keys(sim.MTYPE).map(missionTypeDto) })))
 
 route('GET', '/robot-types', () => ({ items: Object.keys(sim.RTYPE).map(robotTypeDto) }))
 

@@ -110,7 +110,7 @@ Các màn này chưa gọi API. Làm theo `docs/02`, rồi chuyển từng màn 
   - vị trí: `POST`, `PUT`, `PATCH status`, `DELETE /locations`.
 - [x] **Admin, robot (SC-05):** `PUT /robot-types/:type`; `POST`, `PUT`, `DELETE /robots`. (phiên 7b, docs/06 §3.19)
 - [x] **Operator, robot (SC-14):** `GET /robots/:id`, `GET /robots/:id/history`; `suspend`, `resume`, `charge`, `maintenance`, `back-to-service`. (phiên 7b, docs/06 §3.19)
-- [ ] **Admin, danh mục và luật (SC-06, SC-08):**
+- [x] **Admin, danh mục và luật (SC-06, SC-08):** (phiên 7c, docs/06 §3.20)
   - `POST`, `PUT`, `PATCH status /items`, kiểm tra `capPerSlot × kg ≤ tải mỗi ngăn`;
   - `PUT`, `PATCH /mission-types`;
   - `PUT /config`.
@@ -118,8 +118,8 @@ Các màn này chưa gọi API. Làm theo `docs/02`, rồi chuyển từng màn 
 - [ ] **Lịch định kỳ (SC-15):** `GET`, `POST`, `PUT`, `PATCH status`, `POST run`, `DELETE /schedules`.
 - [ ] **Lịch sử nhiệm vụ (SC-19):** `GET /tasks` (tìm kiếm, lọc), `GET /tasks/:id/timeline`.
 - [ ] **Supervisor (SC-20 đến SC-23):** `GET /dashboard/overview`, `GET /reports/operations` (+ `/export`), `GET /reports/robot-performance`, `GET /plans/:id`, `GET /incidents/stats`.
-- [ ] **Nhật ký (SC-07):** `GET /logs`, `GET /logs/export`.
-- [ ] **Tin nhắn MQTT (Admin):** `GET /dev/mqtt-messages`.
+- [x] **Nhật ký (SC-07):** `GET /logs`, `GET /logs/export`. (phiên 7c, docs/06 §3.20)
+- [x] **Tin nhắn MQTT (Admin):** `GET /dev/mqtt-messages`. (phiên 7c, docs/06 §3.20)
 
 ## 5. Logic nghiệp vụ phải chuyển từ `engine.js` sang backend
 

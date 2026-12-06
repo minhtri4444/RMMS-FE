@@ -187,12 +187,12 @@ Frontend chưa gọi nhóm này; cột response nêu điểm phải chú ý khi 
 | `POST /robots/{code}/charge` | | `{robot}`, MQTT `CHARGE` (đang bảo trì: `ACTIVATE` trước) | `ROBOTS_SUSPENDED`, `ROBOTS_NOT_AVAILABLE` | O | có | Có (7b) | `RobotsController.cs` |
 | `POST /robots/{code}/maintenance` | | `{robot}`, MQTT `MAINTENANCE` | `ROBOTS_ON_ACTIVE_TRIP`, `ROBOTS_ALREADY_IN_MAINTENANCE` | O | có | Có (7b) | `RobotsController.cs` |
 | `POST /robots/{code}/back-to-service` | | `{robot}`, MQTT `ACTIVATE` | `ROBOTS_NOT_IN_MAINTENANCE`, `ROBOTS_OFFLINE` | O | có | Có (7b), cần 028 | `RobotsController.cs` |
-| `POST /items` | `capacityLimitReason` ≤ 20 ký tự | – | `ITEMS_CAPACITY_INVALID` | A | – | Lệch nhẹ | `ItemsController.cs:28` |
-| `PUT /items/{code}` | như trên | – | – | A | – | Lệch nhẹ | `ItemsController.cs:47` |
-| `PATCH /items/{code}/status` | = | – | – | A | – | Có | `ItemsController.cs:68` |
-| `PUT /mission-types/{type}` | = | – | `MISSION_TYPES_*` | A | – | Có | `MissionTypesController.cs:22` |
-| `PATCH /mission-types/{type}/status` | = | – | `MISSION_TYPES_ACTIVE_WORK_EXISTS` | A | – | Có | `MissionTypesController.cs:39` |
-| `PUT /config` | 18 trường bắt buộc, tên khác `GET /config` | – | `CONFIG_INVALID_REQUEST` | A | – | Lệch | `ConfigurationController.cs:22` |
+| `POST /items` | `code, missionType, name, unit, pack, kg, capPerSlot, limitedBy` | 201 `{item, active, changed}` | `ITEMS_DUPLICATE_*`, `ITEMS_CAPACITY_INVALID`, `ITEMS_OVER_SLOT` (kèm gợi ý) | A | – | Có (7c) | `ItemsController.cs` |
+| `PUT /items/{code}` | như trên, mã và loại việc không đổi | `{item, active, changed}` | như trên, `ITEMS_NOT_FOUND` | A | – | Có (7c) | `ItemsController.cs` |
+| `PATCH /items/{code}/status` | `{active}` | `{item, active, changed}` | `ITEMS_NOT_FOUND` | A | – | Có (7c), web chưa có nút | `ItemsController.cs` |
+| `PUT /mission-types/{type}` | `name, robotType, description, pickups{tầng: mã}, confirmTimeout` | `{missionType, changed, schedules}` | `MISSION_TYPES_*` | A | – | Có (7c) | `MissionTypesController.cs` |
+| `PATCH /mission-types/{type}/status` | `{active}` | `{missionType, changed, schedules}`; lịch của loại tắt không chạy | `MISSION_TYPES_ACTIVE_WORK_EXISTS` | A | – | Có (7c) | `MissionTypesController.cs` |
+| `PUT /config` | cùng hình `GET /config` | `{config, changed}`; có hiệu lực ngay | `CONFIG_INVALID_REQUEST` | A | – | Có (7c) | `ConfigurationController.cs` |
 | `GET /schedules` | – | mảng, không phân trang; chỉ trả tầng theo claim (S, A: mọi tầng) | – | O,S,A | có | Lệch nhẹ | `SchedulesController.cs:16` |
 | `POST /schedules` | `missionTypeCode, daysOfWeek, runTime, stops` (docs/02 `missionType, time, recurrence`) | – | 400 không có mã | O | có | Lệch | `SchedulesController.cs:20` |
 | `PUT /schedules/{id}` | như trên | – | 400 không có mã | O | có | Lệch | `SchedulesController.cs:29` |
@@ -204,9 +204,9 @@ Frontend chưa gọi nhóm này; cột response nêu điểm phải chú ý khi 
 | `GET /reports/operations` | `from`,`to` bắt buộc | theo khoảng thời gian | có giới hạn khoảng | S | `floor` | Có | `ReportsController.cs:16` |
 | `GET /reports/operations/export` | csv/xlsx | = | = | S | `floor` | Có | `ReportsController.cs:25` |
 | `GET /reports/robot-performance` | | | | S | | **Thiếu** | – |
-| `GET /logs` | phân trang | – | = | S,A | – | Có | `LogsController.cs:16` |
-| `GET /logs/export` | = | csv | `LOG_EXPORT_LIMIT_EXCEEDED` | S,A | – | Có | `LogsController.cs:25` |
-| `GET /dev/mqtt-messages` | | 80 tin | | A | | **Thiếu** | – |
+| `GET /logs` | `who, act, q, from, to, page, pageSize` (300) | `{items, total, actors, actions}`, nhãn tiếng Việt, không GUID | `ACTIVITY_LOG_INVALID_QUERY`, `ACTIVITY_LOG_RANGE_TOO_LARGE` | S,A | – | Có (7c) | `LogsController.cs` |
+| `GET /logs/export` | = | CSV UTF-8 BOM, dấu phẩy | `LOG_EXPORT_LIMIT_EXCEEDED` | S,A | – | Có (7c) | `LogsController.cs` |
+| `GET /dev/mqtt-messages` | `includeState` | 80 tin `{t, dir, topic, payload}` từ broker | 404 ngoài Development | A | – | Có (7c) | `DevelopmentController.cs` |
 
 Có ở backend, không có trong docs/02: `POST /robots/{code}/commands` (STOP, RESUME; theo mã từ 7b), `GET /health/database`, và `WeatherForecast` mẫu nên xoá.
 
@@ -1153,22 +1153,87 @@ py_compile; frontend build, lint sạch. `FloorMapAdminTests.A_new_map_keeps_the
 **Dữ liệu test để lại trong Local:** MED-09 (đã xoá mềm); phiên sạc của MED-01, MED-02; lệnh outbox và nhật ký Admin, Operator1
 (tạm ngưng, kích hoạt, bảo trì, sạc, sửa SUP-01). MED_CART giữ nguyên 4 ngăn × 5 kg, ghi chú SUP-01 đã xoá.
 
+### 3.20 Kết quả giai đoạn 7, phiên 7c: SC-08 Danh mục hàng, SC-06 Loại nhiệm vụ & luật, SC-07 Nhật ký, Tin nhắn MQTT (06/12/2026, database Local)
+
+Chỉ chạy trên database cục bộ (`dev-up.ps1 -Db Local -Webots F2`). **Không có script SQL mới** (các cột cần đã có). Không ghi gì lên
+bản thử Supabase hay database chung. Bốn màn chuyển sang kiểu A, giữ giao diện và câu chữ của engine.
+
+**Ghi chú mã màn:** đề bài phiên 7c gọi SC-06 là Mặt hàng, SC-08 là Cấu hình luật; code (`src/constants/navigation.js`) đặt
+ngược lại: **SC-06 = Loại nhiệm vụ & luật (`ConfigPage`), SC-08 = Danh mục hàng (`ItemsPage`)**. Tài liệu dùng mã như trong code.
+
+**Quyết định của phiên:**
+- Mặt hàng: kiểm tra theo `saveItem` của engine; `capPerSlot × kg` vượt tải mỗi ngăn bị chặn (409 `ITEMS_OVER_SLOT`) với gợi ý
+  số tối đa mỗi ngăn. Không đổi gì trả `changed:false` (toast “Không có thay đổi”). Thêm `POST /items`, `PATCH status` ở backend và
+  mock (engine không có), web chưa có nút cho hai thao tác này.
+- Loại nhiệm vụ: kiểm tra theo `saveMtype`; tắt bị chặn khi còn nhiệm vụ chưa xong; khi tắt báo số lịch định kỳ bị ngừng,
+  `ScheduleWorker` bỏ qua loại đang tắt.
+- Cấu hình: `PUT /config` nhận đúng hình `GET /config`. “Pin thấp” đặt cả ngưỡng cảnh báo và ngưỡng nhận việc. **Có hiệu lực
+  ngay ở backend, AI và worker:** `CatalogChangeNotifier` đặt `catalog.Stale`, gọi `RobotConnectionMonitor.ReloadSettings()` và đẩy
+  `catalog.changed`; planner đọc cấu hình mỗi lần gọi `/plan`. **Robot Webots giữ ngưỡng pin cố định 15/10 %** (người dùng chốt),
+  hợp đồng MQTT không đổi.
+- Nhật ký: nhãn hành động tiếng Việt và mã công khai ở `FrontendLogContracts.cs`; `obj` không còn GUID; dòng đăng nhập/đăng xuất
+  hiện tên tài khoản; ẩn `AUTH_REFRESH`. Lọc ở server (`who`, `act`, `q`), mặc định 300 dòng mới nhất.
+- Xuất nhật ký: CSV UTF-8 có BOM, dấu phẩy, CRLF (người dùng chốt), chống chèn công thức Excel, tối đa 50.000 dòng.
+- Tin nhắn MQTT: `MqttMessageTapWorker` dùng client riêng `{ClientId}-tap` nghe `rmms/#`, giữ 400 tin trong bộ nhớ; endpoint chỉ
+  có ở Development, AdminOnly; mặc định ẩn tin `state` định kỳ.
+- Đường ghi cũ (`ItemCatalogService`, `MissionTypeService`, `ConfigurationService` Create/Update, request DTO cũ) đã xoá hoặc thu gọn;
+  logic ghi gom về `Business/Features/Catalog` (`CatalogAdminService`).
+
+**Chạy thật (Webots F2, Local; web bằng Admin12345 do người dùng đăng nhập, cùng một tab):**
+
+| Việc | Kết quả |
+| --- | --- |
+| Sửa TH-NACL tối đa mỗi ngăn vượt tải | Lỗi trong hộp thoại kèm gợi ý giảm, giống mock |
+| Sửa TH-NACL 8 → 9 → 8; lưu lại khi không đổi | “Đã lưu mặt hàng” hai lần, “Không có thay đổi”; nhật ký “tối đa mỗi ngăn 8 → 9”, “9 → 8” |
+| Cấu hình sai thứ tự mức ưu tiên | Câu lỗi của `saveCfg` |
+| Cấu hình pin thấp 25, mất kết nối 7, trọng số Khẩn 8, β 0.01 | DB đổi ngay; màn Trạm sạc đổi ngưỡng 25 % ngay; nhật ký “pin thấp 20 → 25; mất kết nối 5 → 7; trọng số AI Khẩn 6 → 8; β 0.005 → 0.01”; trả về 20/5/6/0.005 |
+| Tắt rồi bật Gom rác | “3 lịch định kỳ sẽ không chạy”; bật lại bình thường |
+| MEDICINE_DELIVERY thời gian chờ 20; 200; 180 | “Thời gian chờ khoa lấy hàng phải từ 30 đến 1800 giây”; lưu 3:20; trả về 3:00 |
+| Nhật ký: 747 dòng, hiển thị 300; lọc “Đăng nhập”; tìm “pin thấp” | Lọc đúng (tìm ra 8 dòng); không còn mã thô (`TRIP_*`, `MISSION_*`) |
+| Xuất CSV toàn bộ | `D:\RMMS\_logs\RMMS_nhat-ky_20261206-1233.csv`: 72 KB, BOM, 748 dòng CRLF, 5 cột mọi dòng, không GUID |
+| Tin nhắn MQTT | Không có tin lệnh: “Chưa có tin nhắn…”; bật hiện state: 80 tin `← robot` của 5 robot F2, khớp `mosquitto_sub -t 'rmms/#'` (cùng topic, cùng toạ độ, pin) |
+| Màn khác dùng chung items/missionTypes/config (Robot, Trạm sạc, Vị trí, Người dùng, Tầng) | Mở bình thường, không lỗi console (ngoài lúc khởi động lại backend) |
+
+Cùng thao tác với `VITE_USE_MOCK=true` cho cùng câu và cùng kết quả (mặt hàng, cấu hình, loại nhiệm vụ có việc đang mở bị chặn, nhật
+ký lọc và xuất CSV, MQTT có và không có state).
+
+**Khôi phục:** chụp giá trị ban đầu (chỉ SELECT trong READ ONLY) trước khi thử; sau khi thử so lại 31 dòng (20 khoá `SystemSettings`,
+TH-NACL, 5 loại nhiệm vụ, 5 điểm lấy hàng): **giống hệt**. Dữ liệu test còn lại trong Local chỉ là các dòng nhật ký của phiên.
+
+Test: backend **228/228** (thêm `AdminCatalogTests`, `LogsTests`); frontend build, lint sạch. `FloorMapAdminTests.A_new_map_keeps_the_webots_world_and_the_locations`
+lúc đầu phiên trả 409 (cả trên bản HEAD sạch), lần chạy cuối đạt: test này chập chờn, không do 7c.
+
+**Mock khác backend (chấp nhận):**
+- Nhật ký mock lấy từ engine nên có ít loại hành động hơn; backend có thêm nhãn cho sự kiện chuyến (`Robot nhận chuyến`, `Robot tới
+  điểm giao`…) và các dòng hệ thống của worker.
+- Tin MQTT ở mock là tin giả lập của engine; backend lấy thật từ broker, chỉ ở Development (môi trường khác trả 404).
+- `POST /items`, `PATCH /items/{code}/status`: mock ghi thẳng `S.items` (engine không có thao tác này).
+- `today` của loại nhiệm vụ ở mock đếm trên dữ liệu giả lập.
+
+**Chưa kiểm:**
+- AI nhận trọng số, β mới qua `/plan` chỉ kiểm bằng xUnit (`FakeAiScheduler`), chưa xem `ai.log` lúc chạy thật.
+- Heartbeat 7 giây và robot chuyển pin thấp theo ngưỡng mới chưa quan sát được (pin robot 95–100 %); chỉ kiểm DB, màn Trạm sạc và xUnit.
+- Tin lệnh `→ robot` trên màn MQTT ở real mode (lúc thử không phát lệnh kế hoạch nào); chỉ kiểm bằng test đơn vị và mock.
+- Supervisor ở real mode (chỉ xem nhật ký; đã test quyền bằng xUnit). F3. Màn Điều phối, Tạo nhiệm vụ, Bản đồ trực tiếp không mở lại ở real mode sau đổi.
+- File CSV mới kiểm bằng script; người dùng tự mở bằng Excel.
+
 ### 3.17 Việc còn lại cho Giai đoạn 7
 
 **15 màn kiểu B** (đọc thẳng mô phỏng qua `useSim`, phải chuyển sang kiểu A):
 
 | Nhóm | Màn | File |
 | --- | --- | --- |
-| Admin | ~~SC-03 Tầng, SC-04 Vị trí~~ (xong 7a), ~~SC-05 Robot~~ (xong 7b), SC-06 Luật, SC-08 Danh mục hàng, SC-07 Nhật ký, Tin nhắn MQTT | `features/admin/pages/ConfigPage`, `ItemsPage`, `LogsPage`, `MqttPage` |
+| Admin | ~~SC-03 Tầng, SC-04 Vị trí~~ (xong 7a), ~~SC-05 Robot~~ (xong 7b), ~~SC-06 Loại nhiệm vụ & luật, SC-08 Danh mục hàng, SC-07 Nhật ký, Tin nhắn MQTT~~ (xong 7c) | – |
 | Operator | ~~SC-14 Chi tiết robot~~ (xong 7b), SC-15 Lịch định kỳ, ~~SC-18 Trạm sạc~~ (xong 7a, còn `charging-sessions`), SC-19 Lịch sử nhiệm vụ | `features/schedules/pages/SchedulesPage`, `charging/pages/ChargingPage`, `history/pages/TaskHistoryPage` |
 | Supervisor | SC-20 Tổng quan, SC-21 Báo cáo vận hành, SC-22 Lịch sử điều phối, SC-23 Hiệu suất robot | `features/supervisor/pages/DashboardPage`, `OperationsReportPage`, `DispatchHistoryPage`, `RobotPerformancePage` |
 
-**45 API** cho các màn này: bảng 1.8. Còn **thiếu 2** (`GET /reports/robot-performance`, `GET /dev/mqtt-messages`;
-`DELETE /floors/{code}`, `DELETE /locations/{code}` đã thêm ở 7a); **lệch cần sửa trước khi nối:** `PUT /config` khác tên trường
-`GET /config`, `POST`/`PUT /schedules` khác docs/02 và 400 không có mã. (Cạnh dùng GUID và bảo trì tầng chưa được xét: đã sửa ở 7a. Route robot theo GUID và vòng đời không gửi MQTT: đã sửa ở 7b.) `charge` và `run` lịch đã hết hỏng (6c).
+**45 API** cho các màn này: bảng 1.8. Còn **thiếu 1** (`GET /reports/robot-performance`; `GET /dev/mqtt-messages` đã thêm ở 7c;
+`DELETE /floors/{code}`, `DELETE /locations/{code}` đã thêm ở 7a); **lệch cần sửa trước khi nối:** `POST`/`PUT /schedules` khác docs/02 và 400 không có mã. (Cạnh dùng GUID và bảo trì tầng chưa được xét: đã sửa ở 7a. Route robot theo GUID và vòng đời không gửi MQTT: đã sửa ở 7b.) `charge` và `run` lịch đã hết hỏng (6c).
+
+Robot Webots dùng ngưỡng pin cố định 15/10 %, không theo cấu hình “Pin thấp” (chốt ở 7c); muốn đồng bộ phải nâng hợp đồng MQTT.
 
 Việc khác còn mở: WRONG_SLOT, CONGESTION, WRONG_WAY, NO_ROUTE, MEET chưa có từ Webots; robot tránh nhau (B7); điểm chờ hàng chờ
-cập nhật theo giờ và báo quá hạn (docs/05 mục 6); `rmms/v1/+/alert`; lưu 80 tin MQTT; các mục docs/05 mục 9 cần chốt với nhóm.
+cập nhật theo giờ và báo quá hạn (docs/05 mục 6); `rmms/v1/+/alert`; các mục docs/05 mục 9 cần chốt với nhóm.
 
 **Script SQL chưa chạy** (theo `BE/docs/database-setup.md`):
 

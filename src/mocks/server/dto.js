@@ -193,8 +193,41 @@ export const robotTypeDto = (code) => {
     homeLabel: t.homeLabel,
     homeKind: t.homeKind,
     robotCount: S.robots.filter((r) => r.type === code).length,
+    slotLiters: t.slotL || null,
   }
 }
+
+// MTYPE của engine kèm điểm lấy đang dùng ở từng tầng (pickupOf) và số nhiệm vụ hôm nay
+export const missionTypeDto = (code) => {
+  const m = sim.MTYPE[code]
+  const pickupOf = {}
+  S.floors.forEach((f) => {
+    const l = m.mode === 'BATCH' ? sim.pickupOf(code, f.code) : null
+    pickupOf[f.code] = l ? { code: l.code, name: l.name } : null
+  })
+  return {
+    code,
+    name: m.name,
+    mode: m.mode,
+    robotType: m.robot,
+    enabled: !!m.enabled,
+    confirmTimeout: m.mode === 'BATCH' ? m.confirmTimeout || null : null,
+    description: m.desc || null,
+    pickupKind: m.pickupKind || null,
+    pickups: { ...(m.pickups || {}) },
+    pickupOf,
+    today: S.tasks.filter((t) => t.type === code).length,
+  }
+}
+
+// S.logs của engine: who là tên người hoặc "Hệ thống"
+export const logDto = (l, i) => {
+  const u = S.users.find((x) => x.name === l.who)
+  return { id: i + 1, t: l.t, at: l.t, who: l.who, role: u ? sim.ROLE[u.role] : 'Hệ thống', act: l.act, obj: l.obj }
+}
+
+// S.mqtt của engine
+export const mqttDto = (m) => ({ t: sim.hhmmss(m.t), dir: m.dir, topic: m.topic, payload: m.payload })
 
 export const retiredDto = (x) => ({ id: x.id, type: x.type, floor: x.floor, retiredAt: sim.hhmm(x.retiredT), by: x.by })
 

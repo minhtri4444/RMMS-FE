@@ -219,6 +219,16 @@ Màn SC-08 Danh mục hàng, SC-06 Loại nhiệm vụ & luật. Danh mục hàn
 | GET | `/config` | Tất cả | Cấu hình luật: ngưỡng pin (20%), thời gian dừng ở điểm lấy (60 giây), thời gian mất heartbeat (5 giây), lịch chờ tối đa (15 phút), điểm ưu tiên theo mức, trọng số AI, β |
 | PUT | `/config` | Admin | Sửa cấu hình luật |
 
+Hình request và response (phiên 7c). Lỗi là ProblemDetails: mã ở `type`, câu tiếng Việt của engine ở `detail`.
+
+- `POST /items`, `PUT /items/{code}`: `{code, missionType, name, unit, pack, kg, capPerSlot, limitedBy}` (`code`, `missionType` chỉ dùng khi thêm; khi sửa không đổi được). Trả `{item, active, changed}`, `item` đúng hình một dòng của `GET /items`. Kiểm tra theo thứ tự `saveItem`: tên, đơn vị; tên trùng (`ITEMS_DUPLICATE_NAME`); `0 < kg ≤ 30`; `capPerSlot` số nguyên 1–500 (`ITEMS_CAPACITY_INVALID`); `capPerSlot × kg ≤ tải mỗi ngăn` của loại robot, nếu vượt trả 409 `ITEMS_OVER_SLOT` với câu “8 chai × 0,55 kg = 4,4 kg, vượt 4 kg mỗi ngăn của Xe thuốc. Giảm tối đa mỗi ngăn xuống 7.”. Không đổi gì: `changed:false`.
+- `PATCH /items/{code}/status`: `{active}`. Trả `{item, active, changed}`. Mặt hàng tắt không còn trong `GET /items`.
+- `GET /mission-types`: mỗi loại thêm `pickupKind`, `pickups` (tầng → `{code, name}` hoặc rỗng), `pickupOf` (các điểm chọn được theo tầng) và `today` (số nhiệm vụ hôm nay).
+- `PUT /mission-types/{type}`: `{name, robotType, description, pickups:{F2:"F2-PHARM", F3:""}, confirmTimeout}`; `confirmTimeout` 30–1800 giây (“Thời gian chờ khoa lấy hàng phải từ 30 đến 1800 giây”). Trả `{missionType, changed, schedules}`. Lỗi `MISSION_TYPES_DUPLICATE_NAME`, `MISSION_TYPES_ROBOT_NO_SLOTS`, `MISSION_TYPES_ITEM_OVER_SLOT`, `MISSION_TYPES_PICKUP_LOCATION_NOT_FOUND`.
+- `PATCH /mission-types/{type}/status`: `{active}`. Còn nhiệm vụ chưa xong thì 409 `MISSION_TYPES_ACTIVE_WORK_EXISTS`. Khi tắt, `schedules` là số lịch định kỳ sẽ không chạy (ScheduleWorker bỏ qua loại đang tắt).
+- `PUT /config`: cùng hình `GET /config`: `{stopProd, lowBat, schedWait, timeout, levels:{NORMAL,HIGH,URGENT}, w:{NORMAL,HIGH,URGENT}, beta}`. Thiếu trường thì giữ giá trị cũ. Sai khoảng hoặc mức, trọng số không tăng dần trả `CONFIG_INVALID_REQUEST` với câu của `saveCfg`. Trả `{config, changed}`. Có hiệu lực ngay ở backend, AI và các worker: điều phối dùng ngay ngưỡng pin mới, `/plan` gửi AI trọng số và β mới, bộ theo dõi heartbeat nạp lại thời gian mất kết nối. Robot Webots giữ ngưỡng pin cố định 15/10%, hợp đồng MQTT không đổi.
+- Thay đổi ở nhóm này đẩy SignalR `catalog.changed`; frontend nạp lại `items`, `missionTypes`, `config`, `robotTypes`, `logs`.
+
 ## 6. Tạo nhiệm vụ và import Excel
 
 Màn SC-10 Tạo nhiệm vụ. Import đi theo 2 bước: **tải lên để kiểm tra** (chưa tạo gì) rồi **xác nhận** (tạo nhiệm vụ từ các dòng hợp lệ). Việc chia ngăn `⌈SL / sức chứa⌉` làm ở backend.
@@ -354,6 +364,10 @@ Màn SC-20 Tổng quan, SC-21 Báo cáo vận hành, SC-23 Hiệu suất robot, 
 | GET | `/logs/export` | Supervisor, Admin | Xuất nhật ký ra csv |
 | GET | `/events` | Tất cả | Sự kiện vận hành gần nhất cho khung “Diễn biến” trên bản đồ; `since` để lấy phần bị lỡ khi mất kết nối realtime |
 
+Nhật ký (phiên 7c):
+- `GET /logs?who=&act=&q=&from=&to=&page=&pageSize=`: `who` là tên hiển thị (hoặc “Hệ thống”), `act` là nhãn tiếng Việt, `q` tìm không phân biệt hoa thường trong người, hành động, đối tượng. Mặc định 300 dòng mới nhất. Trả `{items:[{id, t:"HH:mm", at, who, role, act, obj}], total, page, pageSize, actors[], actions[]}`. `obj` là mã công khai hoặc câu mô tả, không có GUID. Không trả dòng `AUTH_REFRESH`.
+- `GET /logs/export` cùng bộ lọc: CSV UTF-8 có BOM, dấu phẩy, CRLF, mọi ô văn bản đặt trong nháy kép; ô bắt đầu bằng `= + - @` có thêm `'` để Excel không chạy công thức. Cột: Thời điểm (yyyy-MM-dd HH:mm:ss giờ máy chủ), Người / hệ thống, Vai trò, Hành động, Đối tượng. Tên file `RMMS_nhat-ky_yyyyMMdd-HHmm.csv`. Quá 50.000 dòng: 409 `LOG_EXPORT_LIMIT_EXCEEDED` “Quá 50.000 dòng. Hãy lọc bớt rồi xuất lại.”.
+
 ## 12. Realtime cho frontend và cầu nối MQTT
 
 Frontend không nói chuyện trực tiếp với MQTT. Backend nghe MQTT từ robot, cập nhật dữ liệu, rồi đẩy thay đổi xuống trình duyệt qua **SignalR** (WebSocket của .NET).
@@ -396,7 +410,7 @@ Khung “Giả lập tình huống” và các nút điều khiển đồng hồ
 - `POST /dev/scenarios` (Operator) với `{ "code": "B2", "robotId": "MED-01" }` (robotId tuỳ chọn): tạo tình huống, trả `incidentId` của sự cố vừa sinh (nếu có).
 - `GET /dev/state` và `PATCH /dev/state` với `{ frozen, speed, aiDown, simulateNoShow }`: tạm dừng / chạy đồng hồ mô phỏng, tốc độ (1, 5, 10, 30, 60), giả lập AI không phản hồi (E3), giả lập có khoa không lấy hàng (A1). Dùng cho các nút ở thanh trên.
 - `POST /imports/sample` (Operator): tạo lô DRAFT từ bộ 10 dòng mẫu, thay cho việc chọn file khi demo.
-- `GET /dev/mqtt-messages` (Admin): 80 tin MQTT gần nhất cho màn Tin nhắn MQTT; tham số includeState=true để hiện cả trạng thái định kỳ. Màn này hiện đọc thẳng bộ mô phỏng, chưa gọi endpoint.
+- `GET /dev/mqtt-messages?includeState=` (Admin, chỉ môi trường Development, nơi khác 404): 80 tin MQTT gần nhất lấy thật từ broker (client riêng `{ClientId}-tap` nghe `rmms/#`, giữ 400 tin trong bộ nhớ, bỏ tin retained). Trả `{items:[{t:"HH:mm:ss", dir:"→ robot"|"← robot", topic, payload}]}`; `payload` là JSON nếu đọc được, không thì là chuỗi. Mặc định ẩn tin `state` định kỳ; `includeState=true` để hiện.
 
 ## 13. Màn hình gọi API nào, và thứ tự nên làm
 

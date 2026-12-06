@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Modal, ModalFooter } from '../../../components/ui/Modal'
 import { useCommand } from '../../../hooks/useCommand'
 import { LOCATION_KIND, ROOM_KINDS, isStationKind } from '../../../constants/locations'
@@ -420,6 +420,179 @@ export function RtypeModal({ type: t, onClose }) {
       <p className="muted" style={hint}>
         Số ngăn áp dụng cho {t.robotCount} robot đang có loại này (BR-11). Số ngăn × tải mỗi ngăn không vượt tải trọng. Robot khác loại không thay nhau (BR-13).
       </p>
+      <ModalFooter error={error} onClose={onClose} onSubmit={submit} submitLabel="Lưu" busy={busy} />
+    </Modal>
+  )
+}
+
+// itemModal() của engine
+export function ItemModal({ item: i, missionType: m, robotType: rt, onClose }) {
+  const run = useCommand()
+  const [form, setForm] = useState({ name: i.name, unit: i.unit, kg: String(i.kg), cap: String(i.capPerSlot), pack: i.pack || '', lim: i.limitedBy || '' })
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+  const num = (v) => (String(v).trim() === '' ? null : +v)
+
+  const submit = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await run('items.update', {
+        code: i.code,
+        name: form.name.trim(),
+        unit: form.unit.trim(),
+        kg: num(form.kg),
+        capPerSlot: num(form.cap),
+        pack: form.pack.trim(),
+        limitedBy: form.lim.trim(),
+      }, { silent: true })
+      onClose()
+    } catch (err) {
+      setError(err.message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title="Sửa mặt hàng" onClose={onClose}>
+      <p className="muted" style={{ margin: '-8px 0 0', fontSize: 12.5 }}>
+        <span className="mono">{i.code}</span> · {m?.name} · {rt?.name}: ngăn {rt?.slotSize || ''}, tối đa {rt?.slotKg} kg mỗi ngăn.
+      </p>
+      <div className="form">
+        <label className="f">
+          Tên mặt hàng
+          <input value={form.name} onChange={set('name')} maxLength={50} />
+        </label>
+        <label className="f">
+          Đơn vị tính
+          <input value={form.unit} onChange={set('unit')} maxLength={12} />
+        </label>
+        <label className="f">
+          Khối lượng một đơn vị (kg)
+          <input type="number" min="0.001" max="30" step="0.001" value={form.kg} onChange={set('kg')} />
+        </label>
+        <label className="f">
+          Số lượng tối đa mỗi ngăn
+          <input type="number" min="1" max="500" value={form.cap} onChange={set('cap')} />
+        </label>
+        <label className="f">
+          Quy cách đóng gói
+          <input value={form.pack} onChange={set('pack')} maxLength={60} />
+        </label>
+        <label className="f">
+          Giới hạn bởi
+          <input value={form.lim} onChange={set('lim')} maxLength={40} placeholder="VD: Thể tích ngăn" />
+        </label>
+      </div>
+      <p className="muted" style={hint}>
+        Tối đa mỗi ngăn × khối lượng một đơn vị phải ≤ {rt?.slotKg} kg. Đổi sức chứa chỉ áp dụng cho các dòng nhập sau; đơn đã tạo giữ nguyên.
+      </p>
+      <ModalFooter error={error} onClose={onClose} onSubmit={submit} submitLabel="Lưu" busy={busy} />
+    </Modal>
+  )
+}
+
+const PICK_KINDS = ['PHARMACY', 'STORAGE', 'SPECIMEN']
+
+// mtypeModal() của engine
+export function MtypeModal({ type: m, robotTypes, floors, locations, onClose }) {
+  const run = useCommand()
+  const batch = m.mode === 'BATCH'
+  const rts = robotTypes.filter((t) => (batch ? t.slots > 0 : t.slots === 0))
+  const [form, setForm] = useState({ name: m.name, robot: m.robotType, desc: m.description || '', to: String(m.confirmTimeout || 180), pickups: { ...(m.pickups || {}) } })
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+  const setPickup = (floor) => (e) => setForm((f) => ({ ...f, pickups: { ...f.pickups, [floor]: e.target.value } }))
+
+  const submit = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const pickups = Object.fromEntries(Object.entries(form.pickups).filter(([, v]) => v))
+      await run('missionTypes.update', {
+        code: m.code,
+        name: form.name.trim(),
+        robotType: form.robot,
+        description: form.desc.trim(),
+        pickups: batch ? pickups : null,
+        confirmTimeout: batch ? (String(form.to).trim() === '' ? null : +form.to) : null,
+      }, { silent: true })
+      onClose()
+    } catch (err) {
+      setError(err.message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title="Sửa loại nhiệm vụ" onClose={onClose}>
+      <p className="muted" style={{ margin: '-8px 0 0', fontSize: 12.5 }}>
+        <span className="mono">{m.code}</span> · {batch ? 'Nhập theo lô' : 'Chạy theo lịch định kỳ'}. Cách nhận việc cố định theo Final Scope.
+      </p>
+      <div className="form">
+        <label className="f">
+          Tên hiển thị
+          <input value={form.name} onChange={set('name')} maxLength={40} />
+        </label>
+        <label className="f">
+          Robot thực hiện
+          <select value={form.robot} onChange={set('robot')}>
+            {rts.map((t) => (
+              <option key={t.code} value={t.code}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="f" style={{ gridColumn: '1/-1' }}>
+          Mô tả
+          <input value={form.desc} onChange={set('desc')} maxLength={100} />
+        </label>
+        {batch && (
+          <label className="f">
+            Thời gian chờ khoa lấy hàng (giây)
+            <input type="number" min="30" max="1800" value={form.to} onChange={set('to')} />
+          </label>
+        )}
+      </div>
+      {batch ? (
+        <>
+          <h2 style={{ fontSize: 14, marginTop: 4 }}>Điểm lấy hàng theo tầng (BR-04)</h2>
+          <div className="flow">
+            {floors.map((f) => {
+              const options = locations.filter((l) => l.floor === f.code && PICK_KINDS.includes(l.kind))
+              const cur = m.pickupOf?.[f.code]
+              return (
+                <Fragment key={f.code}>
+                  <label className="kv">
+                    <span>{f.name}</span>
+                    <select value={form.pickups[f.code] || ''} onChange={setPickup(f.code)}>
+                      <option value="">Mặc định theo loại điểm ({LOCATION_KIND[m.pickupKind] || m.pickupKind})</option>
+                      {options.map((l) => (
+                        <option key={l.code} value={l.code}>
+                          {l.name} · {l.code}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <div className="muted kv-s">
+                    Đang dùng: {cur ? <b>{cur.name}</b> : <span style={{ color: 'var(--warn)' }}>chưa có điểm lấy, nhiệm vụ loại này bị từ chối khi nhập</span>}
+                  </div>
+                </Fragment>
+              )
+            })}
+          </div>
+          <p className="muted" style={hint}>
+            Điểm giao vẫn là khoa hoặc phòng nhận cùng tầng (BR-05). Thêm điểm lấy mới ở màn Vị trí &amp; điểm dừng.
+          </p>
+        </>
+      ) : (
+        <p className="muted" style={hint}>
+          Điểm đi qua: {m.code === 'WASTE_COLLECTION' ? 'mọi điểm gom rác của tầng, kết thúc ở trạm rác' : 'mọi đoạn hành lang của tầng'}. Thêm hoặc bớt điểm ở màn Vị trí &amp; điểm dừng.
+        </p>
+      )}
       <ModalFooter error={error} onClose={onClose} onSubmit={submit} submitLabel="Lưu" busy={busy} />
     </Modal>
   )

@@ -16,6 +16,7 @@ import './handlers/incidents'
 import './handlers/floors'
 import './handlers/locations'
 import './handlers/robots'
+import './handlers/admin'
 import { capture } from './realtime'
 
 const { S } = sim
@@ -94,6 +95,10 @@ const signature = () =>
       charging: S.robots.map((r) => (r.state === 'charging' ? r.station : '') + (r.goCharge ? r.target : '') + (r.chgWait ? 'w' : '')).join('|'),
       robots: S.robots.map((r) => r.id + r.state + (r.suspended ? 's' : '') + (r.connected ? '' : 'o') + (r.tripId || '') + r.home + (r.note || '')).join('|') + ':' + S.retired.length + ':' + S.logs.length,
       robotTypes: Object.values(sim.RTYPE).map((t) => [t.name, t.slots, t.slotKg, t.payload, t.speed, t.homeLabel, t.desc].join()).join('|'),
+      items: S.items.map((i) => [i.code, i.name, i.unit, i.kg, i.cap, i.pack, i.lim, i.off ? 0 : 1].join()).join('|'),
+      missionTypes: Object.values(sim.MTYPE).map((m) => [m.name, m.robot, m.desc, m.enabled, m.confirmTimeout, JSON.stringify(m.pickups)].join()).join('|') + ':' + S.tasks.length,
+      config: JSON.stringify(S.config),
+      logs: String(S.logs.length),
       locations: S.tasks.filter((t) => t.status !== 'completed' && t.status !== 'failed').length + ':' + S.trips.filter((t) => t.status === 'active').length,
     }))
   })

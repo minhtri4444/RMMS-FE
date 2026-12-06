@@ -18,6 +18,7 @@ const KEYS = {
   'passwordReset.requested': ['users'],
   'map.changed': ['floors', 'map', 'locations', 'charging'],
   'robots.changed': ['robots', 'robotTypes', 'floors', 'locations', 'charging', 'events'],
+  'catalog.changed': ['items', 'missionTypes', 'config', 'robotTypes', 'logs'],
 }
 const ALL_KEYS = [...new Set(Object.values(KEYS).flat()), 'imports']
 

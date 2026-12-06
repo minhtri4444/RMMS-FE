@@ -2,7 +2,7 @@ import { defineResource } from '../../store/resources'
 import { defineCommand } from '../../store/commands'
 import { taskService } from './taskService'
 
-defineResource('items', { fetch: taskService.items })
+defineResource('items', { fetch: taskService.items, tags: ['items'] })
 defineResource('departments', { fetch: taskService.departments })
 defineResource('tasks.queue', { fetch: (p) => taskService.queue(p?.filter), tags: ['tasks'] })
 defineResource('imports', { fetch: taskService.imports, tags: ['imports'] })
