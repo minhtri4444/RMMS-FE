@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { loadEngine } from '../../../sim/engine'
+import { USE_MOCK } from '../../../services/api/apiClient'
+import floorF2 from '../../../assets/login-f2.svg?raw'
 
 // Bản đồ tầng 2 với robot đang chạy, lấy từ mô phỏng (giống màn đăng nhập của prototype)
 function LiveFloorArt() {
@@ -7,12 +8,14 @@ function LiveFloorArt() {
   useEffect(() => {
     let timer = null
     let active = true
-    loadEngine().then((sim) => {
-      if (!active) return
-      const draw = () => setHtml(sim.mapSVG('F2').replace('fill="var(--surface)"', 'fill="transparent"'))
-      draw()
-      timer = setInterval(draw, 300)
-    })
+    import('../../../sim/engine')
+      .then((m) => m.loadEngine())
+      .then((sim) => {
+        if (!active) return
+        const draw = () => setHtml(sim.mapSVG('F2').replace('fill="var(--surface)"', 'fill="transparent"'))
+        draw()
+        timer = setInterval(draw, 300)
+      })
     return () => {
       active = false
       clearInterval(timer)
@@ -20,6 +23,9 @@ function LiveFloorArt() {
   }, [])
   return <div style={{ opacity: 0.9 }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: html }} />
 }
+
+// Backend thật: ảnh tĩnh tầng 2 (src/assets/login-f2.svg, chụp một lần từ mapSVG('F2') của mock), không nạp mô phỏng
+const StaticFloorArt = () => <div style={{ opacity: 0.9 }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: floorF2 }} />
 
 // Khung chung của ba màn chưa đăng nhập: bên trái giới thiệu, bên phải là form
 export function AuthLayout({ title, children }) {
@@ -35,7 +41,7 @@ export function AuthLayout({ title, children }) {
             Nhập nhiệm vụ theo lô, AI ghép đơn và xếp lộ trình, theo dõi robot thời gian thực, xử lý sự cố mà không mất nhiệm vụ.
           </p>
         </div>
-        <LiveFloorArt />
+        {USE_MOCK ? <LiveFloorArt /> : <StaticFloorArt />}
       </div>
       <div className="login-form">
         <div className="card">

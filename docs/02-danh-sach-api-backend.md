@@ -366,13 +366,20 @@ Màn SC-20 Tổng quan, SC-21 Báo cáo vận hành, SC-23 Hiệu suất robot, 
 
 | Method | Endpoint | Vai trò | Mô tả |
 | --- | --- | --- | --- |
-| GET | `/dashboard/overview` | Supervisor | Hôm nay: số robot theo trạng thái (đang làm, sạc, rảnh, bảo trì, lỗi), nhiệm vụ theo trạng thái, tỉ lệ đúng hạn, hàng chờ, sự cố đang mở |
-| GET | `/reports/operations` | Supervisor | Báo cáo vận hành theo `from`, `to`, `floor`, `groupBy` (hour, day): số nhiệm vụ theo loại và kết quả, tỉ lệ đúng hạn, thời gian giao trung bình, giao không thành công theo lý do, giao tay |
+| GET | `/dashboard/overview` | Supervisor | Hôm nay, mọi tầng: số nhiệm vụ, đúng hạn, đang chạy/chờ, quá hạn, sự cố mở, nhiệm vụ xong theo giờ và theo loại, việc đang làm của từng robot (trạng thái và pin robot lấy từ `/robots` realtime) |
+| GET | `/reports/operations` | Supervisor | Báo cáo vận hành theo `from`, `to`, `floor`, gộp theo ngày: điều phối (quãng đường AI so với thứ tự nhập, dự phòng, chỉnh tay), giao trễ (nguyên nhân, khoa), xử lý sự cố (Operator, loại) |
 | GET | `/reports/operations/export` | Supervisor | Xuất báo cáo ra file, `format` = xlsx hoặc csv |
-| GET | `/reports/robot-performance` | Supervisor | Theo từng robot: số chuyến, số đơn, quãng đường, tỉ lệ thời gian làm việc / sạc / rảnh / lỗi, số sự cố, số lần sạc |
+| GET | `/reports/robot-performance` | Supervisor | Từ 06:00 hôm nay, theo từng robot: điểm, hoàn thành, đúng hạn, độ sẵn sàng, quãng đường, số chuyến, sự cố; lọc `floor` |
 | GET | `/logs` | Supervisor, Admin | Nhật ký hoạt động: thời gian, người (hoặc Hệ thống), hành động, nội dung. Lọc `actor`, `action`, `from`, `to`, `q` |
 | GET | `/logs/export` | Supervisor, Admin | Xuất nhật ký ra csv |
 | GET | `/events` | Tất cả | Sự kiện vận hành gần nhất cho khung “Diễn biến” trên bản đồ; `since` để lấy phần bị lỡ khi mất kết nối realtime |
+
+Tổng quan và báo cáo (phiên 7e). Mã lỗi: `REPORT_INVALID_QUERY` "Khoảng ngày của báo cáo không hợp lệ", `REPORT_RANGE_TOO_LARGE` "Chỉ xem được báo cáo trong tối đa 93 ngày mỗi lần", `REPORT_FORMAT_INVALID` "Chỉ xuất được báo cáo dạng .csv hoặc .xlsx", `NOT_FOUND` khi tầng không còn. Operator, Admin: 403.
+- `GET /dashboard/overview` → `{kpi:{total, done, failed, run, queue, dlN, lateN, ontime}, incidents:[{id:"SC-…", typeName, robot, openSeconds}], incidentsToday, overdue:["NV-…"], lowBat, series:[{key, name, color}], byHour:[{h, v:[số theo series]}], nowHour, jobs:{"MED-01":{kind, place}}}`. Xong gồm `COMPLETED_BY_HUMAN`; trễ khi giao ≥ hạn + 60 giây; byHour từ 6 giờ tới max(12, giờ hiện tại).
+- `GET /reports/operations?from=yyyy-MM-dd&to=yyyy-MM-dd&floor=` (ngày Việt Nam, tối đa 93 ngày) → `{from, to, sampleDays:0, days:[{date, label:"dd/MM", dow, today, sample, tasks, deliv, bat, fb, adj, adjB, ai, sim, save, completion, avgMin, dl, late, incN, incOpen}], totals:{…, ontime, save, fbRate, adjRate}, causes:[{key, label, hint, count}], departments:[{code, label, n, late, rate, cause, causeLabel}] (6 khoa), incidents:{op, auto, avgOp, maxOp, byOperator:[{name, n, avg, max}], byType:[{type, label, n, avg}]}}`. Bỏ `groupBy`.
+- `GET /reports/operations/export?…&format=csv|xlsx`: CSV một bảng theo ngày, 18 cột (Ngày dd/MM/yyyy, Thứ, Nhiệm vụ, Giao hàng, Hoàn thành (%), Thời gian giao TB (phút), Đơn có hạn đã giao, Đơn giao trễ, Đúng hạn (%), Số lô, Lô dự phòng, Số lần chỉnh tay, Lô chỉnh tay, Quãng đường AI (m), Quãng đường theo thứ tự nhập (m), Tiết kiệm (%), Sự cố, Sự cố đang mở), UTF-8 BOM, dấu phẩy, CRLF, chặn công thức như `/logs/export`. XLSX 4 sheet: Tổng hợp, Theo ngày, Giao trễ theo khoa, Sự cố theo Operator. Tên file `RMMS_bao-cao-van-hanh_yyyyMMdd-HHmm.csv|xlsx`.
+- `GET /reports/robot-performance?floor=all|F2…` → `{floor, robots:[{id, type, typeName, floor, score, done, failed, dlN, lateN, completion, ontime, avail, dist, trips, incs, incsOpen}], fleet:{score, scoredN, count, done, failed, dlN, lateN, completion, ontime, avail}, retired}`. Không gồm robot đã xoá; `retired` đếm mọi robot đã xoá. Điểm = 40% hoàn thành + 25% đúng hạn + 35% sẵn sàng, phần thiếu thì bỏ ra và tính lại trọng số. `dist` là quãng đường dự kiến của các chuyến đã xong.
+- `GET /plans/{code}` (mã `L-…`, Operator tầng mình, Supervisor) → `{batch, tasks:[{id, destName, priority, robotId, chips:[{text, tone, plain, title}]}]}`; 404 `NOT_FOUND` "Không có lô điều phối này", 403 `FLOOR_FORBIDDEN`. `GET /plans` có thêm `date` (dd/MM) trong mỗi lô.
 
 Nhật ký (phiên 7c):
 - `GET /logs?who=&act=&q=&from=&to=&page=&pageSize=`: `who` là tên hiển thị (hoặc “Hệ thống”), `act` là nhãn tiếng Việt, `q` tìm không phân biệt hoa thường trong người, hành động, đối tượng. Mặc định 300 dòng mới nhất. Trả `{items:[{id, t:"HH:mm", at, who, role, act, obj}], total, page, pageSize, actors[], actions[]}`. `obj` là mã công khai hoặc câu mô tả, không có GUID. Không trả dòng `AUTH_REFRESH`.
@@ -441,7 +448,7 @@ Khung “Giả lập tình huống” và các nút điều khiển đồng hồ
 | SC-18 Trạm sạc | `GET /charging-stations`, `GET /charging-sessions` | `PATCH /charging-stations/{code}` (Admin) | robot.updated, charging.changed, map.changed |
 | SC-20 Tổng quan | `GET /dashboard/overview` | — | robot.updated, incident.created |
 | SC-21 Báo cáo vận hành | `GET /reports/operations` | `GET /reports/operations/export` | — |
-| SC-22 Lịch sử điều phối | `GET /plans`, `GET /plans/{id}` | — | — |
+| SC-22 Lịch sử điều phối | `GET /plans`, `GET /plans/{code}` | — | — |
 | SC-23 Hiệu suất robot | `GET /reports/robot-performance` | — | — |
 | SC-07 Nhật ký | `GET /logs` | `GET /logs/export` | — |
 | SC-02 Người dùng | `GET /users` | POST, PUT, status, reset-password; GET /password-reset-requests và reject | — |

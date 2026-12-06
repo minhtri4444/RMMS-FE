@@ -18,6 +18,7 @@ import '../features/robots/robotsResources'
 import '../features/admin/adminCatalogResources'
 import '../features/schedules/schedulesResources'
 import '../features/history/historyResources'
+import '../features/supervisor/supervisorResources'
 
 export default function* rootSaga() {
   yield all([fork(authSaga), fork(liveSaga), fork(resourceSaga), fork(commandSaga)])

@@ -12,6 +12,7 @@ Viết tắt đường dẫn: `Api/`, `Business/`, `DataAccess/`, `Seeder/` là 
 
 ## 0. Tóm tắt
 
+- **Cập nhật 06/12/2026 (hết Giai đoạn 7, xem 3.22):** mock có **105** endpoint, backend làm thật **104** (trừ `POST /dev/robots/{id}/simulate`, công cụ riêng của mock); cả **101** dòng của docs/02 đều có ở backend. Backend có thêm `POST /auth/refresh`, `GET /trips/{code}`, `GET /incidents/stats`, `POST /robots/{code}/commands`, `GET /health/database`. Mọi màn đã là kiểu A. Các gạch đầu dòng dưới đây là khảo sát ban đầu.
 - Backend có đường dẫn cho cả **56/56** endpoint mock, nhưng phần lớn **lệch** dữ liệu hoặc hành vi. So với docs/02 còn **thiếu 4** endpoint: `DELETE /floors/{code}`, `DELETE /locations/{code}`, `GET /reports/robot-performance`, `GET /dev/mqtt-messages`.
 - Luồng giao hàng **chưa khép kín**: backend gửi được `order`, nhưng không xử lý việc robot tới điểm, lấy hàng, giao xong.
 - Backend **chưa gọi AI**. Kế hoạch luôn là FALLBACK.
@@ -202,10 +203,11 @@ Frontend chưa gọi nhóm này; cột response nêu điểm phải chú ý khi 
 | `GET /charging-sessions` | `robotId` mã robot, `station`, `from`, `to`, trang | `{items, page, pageSize, total}`, không GUID | `CHARGING_SESSIONS_INVALID_QUERY` | O,S,A | có | Có (7d) | `ChargingSessionsController.cs` |
 | `GET /tasks?view=history` | `tab, q, from, to` | `{tab, tabs, items}` như `pgMHist` | `VALIDATION` | O,S,A | có | Có (7d) | `TasksController.cs` |
 | `GET /tasks/{code}/timeline` | | `{items:[{t, text, detail}]}` như `mTimeline` | `NOT_FOUND`, `FLOOR_FORBIDDEN` | O,S,A | có | Có (7d) | `TasksController.cs` |
-| `GET /dashboard/overview` | – | số đếm tổng, không theo tầng | – | S | – | Có | `DashboardController.cs:14` |
-| `GET /reports/operations` | `from`,`to` bắt buộc | theo khoảng thời gian | có giới hạn khoảng | S | `floor` | Có | `ReportsController.cs:16` |
-| `GET /reports/operations/export` | csv/xlsx | = | = | S | `floor` | Có | `ReportsController.cs:25` |
-| `GET /reports/robot-performance` | | | | S | | **Thiếu** | – |
+| `GET /dashboard/overview` | – | `{kpi, incidents, incidentsToday, overdue, lowBat, series, byHour, nowHour, jobs}` như `pgDash`, mọi tầng | – | S | – | Có (7e) | `DashboardController.cs` |
+| `GET /reports/operations` | `from`, `to` (yyyy-MM-dd, ngày VN), `floor` | `{from, to, sampleDays: 0, days, totals, causes, departments (6), incidents}` như `pgReport`/`repAgg` | `REPORT_INVALID_QUERY`, `REPORT_RANGE_TOO_LARGE` (93 ngày), `NOT_FOUND` tầng | S | `floor` | Có (7e), bỏ `groupBy` | `ReportsController.cs` |
+| `GET /reports/operations/export` | như trên + `format=csv\|xlsx` | CSV UTF-8 BOM, CRLF, 18 cột theo ngày; XLSX 4 sheet | + `REPORT_FORMAT_INVALID` | S | `floor` | Có (7e) | `ReportsController.cs` |
+| `GET /reports/robot-performance` | `floor` (`all`) | `{floor, robots, fleet, retired}` như `pgPerf`/`fleetStats` | `NOT_FOUND` tầng | S | `floor` | Có (7e) | `ReportsController.cs` |
+| `GET /plans/{code}` | mã `L-…` | `{batch, tasks:[{id, destName, priority, robotId, chips}]}` | `NOT_FOUND` "Không có lô điều phối này", `FLOOR_FORBIDDEN` | O,S | có | Có (7e), trước theo GUID | `PlansController.cs` |
 | `GET /logs` | `who, act, q, from, to, page, pageSize` (300) | `{items, total, actors, actions}`, nhãn tiếng Việt, không GUID | `ACTIVITY_LOG_INVALID_QUERY`, `ACTIVITY_LOG_RANGE_TOO_LARGE` | S,A | – | Có (7c) | `LogsController.cs` |
 | `GET /logs/export` | = | CSV UTF-8 BOM, dấu phẩy | `LOG_EXPORT_LIMIT_EXCEEDED` | S,A | – | Có (7c) | `LogsController.cs` |
 | `GET /dev/mqtt-messages` | `includeState` | 80 tin `{t, dir, topic, payload}` từ broker | 404 ngoài Development | A | – | Có (7c) | `DevelopmentController.cs` |
@@ -1286,6 +1288,125 @@ và trạng thái `CHARGING` của MED-01, MED-02 có từ trước (lỗi §3.1
 - Nhiệm vụ giao không thành công, giao tay, huỷ trong timeline ở real mode (chỉ xUnit `TaskHistoryTests`).
 - `dotnet build RobotMissionMS.sln` khi backend đang chạy bị khoá DLL: đã build mọi project qua test (thư mục `bin/alt`).
 
+### 3.22 Kết quả giai đoạn 7, phiên 7e: SC-20 Tổng quan, SC-21 Báo cáo vận hành, SC-22 Lịch sử điều phối, SC-23 Hiệu suất robot; rà soát cuối giai đoạn 7 (06/12/2026, database Local)
+
+Chỉ chạy trên database cục bộ (`dev-up.ps1 -Db Local -Webots F2`). **Không có script SQL mới.** Không ghi gì lên bản thử Supabase
+hay database chung. Bốn màn Supervisor đã chuyển sang kiểu A, giữ giao diện, câu chữ và nút của engine. Mã màn theo `navigation.js`:
+SC-22 là Lịch sử điều phối, SC-23 là Hiệu suất robot.
+
+**Sửa trước: test phát hành bản đồ chập chờn.** `MapRepository.PublishAsync` đổi bản cũ sang `ARCHIVED` và bản nháp sang `PUBLISHED`
+trong một `SaveChanges`; EF xếp hai câu UPDATE theo khoá GUID, nên khoảng một nửa số lần UPDATE bản mới chạy trước và vấp
+`UX_MapVersions_OnePublished` (23505 → 409 `CONCURRENT_UPDATE`). Đây cũng là lỗi thật: Admin phát hành bản đồ bị từ chối ngẫu nhiên.
+Sửa: lưu bản cũ trước rồi mới lưu bản mới, trong cùng transaction. `FloorMapAdminTests` dùng mã tầng không trùng, dọn tầng trong
+`DisposeAsync`, thêm test phát hành 6 bản liên tiếp. Toàn bộ test backend chạy **3 lần liền, đều đạt**.
+
+**Quyết định của phiên (người dùng chốt):**
+- SC-21 thêm nút "Xuất báo cáo (.xlsx)" cạnh nút .csv; mock và real đều tải file thật. CSV: một bảng theo ngày, 18 cột, UTF-8 BOM,
+  dấu phẩy, CRLF, chặn chèn công thức như nhật ký 7c. XLSX: sheet Tổng hợp, Theo ngày, Giao trễ theo khoa, Sự cố theo Operator.
+  Tên file `RMMS_bao-cao-van-hanh_yyyyMMdd-HHmm.csv|xlsx`.
+- Real mode bỏ vế "các ngày trước là dữ liệu mẫu" khỏi câu dưới tiêu đề SC-21 và không hiện dòng "N ngày trước hôm nay là dữ liệu
+  mẫu" (`sampleDays = 0`); mock giữ nguyên.
+- Màn chưa đăng nhập ở real mode dùng ảnh tĩnh `src/assets/login-f2.svg`, **file sinh**: chụp một lần từ `mapSVG('F2')` của mock
+  (bỏ `data-act`, nền trong suốt), không nạp engine. Mock giữ robot chạy.
+- `GET /plans/{code}` route theo mã `L-…` (trả `{batch, tasks}`); `POST /plans` thôi trả GUID ở `Location`. `GET /plans` có thêm
+  `date` (dd/MM); SC-22 gọi `pageSize=100` và ghi ngày trước giờ cho lô không thuộc hôm nay (chỉ real).
+- Luật tính chung ở `Business/Features/Reports/Services/OperationsMetrics.cs`; `RobotAdminService.TodayAsync` (phần "hôm nay" của
+  SC-14) dùng lại, nên điểm của SC-14 có thêm độ sẵn sàng và khớp SC-23.
+- Xoá `Business/Features/Dashboard/*`, `OperationsReportService` cũ, `AddDashboardServices`, và hai công cụ
+  `database/tools/DashboardCheck`, `database/tools/OperationsReportCheck` (đọc DTO cũ, có ghi trong transaction rollback).
+
+**Cách tính của backend so với engine:**
+
+| Chỉ số | Engine (`engine.js`) | Backend | Lệch |
+| --- | --- | --- | --- |
+| Ngày | ngày mô phỏng từ 06:00 (`DAY0`) | ngày Việt Nam: số đếm trọn ngày (00:00–24:00); độ sẵn sàng và byHour từ 06:00 | đơn tạo 00:00–06:00 được đếm |
+| "Trong ngày" (Tổng quan, Hiệu suất) | mọi đơn trong `S.tasks` (mô phỏng chỉ có một ngày) | đơn tạo hôm nay, đóng hôm nay, hoặc còn mở từ ngày trước | đơn chuyển từ hôm trước vẫn hiện (vd. NV-0110 quá hạn) |
+| Xong | `completed` | `COMPLETED` + `COMPLETED_BY_HUMAN` | giao tay tính là xong |
+| Trễ | `isLate`: giao ≥ hạn + 60 s | như engine; lúc giao = lúc robot tới khoa (`ArrivedAt`), không có thì `CompletedAt` | – |
+| Nguyên nhân trễ | INCIDENT → WAIT_ROBOT → WAIT_PLAN → TRANSIT | như engine: sự cố gắn đơn/chuyến; từng `DispatchPlanTask` `WAITING`; chờ phát lệnh dài hơn thời gian giao | – |
+| Quãng đường | đo khi robot chạy | dự kiến: `DispatchPlanTrip.EstimatedDistanceM`; chuyến không có kế hoạch (định kỳ) lấy độ dài đường home → điểm dừng → home trên đồ thị bản đồ; chỉ chuyến `COMPLETED` | không phải quãng đường đo |
+| Theo thứ tự nhập (báo cáo) | `sim` của lô | `BaselineDistanceM`, không có thì `EstimatedDistanceM` | AI có thể dài hơn (vd. L-151: 155 m so với 101 m), tiết kiệm âm |
+| Độ sẵn sàng | thời gian lỗi, mất kết nối, bảo trì trong mô phỏng | cửa sổ max(06:00, ngày tạo robot) → bây giờ; lỗi từ telemetry (`ERROR`, kể cả dòng cuối trước 06:00); bảo trì, tạm ngưng từ nhật ký lệnh + telemetry; mất kết nối từ sự cố `DISCONNECTED` (robot mất kết nối không có sự cố mở thì tính từ `LastHeartbeatAt`); robot "Chờ kết nối" → trống | robot không chạy Webots cả ngày có sẵn sàng 0 % (robot F3 khi chỉ mở F2) |
+| Điểm | `mkScore` 0,4/0,25/0,35, đổi trọng số | như engine, làm tròn AwayFromZero | – |
+| Robot đã xoá | `retired` mọi tầng | đếm mọi robot `DecommissionedAt` (mọi tầng) | – |
+| Ngày mẫu | `histDay` sinh ngẫu nhiên có hạt | không có, `sampleDays = 0` | ngày không có dữ liệu là 0 |
+| `groupBy` (docs/02) | – | bỏ: màn chỉ gộp theo ngày | – |
+
+**Chạy thật (Webots F2, Local; một tab, người dùng đăng nhập từng tài khoản):**
+
+| Việc | Kết quả |
+| --- | --- |
+| Operator1 tạo YC-1050, YC-1051 (NV-1058, NV-1059, hạn +30 phút) và phát lô **L-151** (script, mật khẩu đọc trong tiến trình) | MED-01, MED-02 giao xong trên Webots; SC-20 đổi realtime, đúng hạn 2/2 |
+| SC-20 so với SELECT READ ONLY | 20 nhiệm vụ, 18 xong, 1 thất bại, chạy/chờ 0/1, 1 quá hạn (NV-0110), 2 sự cố mở / 24 trong ngày: khớp; "Xem sự cố" mở `/incidents?id=SC-129` |
+| SC-21 7 ngày, 30 ngày | 38 nhiệm vụ, 17 lô (9 hôm nay, AI 1714 m / 1646 m), 38 sự cố, Khoa Hô hấp trễ 1/1: khớp SELECT; không có câu dữ liệu mẫu |
+| Xuất từ web | Nút .xlsx tải file 30 ngày (07/11–06/12), 4 sheet. Mẫu `D:\RMMS\_logs\RMMS_bao-cao-van-hanh_20261206-1618.csv` (BOM, CRLF 8/8 dòng, 18 cột mọi dòng) và `.xlsx` (mở lại bằng `xlsx`, đủ 4 sheet) |
+| SC-23 | 9 robot, điểm TB 82, lọc F3 đúng, "Không gồm 1 robot đã xoá"; MED-01 96 điểm khớp SC-14 |
+| SC-22 | 17 lô; lô cũ ghi "30/11 08:27"; mở L-151 hiện NV-1058, NV-1059 với chip trạng thái |
+| Phân quyền | Operator gõ `/dashboard`, `/reports/operations`, `/dispatch/history` bị đưa về Bản đồ; API trả 403 `FORBIDDEN`; Operator2 xem `GET /plans/L-151` (F2) trả 403 `FLOOR_FORBIDDEN` |
+| Màn đăng nhập real | Ảnh tĩnh tầng 2; không tải `legacy/engine`, `mocks/server` |
+
+Cùng thao tác với `VITE_USE_MOCK=true` (Supervisor1): số của SC-20, SC-21 (7 và 30 ngày), SC-23 (tất cả, F3) khớp `todayStats`,
+`fleetState`, `repAgg(rangeDays(n))`, `fleetStats`; SVG biểu đồ cột và đường khớp từng nét với `colChart`, `lineChart` của engine;
+tooltip, lọc tầng, mở lô, chuyển sang chi tiết robot chạy; CSV mock đạt BOM, CRLF, 18 cột; XLSX mock 4 sheet; `format=pdf` trả
+"Chỉ xuất được báo cáo dạng .csv hoặc .xlsx".
+
+**Mock khác backend (chấp nhận):**
+- Mock có ngày mẫu (`sampleDays`), backend không.
+- CSV: ngày mock `dd/MM`, backend `dd/MM/yyyy`.
+- Chip nhiệm vụ của lô: backend chưa có biến thể "chờ xác nhận", "giao tay bởi…", "lấy nhầm".
+- Robot SC-20: mock lấy `jobs` theo engine (`robotJob`); backend lấy chuyến `DISPATCHED`/`IN_PROGRESS` và điểm dừng đầu chưa xong,
+  robot đang về trạm sau giao chỉ ghi "Giao hàng".
+
+**Test:** backend **245/245** (thêm `SupervisorReportTests`: quyền, ân hạn 60 s, gộp ngày VN và nguyên nhân trễ, CSV/XLSX và chặn
+công thức, điểm và độ sẵn sàng bỏ thời gian tạm ngưng, `/plans/{code}`; `FloorMapAdminTests` phát hành liên tiếp); frontend build,
+lint sạch. Lần chạy cuối phiên ở mục cuối.
+
+**Dữ liệu test còn lại trong Local:** YC-1050, YC-1051, NV-1058, NV-1059, lô L-151 và hai chuyến của nó (vận hành bình thường).
+
+**Rà soát cuối giai đoạn 7:**
+- Không còn `useSim`, `SimUi`, `data-act`, `legacy/engine` trong `src/features`, `src/components`; còn `src/routes/AppRoutes.jsx`
+  gọi `setSimNavigator` (cầu nối nhỏ, engine vẫn nạp động) và `AuthLayout.jsx` nạp engine **chỉ ở mock**. Không còn việc lớn phải
+  ghi lại.
+- Bảng màn × vai trò, thử ở real mode ngày 06/12/2026 (Local, Webots F2). "Real" = mở màn, có dữ liệu, không báo lỗi, không lỗi
+  console của app (lỗi "message channel closed" là của extension Chrome); thao tác ghi của từng màn đã kiểm ở phiên tương ứng.
+  "—" = vai trò không có màn này.
+
+| Màn | Admin | Operator F2 | Operator F3 | Supervisor | Thao tác đã chạy thật ở |
+| --- | --- | --- | --- | --- | --- |
+| SC-01 Đăng nhập | real | real | real | real | 5a |
+| SC-02 Người dùng & vai trò | real | — | — | — | 5a |
+| SC-03 Tầng & bản đồ | real | — | — | — | 7a |
+| SC-04 Vị trí & điểm dừng | real | — | — | — | 7a |
+| SC-05 Robot | real | — | — | — | 7b |
+| SC-06 Loại nhiệm vụ & luật | real | — | — | — | 7c |
+| SC-07 Nhật ký hoạt động | real | — | — | real | 7c |
+| SC-08 Danh mục hàng | real | — | — | — | 7c |
+| SC-10 Tạo nhiệm vụ | — | real | real | — | 5b |
+| SC-11 Điều phối | — | real | real | — | 5c |
+| SC-12 Hàng chờ | — | real | real | real | 5b |
+| SC-13 Bản đồ trực tiếp | — | real | real | real | 5c |
+| SC-14 Chi tiết robot | — | real | real | real | 7b |
+| SC-15 Lịch định kỳ | — | real | real | real | 7d |
+| SC-16 Cảnh báo & sự cố | — | real | real | real | 5d, 6b |
+| SC-17 Chuyến đang chạy | — | real | real | real | 5c |
+| SC-18 Trạm sạc | real | real | real | real | 7a, 7d |
+| SC-19 Lịch sử nhiệm vụ | — | real | real | real | 7d |
+| SC-20 Tổng quan | — | — | — | real | 7e |
+| SC-21 Báo cáo vận hành | — | — | — | real | 7e |
+| SC-22 Lịch sử điều phối | — | — | — | real | 7e |
+| SC-23 Hiệu suất robot | — | — | — | real | 7e |
+| DEMO Tin nhắn MQTT | real | — | — | — | 7c |
+
+Không có màn SC-09 trong code. Operator F3: mọi màn chỉ mới **mở** ở real mode; thao tác ghi trên tầng 3 (tạo, phát lệnh, chuyến
+trên Webots F3) chỉ có xUnit, vì Webots chỉ chạy F2.
+
+**Chưa kiểm:**
+- Thao tác ghi của Operator2 trên tầng 3 ở real mode (Webots F3 không chạy).
+- SC-20 khi có robot pin thấp và sự cố mở do robot (chỉ có sự cố lịch quá hạn); nút "Xem hàng đợi", "Xem bản đồ" chỉ thử ở mock.
+- Tooltip biểu đồ ở real mode (cùng component, đã thử ở mock); biểu đồ đường 30 ngày ở real có rất ít điểm.
+- Hộp xin phép tải nhiều file của Chrome: lần bấm .xlsx thứ hai liên tiếp ở mock không ra file (đã kiểm nội dung xlsx mock trong trang).
+- Đổi mật khẩu, quên mật khẩu ở real mode trong phiên này.
+
 ### 3.17 Việc còn lại cho Giai đoạn 7
 
 **15 màn kiểu B** (đọc thẳng mô phỏng qua `useSim`, phải chuyển sang kiểu A):
@@ -1294,9 +1415,14 @@ và trạng thái `CHARGING` của MED-01, MED-02 có từ trước (lỗi §3.1
 | --- | --- | --- |
 | Admin | ~~SC-03 Tầng, SC-04 Vị trí~~ (xong 7a), ~~SC-05 Robot~~ (xong 7b), ~~SC-06 Loại nhiệm vụ & luật, SC-08 Danh mục hàng, SC-07 Nhật ký, Tin nhắn MQTT~~ (xong 7c) | – |
 | Operator | ~~SC-14 Chi tiết robot~~ (xong 7b), ~~SC-15 Lịch định kỳ, SC-18 Trạm sạc, SC-19 Lịch sử nhiệm vụ~~ (xong 7d) | – |
-| Supervisor | SC-20 Tổng quan, SC-21 Báo cáo vận hành, SC-22 Lịch sử điều phối, SC-23 Hiệu suất robot | `features/supervisor/pages/DashboardPage`, `OperationsReportPage`, `DispatchHistoryPage`, `RobotPerformancePage` |
+| Supervisor | ~~SC-20 Tổng quan, SC-21 Báo cáo vận hành, SC-22 Lịch sử điều phối, SC-23 Hiệu suất robot~~ (xong 7e) | – |
 
-**45 API** cho các màn này: bảng 1.8. Còn **thiếu 1** (`GET /reports/robot-performance`; `GET /dev/mqtt-messages` đã thêm ở 7c;
+**Hết màn kiểu B** (7e): không trang nào còn import `sim/useSim`, `sim/SimUi` hay dùng `data-act`. `src/sim/useSim.js`, `SimUi.jsx`
+giữ lại theo luật CLAUDE.md nhưng không màn nào dùng; `src/sim/engine.js` chỉ còn là cầu nối điều hướng cho engine ở mock và màn
+đăng nhập mock. Engine và mock server chỉ được nạp động khi `VITE_USE_MOCK=true` (bundle real: chunk chính không chứa `pgDash`,
+`mapSVG`).
+
+**46 API** cho các màn này: bảng 1.8, đã đủ (7e thêm `GET /reports/robot-performance` và `GET /plans/{code}`). Trước 7e còn **thiếu 1** (`GET /reports/robot-performance`; `GET /dev/mqtt-messages` đã thêm ở 7c;
 `DELETE /floors/{code}`, `DELETE /locations/{code}` đã thêm ở 7a); lệch `/schedules` và `/charging-sessions` đã sửa ở 7d. (Cạnh dùng GUID và bảo trì tầng chưa được xét: đã sửa ở 7a. Route robot theo GUID và vòng đời không gửi MQTT: đã sửa ở 7b.) `charge` và `run` lịch đã hết hỏng (6c).
 
 Robot Webots dùng ngưỡng pin cố định 15/10 %, không theo cấu hình “Pin thấp” (chốt ở 7c); muốn đồng bộ phải nâng hợp đồng MQTT.
@@ -1622,5 +1748,6 @@ Hiện trạng và lỗi đã biết: `capstone-project/docs/06-hien-trang-tich-
 
 ## 8. Phần chưa kiểm
 
+- **Cuối Giai đoạn 7 (06/12/2026):** xem bảng màn × vai trò và "Chưa kiểm" ở 3.22. Còn: thao tác ghi của Operator tầng 3 trên Webots F3; chạy lâu nhiều giờ; các script 026–028 trên bản thử và 016–028 trên database chung (chưa chạy).
 - Giai đoạn 3 đã chạy API, MQTT, AI, Webots (mục 5.4). **Còn chưa kiểm:** frontend với `VITE_USE_MOCK=false` và thao tác trên giao diện; SignalR; luồng backend gửi `order` qua outbox và STOP/RESUME; AI gọi từ backend (chưa có); sự cố pin, mất mạng, hết giờ chờ (tạo sự cố: **Giai đoạn 6**); chuyến thật (**Giai đoạn 5, phiên 5c**); chạy lâu; `dev-up` khi service Mosquitto tắt hoặc thiếu `node_modules`; nhánh từ chối khi trùng SharedConnection.
 - Chưa đọc hết: repository của backend (trừ một phần Auth, User), Robot/Item/Report/Floor/Map service, các project trong `database/tools`, phần giữa `planner.py`, `build_world.py`, `rmms_nurse.py`, các màn kiểu B và phần lớn `engine.js`. Nhận xét ở 1.8 chủ yếu dựa trên controller và DTO.

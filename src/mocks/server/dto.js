@@ -232,7 +232,7 @@ export const mqttDto = (m) => ({ t: sim.hhmmss(m.t), dir: m.dir, topic: m.topic,
 export const retiredDto = (x) => ({ id: x.id, type: x.type, floor: x.floor, retiredAt: sim.hhmm(x.retiredT), by: x.by })
 
 // TaskChips của SimUi: chip trạng thái nhiệm vụ trong ngăn
-function taskChips(t) {
+export function taskChips(t) {
   const [label, k, code] = sim.mst(t)
   let main = { text: label, tone: TONE[k] || 'muted', plain: false, title: code + (t.failReason ? ' · ' + t.failReason : '') }
   if (t.status === 'in_progress' && t.awaitConfirm) main = { text: 'Chờ khoa lấy hàng', tone: 'warn', plain: false, title: 'Robot đã tới khoa và mở ngăn, chờ cảm biến báo hàng đã được lấy ra' }
@@ -457,8 +457,12 @@ export function planDto(p) {
   }
 }
 
+// Lô của mô phỏng đều thuộc hôm nay
+const todayLabel = () => new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' })
+
 export const batchDto = (b) => ({
   id: b.id,
+  date: todayLabel(),
   time: clock(b.time),
   by: b.by,
   source: b.source,
@@ -547,3 +551,148 @@ export function historyTaskDto(t) {
 }
 
 export const timelineDto = (t) => ({ items: sim.mTimeline(t).map(([at, text, detail]) => ({ t: sim.hhmm(at), text, detail: detail || '' })) })
+
+// SC-22: một lô đã phát và các nhiệm vụ của lô
+export const planDetailDto = (b) => ({
+  batch: batchDto(b),
+  tasks: S.tasks
+    .filter((t) => t.batchId === b.id)
+    .map((t) => ({ id: t.id, destName: sim.locName(t.dest), priority: t.priority, robotId: t.robotId || null, chips: taskChips(t) })),
+})
+
+// SC-20 Tổng quan (pgDash): trạng thái và pin robot thì màn hình lấy từ robot trực tiếp
+export function dashboardDto() {
+  const T = sim.todayStats()
+  const kinds = sim.MORDER.filter((k) => T.byHour.some((r) => r.v[k] > 0))
+  if (!kinds.length) kinds.push('MEDICINE_DELIVERY')
+  const jobs = {}
+  S.robots.forEach((r) => {
+    const tr = r.tripId ? sim.trip(r.tripId) : null
+    if (!tr || tr.status !== 'active') return
+    const st = tr.stops[tr.idx]
+    jobs[r.id] = { kind: sim.JOB[tr.kind] || 'Chuyến', place: st ? sim.locName(st.loc) : null }
+  })
+  return {
+    kpi: { total: T.total, done: T.done, failed: T.failed, run: T.run.length, queue: T.queue.length, dlN: T.dlN, lateN: T.lateN, ontime: T.ontime },
+    incidents: S.incidents
+      .filter((i) => i.status === 'open')
+      .map((i) => ({ id: i.id, typeName: sim.INC[i.type], robot: i.robotId && i.robotId !== '—' ? sim.rname(i.robotId) : null, openSeconds: S.simT - i.time })),
+    incidentsToday: S.incidents.length,
+    overdue: T.overdue.map((t) => t.id),
+    lowBat: S.config.lowBat,
+    series: kinds.map((k) => ({ key: k, name: sim.MTYPE[k].name, color: sim.MTYPE[k].color })),
+    byHour: T.byHour.map((r) => ({ h: r.h, v: kinds.map((k) => r.v[k]) })),
+    nowHour: T.nowH,
+    jobs,
+  }
+}
+
+// SC-21 Báo cáo vận hành (pgReport): rangeDays + repAgg. departments đủ mọi khoa có đơn trễ, màn hình lấy 6 khoa đầu.
+export function reportDto(days) {
+  const A = sim.repAgg(days)
+  const I = A.inc
+  const top = (x) => sim.LC_ORDER.map((k) => [k, x.cause[k] || 0]).sort((a, b) => b[1] - a[1])[0][0]
+  return {
+    from: days[0].label,
+    to: days[days.length - 1].label,
+    sampleDays: days.filter((d) => d.sample).length,
+    days: days.map((d) => ({
+      date: d.label,
+      label: d.label,
+      dow: d.dow,
+      today: !d.sample,
+      sample: d.sample,
+      tasks: d.tasks,
+      deliv: d.deliv,
+      bat: d.bat,
+      fb: d.fb,
+      adj: d.adj,
+      adjB: d.adjB,
+      ai: d.ai,
+      sim: d.sim,
+      save: d.sim ? 1 - d.ai / d.sim : null,
+      completion: d.completion,
+      avgMin: d.avgMin,
+      dl: d.dl,
+      late: d.late,
+      incN: d.incs.length + d.incOpen,
+      incOpen: d.incOpen,
+    })),
+    totals: {
+      tasks: A.tasks,
+      deliv: A.deliv,
+      bat: A.bat,
+      fb: A.fb,
+      adj: A.adj,
+      adjB: A.adjB,
+      ai: A.ai,
+      sim: A.sim,
+      completion: A.completion,
+      avgMin: A.avgMin,
+      dl: A.dl,
+      late: A.late,
+      ontime: A.ontime,
+      save: A.save,
+      fbRate: A.fbRate,
+      adjRate: A.adjRate,
+      incN: A.incN,
+      incOpen: A.incOpen,
+    },
+    causes: sim.LC_ORDER.map((k) => ({ key: k, label: sim.LATE_CAUSE[k], hint: sim.LATE_HINT[k], count: A.cause[k] })).sort((a, b) => b.count - a.count),
+    departments: Object.entries(A.dept)
+      .filter(([, x]) => x.late > 0)
+      .map(([c, x]) => ({ code: c, label: sim.deptLabel(c), n: x.n, late: x.late, rate: x.n ? x.late / x.n : null, cause: top(x), causeLabel: sim.LATE_CAUSE[top(x)] }))
+      .sort((a, b) => b.late - a.late || (b.rate || 0) - (a.rate || 0)),
+    incidents: {
+      op: I.op,
+      auto: I.auto,
+      avgOp: I.avgOp,
+      maxOp: I.maxOp,
+      byOperator: Object.entries(I.byOp)
+        .sort((a, b) => b[1].n - a[1].n)
+        .map(([name, o]) => ({ name, n: o.n, avg: o.sum / o.n, max: o.max })),
+      byType: Object.entries(I.byType)
+        .map(([k, v]) => ({ type: k, label: sim.INC[k] || k, n: v.n, avg: v.sum / v.n }))
+        .sort((a, b) => b.avg - a.avg),
+    },
+  }
+}
+
+// SC-23 Hiệu suất robot (pgPerf): robotStats từng robot và fleetStats
+export function perfDto(floor) {
+  const F = sim.fleetStats((r) => floor === 'all' || r.floor === floor)
+  return {
+    floor,
+    robots: F.rs.map(({ r, s }) => ({
+      id: r.id,
+      type: r.type,
+      typeName: sim.RTYPE[r.type].name,
+      floor: r.floor,
+      score: s.score,
+      done: s.done,
+      failed: s.failed,
+      dlN: s.dlN,
+      lateN: s.lateN,
+      completion: s.completion,
+      ontime: s.ontime,
+      avail: s.avail,
+      dist: s.dist,
+      trips: s.trips,
+      incs: s.incs,
+      incsOpen: s.incsOpen,
+    })),
+    fleet: {
+      score: F.score,
+      scoredN: F.scoredN,
+      count: F.rs.length,
+      done: F.done,
+      failed: F.failed,
+      dlN: F.dlN,
+      lateN: F.lateN,
+      completion: F.completion,
+      ontime: F.ontime,
+      avail: F.avail,
+    },
+    retired: S.retired.length,
+  }
+}

@@ -7,6 +7,8 @@ Tài liệu này liệt kê những gì backend .NET phải làm để frontend 
 - `src/legacy/engine.js`: toàn bộ logic nghiệp vụ đang chạy trong trình duyệt (chia ngăn, AI lập kế hoạch, sự cố, bộ đếm giờ…). Phần này phải chuyển sang backend.
 - `docs/02-danh-sach-api-backend.md`: hợp đồng API đầy đủ (97 endpoint). `docs/01`, `docs/03`, `docs/04`: nghiệp vụ, sự cố, dữ liệu cấu hình.
 
+**Cập nhật 06/12/2026 (hết Giai đoạn 7, docs/06 §3.22):** mock có 105 endpoint, backend làm thật 104 (trừ công cụ riêng của mock `POST /dev/robots/:id/simulate`) và đủ 101 dòng của `docs/02`; mọi màn đã là kiểu A. Đoạn dưới là hiện trạng lúc viết tài liệu.
+
 Mock hiện có 56 endpoint, phục vụ 8 nhóm màn "kiểu A" (đăng nhập, bản đồ trực tiếp, tạo nhiệm vụ, hàng chờ, điều phối, chuyến, sự cố, người dùng). 15 màn "kiểu B" (Admin, lịch, sạc, chi tiết robot, lịch sử, Supervisor) còn đọc thẳng bộ mô phỏng, chưa gọi API; backend vẫn cần làm API cho các màn này theo `docs/02`, nhưng làm sau.
 
 ---
@@ -117,7 +119,7 @@ Các màn này chưa gọi API. Làm theo `docs/02`, rồi chuyển từng màn 
 - [x] **Sạc (SC-18):** `GET /charging-stations`, `PATCH /charging-stations/:code` (phiên 7a); `GET /charging-sessions`, sự kiện `charging.changed`. (phiên 7d, docs/06 §3.21)
 - [x] **Lịch định kỳ (SC-15):** `GET`, `POST`, `PUT`, `PATCH status`, `POST run`, `DELETE /schedules`, sự kiện `schedules.changed`. (phiên 7d, docs/06 §3.21)
 - [x] **Lịch sử nhiệm vụ (SC-19):** `GET /tasks` (tìm kiếm, lọc, `view=history`), `GET /tasks/:id/timeline`. (phiên 7d, docs/06 §3.21)
-- [ ] **Supervisor (SC-20 đến SC-23):** `GET /dashboard/overview`, `GET /reports/operations` (+ `/export`), `GET /reports/robot-performance`, `GET /plans/:id`, `GET /incidents/stats`.
+- [x] **Supervisor (SC-20 đến SC-23):** `GET /dashboard/overview`, `GET /reports/operations` (+ `/export` csv, xlsx), `GET /reports/robot-performance`, `GET /plans/:code` (theo mã `L-…`), `GET /incidents/stats` (có từ 5d). (phiên 7e, docs/06 §3.22)
 - [x] **Nhật ký (SC-07):** `GET /logs`, `GET /logs/export`. (phiên 7c, docs/06 §3.20)
 - [x] **Tin nhắn MQTT (Admin):** `GET /dev/mqtt-messages`. (phiên 7c, docs/06 §3.20)
 

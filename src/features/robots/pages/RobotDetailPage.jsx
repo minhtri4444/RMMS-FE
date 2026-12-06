@@ -3,6 +3,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { BatteryBar, Chip, RobotStateChips } from '../../../components/ui/Chips'
 import { Loading } from '../../../components/ui/States'
+import { Mini, RatingChip } from '../../../components/ui/Report'
+import { pctS } from '../../../utils/format'
 import { useResource } from '../../../hooks/useResource'
 import { useCommand } from '../../../hooks/useCommand'
 import { SCREENS } from '../../../constants/navigation'
@@ -13,27 +15,6 @@ import { selectHumans, selectRobots } from '../../live/liveSlice'
 import { FloorMap } from '../../live/components/FloorMap'
 
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
-const pctS = (v) => (v == null ? '—' : Math.round(v * 100) + '%')
-// rating() của engine
-const rating = (sc) => (sc == null ? ['Chưa có dữ liệu', '', '—'] : sc >= 90 ? ['Tốt', 'ok', '✓'] : sc >= 75 ? ['Ổn định', 'acc', '●'] : sc >= 60 ? ['Cần theo dõi', 'warn', '▲'] : ['Kém', 'crit', '✕'])
-
-function RatingChip({ score }) {
-  const [t, k, ic] = rating(score)
-  return (
-    <span className={`chip plain ${k}`}>
-      {ic} {t}
-    </span>
-  )
-}
-
-// mini() của engine: ô số nhỏ trong dải hiệu suất
-const Mini = ({ l, v, sub }) => (
-  <div className="mini">
-    <span>{l}</span>
-    <b>{v}</b>
-    {sub ? <span className="sb">{sub}</span> : null}
-  </div>
-)
 
 // Bảng ngăn chứa hàng: mỗi ngăn một đơn, trạng thái theo cảm biến
 function SlotsCard({ d, r }) {
