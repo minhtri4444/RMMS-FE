@@ -2,6 +2,7 @@ import * as sim from '../simulation'
 import { route } from '../router'
 import { ApiError, bad, conflict, notFound } from '../errors'
 import { planDto, batchDto } from '../dto'
+import { modeOf } from '../navMap'
 import { invalidate } from '../realtime'
 
 const { S } = sim
@@ -64,6 +65,7 @@ route('DELETE', '/plans/current', () => {
 route('POST', '/plans/current/release', () => {
   const p = need()
   if (!p.trips.length) throw conflict('PLAN_EMPTY', 'Kế hoạch chưa có chuyến nào')
+  if (modeOf(p.floor) !== 'NORMAL') throw conflict('FLOOR_MAINTENANCE', 'Tầng đang bảo trì, chưa phát chuyến mới')
   const before = S.batches.length
   const ok = sim.release()
   invalidate('plan', 'tasks', 'plans', 'robots', 'events')

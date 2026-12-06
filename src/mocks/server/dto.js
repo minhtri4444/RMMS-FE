@@ -56,6 +56,42 @@ export function locationDto(l) {
     y: l.y,
     room: l.rw ? { x: l.rx, y: l.ry, w: l.rw, h: l.rh } : null,
     ports: sim.isStation(l) ? sim.stPorts(l) : null,
+    charging: sim.isStation(l) ? sim.chargingAt(l.code).length : null,
+    usedBy: null,
+    blockers: null,
+  }
+}
+
+// usage chỉ trả cho Administrator (floorUse() của engine)
+export function floorDto(f, admin, mode = 'NORMAL') {
+  const u = sim.floorUse(f.code)
+  return {
+    code: f.code,
+    name: f.name,
+    shortName: sim.fname(f.code),
+    description: f.desc || null,
+    mode,
+    hasBackground: !!f.bg,
+    usage: admin ? { locations: u.locs, robots: u.robots, openTasks: u.open, schedules: u.scheds } : null,
+  }
+}
+
+const chargingRobot = (r) => ({ robot: r.id, battery: Math.round(r.battery), since: '' })
+
+export function stationDto(l) {
+  const charging = sim.chargingAt(l.code)
+  const ports = sim.stPorts(l)
+  return {
+    code: l.code,
+    name: l.name,
+    floor: l.floor,
+    kind: l.kind,
+    status: 'OPERATIONAL',
+    ports,
+    used: charging.length,
+    free: Math.max(0, ports - charging.length),
+    charging: charging.map(chargingRobot),
+    queued: S.robots.filter((r) => r.goCharge && r.state === 'returning' && r.target === l.code).map(chargingRobot),
   }
 }
 
@@ -136,6 +172,135 @@ export function robotDto(r) {
       : null,
     incident: inc ? { id: inc.id, type: inc.type, typeName: sim.INC[inc.type], phase: sim.phaseOf(inc) } : null,
     route: routeOf(r),
+    note: r.note || null,
+  }
+}
+
+// RTYPE của engine: loại robot, nơi về nghỉ và số robot đang dùng
+export const robotTypeDto = (code) => {
+  const t = sim.RTYPE[code]
+  return {
+    code,
+    name: t.name,
+    color: t.color,
+    slots: t.slots,
+    slotKg: t.slotKg || null,
+    slotSize: t.slotDim || null,
+    payload: t.payload,
+    payloadUnit: t.payloadUnit || 'kg',
+    speed: t.speed,
+    description: t.desc || null,
+    homeLabel: t.homeLabel,
+    homeKind: t.homeKind,
+    robotCount: S.robots.filter((r) => r.type === code).length,
+    slotLiters: t.slotL || null,
+  }
+}
+
+// MTYPE của engine kèm điểm lấy đang dùng ở từng tầng (pickupOf) và số nhiệm vụ hôm nay
+export const missionTypeDto = (code) => {
+  const m = sim.MTYPE[code]
+  const pickupOf = {}
+  S.floors.forEach((f) => {
+    const l = m.mode === 'BATCH' ? sim.pickupOf(code, f.code) : null
+    pickupOf[f.code] = l ? { code: l.code, name: l.name } : null
+  })
+  return {
+    code,
+    name: m.name,
+    mode: m.mode,
+    robotType: m.robot,
+    enabled: !!m.enabled,
+    confirmTimeout: m.mode === 'BATCH' ? m.confirmTimeout || null : null,
+    description: m.desc || null,
+    pickupKind: m.pickupKind || null,
+    pickups: { ...(m.pickups || {}) },
+    pickupOf,
+    today: S.tasks.filter((t) => t.type === code).length,
+  }
+}
+
+// S.logs của engine: who là tên người hoặc "Hệ thống"
+export const logDto = (l, i) => {
+  const u = S.users.find((x) => x.name === l.who)
+  return { id: i + 1, t: l.t, at: l.t, who: l.who, role: u ? sim.ROLE[u.role] : 'Hệ thống', act: l.act, obj: l.obj }
+}
+
+// S.mqtt của engine
+export const mqttDto = (m) => ({ t: sim.hhmmss(m.t), dir: m.dir, topic: m.topic, payload: m.payload })
+
+export const retiredDto = (x) => ({ id: x.id, type: x.type, floor: x.floor, retiredAt: sim.hhmm(x.retiredT), by: x.by })
+
+// TaskChips của SimUi: chip trạng thái nhiệm vụ trong ngăn
+export function taskChips(t) {
+  const [label, k, code] = sim.mst(t)
+  let main = { text: label, tone: TONE[k] || 'muted', plain: false, title: code + (t.failReason ? ' · ' + t.failReason : '') }
+  if (t.status === 'in_progress' && t.awaitConfirm) main = { text: 'Chờ khoa lấy hàng', tone: 'warn', plain: false, title: 'Robot đã tới khoa và mở ngăn, chờ cảm biến báo hàng đã được lấy ra' }
+  if (t.status === 'in_progress' && t.humanBy) main = { text: `${t.humanBy} đang giao tay`, tone: 'accent', plain: false, title: null }
+  const chips = [main]
+  if (t.misTaken && t.status === 'in_progress' && !t.humanBy) chips.push({ text: 'bị lấy nhầm ở khoa khác', tone: 'warn', plain: true, title: null })
+  if (t.status === 'failed' && t.onboard) chips.push({ text: 'hàng còn trên robot', tone: 'warn', plain: true, title: null })
+  return chips
+}
+
+// SC-14: ngăn theo cảm biến, chuyến hiện tại, sự kiện gần đây, hiệu suất hôm nay (perfStrip)
+export function robotDetailDto(r) {
+  const T = sim.RTYPE[r.type]
+  const tr = sim.trip(r.tripId)
+  const pk = tr && (tr.kind === 'DELIVERY' || tr.kind === 'REASSIGN') ? tr.stops.find((s) => s.kind === 'pickup') : null
+  const ids = pk ? pk.taskIds : []
+  const loaded = !!(pk && pk.done)
+  const a = r.await && r.state === 'stopped' ? r.await : null
+  const slotRows = T.slots
+    ? Array.from({ length: r.slots }, (_, k) => {
+        const t = ids.map(sim.task).find((x) => x && x.slot === k + 1)
+        if (!t) return { slot: k + 1, taskId: null, item: null, dest: null, sensor: null, chips: [] }
+        const c = a && a.cells.find((x) => x.taskId === t.id)
+        const has = !loaded ? null : c ? !c.done : t.status === 'completed' ? false : t.status === 'failed' ? !!t.onboard : true
+        const chips = c
+          ? [c.done ? { text: 'Đã lấy, ngăn trống', tone: 'ok', plain: false, title: null } : { text: 'Ngăn mở, chờ khoa lấy', tone: 'warn', plain: false, title: null }]
+          : !loaded
+            ? [{ text: 'Chưa nạp hàng', tone: 'muted', plain: false, title: null }]
+            : taskChips(t)
+        return { slot: k + 1, taskId: t.id, item: sim.tItem(t) || t.note || '', dest: sim.locName(t.dest), sensor: has == null ? '—' : has ? 'Còn hàng' : 'Trống', chips }
+      })
+    : []
+  const loadedSlots = !loaded
+    ? 0
+    : pk.taskIds.filter((id) => {
+        const t = sim.task(id)
+        if (!t) return false
+        const c = a && a.cells.find((x) => x.taskId === id)
+        if (c) return !c.done
+        if (t.status === 'completed' || t.status === 'cancelled' || t.misTaken) return false
+        if (t.status === 'failed') return !!t.onboard
+        return true
+      }).length
+  const st = r.state === 'charging' && r.station ? sim.loc(r.station) : null
+  const s = sim.robotStats(r)
+  return {
+    robot: robotDto(r),
+    typeName: T.name,
+    typeSlots: T.slots,
+    slotKg: T.slotKg || null,
+    slotDim: T.slotDim || null,
+    speed: r.connected && ['moving', 'returning'].includes(r.state) ? +sim.spd(r).toFixed(1) : 0,
+    lastSeenSeconds: r.connected ? 0 : Math.round(S.simT - r.lastSeen),
+    timeout: S.config.timeout,
+    chargingAt: st ? { code: st.code, name: st.name, used: sim.chargingAt(st.code).length, ports: sim.stPorts(st) } : null,
+    loadedSlots,
+    slotRows,
+    trip: tr
+      ? {
+          id: tr.id,
+          kindName: tr.kind === 'WASTE' ? 'Gom rác' : tr.kind === 'CLEAN' ? 'Lau hành lang' : 'Giao hàng',
+          start: clock(tr.start),
+          stops: tr.stops.map((x, i) => ({ kind: x.kind, name: sim.locName(x.loc), taskIds: x.taskIds, done: !!x.done, doneAt: x.done ? clock(x.doneT) : null, current: i === tr.idx })),
+        }
+      : null,
+    events: S.logs.filter((l) => l.obj.includes(r.id)).slice(-6).reverse().map((e) => ({ t: e.t, act: e.act, obj: e.obj })),
+    today: { score: s.score, done: s.done, failed: s.failed, ontime: s.ontime, dlN: s.dlN, lateN: s.lateN, incidents: s.incs, incidentsOpen: s.incsOpen },
+    blockers: sim.robotBlockers(r),
   }
 }
 
@@ -292,8 +457,12 @@ export function planDto(p) {
   }
 }
 
+// Lô của mô phỏng đều thuộc hôm nay
+const todayLabel = () => new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' })
+
 export const batchDto = (b) => ({
   id: b.id,
+  date: todayLabel(),
   time: clock(b.time),
   by: b.by,
   source: b.source,
@@ -319,5 +488,211 @@ export const itemDto = (i) => {
     limitedBy: i.lim,
     fullSlotKg: +(i.cap * i.kg).toFixed(2),
     slotLoadPct: Math.round(((i.cap * i.kg) / rt.slotKg) * 100),
+  }
+}
+
+const WEEK = { T2: 1, T3: 2, T4: 3, T5: 4, T6: 5, T7: 6, CN: 7 }
+
+// một dòng SC-15; days đọc từ chữ "Hằng tuần · T2, T5" của engine
+export function scheduleDto(s) {
+  const m = sim.MTYPE[s.type]
+  const r = sim.schedRobot(s)
+  const kind = s.type === 'WASTE_COLLECTION' ? 'WASTE_POINT' : 'CORRIDOR'
+  const stops = S.locs.filter((l) => l.floor === s.floor && l.kind === kind).sort((a, b) => a.x - b.x)
+  const ws = s.type === 'WASTE_COLLECTION' && S.locs.find((l) => l.floor === s.floor && l.kind === 'WASTE_STATION')
+  if (ws) stops.push(ws)
+  return {
+    id: s.id,
+    type: s.type,
+    typeName: m.name,
+    robotType: m.robot,
+    typeEnabled: !!m.enabled,
+    floor: s.floor,
+    robot: r ? r.id : null,
+    time: s.time,
+    rec: s.rec,
+    days: s.rec === 'Hằng ngày' ? [1, 2, 3, 4, 5, 6, 7] : (s.rec.split('·')[1] || '').split(',').map((d) => WEEK[d.trim()]).filter(Boolean),
+    on: !!s.on,
+    last: s.last,
+    stops: stops.map((l) => l.code),
+  }
+}
+
+// một dòng SC-19 kèm những gì hộp thông tin nhiệm vụ cần
+export function historyTaskDto(t) {
+  const d = taskDto(t)
+  const pk = sim.pickupOf(t.type, t.floor)
+  return {
+    id: d.id,
+    requestCode: d.requestCode,
+    part: d.part,
+    parts: d.parts,
+    type: d.type,
+    typeName: d.typeName,
+    itemText: sim.tItem(t) || t.note || '',
+    userNote: d.userNote,
+    department: d.department,
+    departmentName: d.departmentName,
+    floor: d.floor,
+    priority: d.priority,
+    deadline: d.deadline,
+    status: d.status,
+    statusLabel: d.statusLabel,
+    statusTone: d.statusTone,
+    robotId: d.robotId,
+    slot: d.slot,
+    failCount: d.failCount,
+    createdAt: sim.hhmm(t.createdT),
+    doneAt: t.doneT != null && t.status !== 'pending' ? sim.hhmm(t.doneT) : null,
+    pickupName: pk ? pk.name : null,
+    cancelReason: t.cancelReason || '',
+    failReason: t.failReason || '',
+  }
+}
+
+export const timelineDto = (t) => ({ items: sim.mTimeline(t).map(([at, text, detail]) => ({ t: sim.hhmm(at), text, detail: detail || '' })) })
+
+// SC-22: một lô đã phát và các nhiệm vụ của lô
+export const planDetailDto = (b) => ({
+  batch: batchDto(b),
+  tasks: S.tasks
+    .filter((t) => t.batchId === b.id)
+    .map((t) => ({ id: t.id, destName: sim.locName(t.dest), priority: t.priority, robotId: t.robotId || null, chips: taskChips(t) })),
+})
+
+// SC-20 Tổng quan (pgDash): trạng thái và pin robot thì màn hình lấy từ robot trực tiếp
+export function dashboardDto() {
+  const T = sim.todayStats()
+  const kinds = sim.MORDER.filter((k) => T.byHour.some((r) => r.v[k] > 0))
+  if (!kinds.length) kinds.push('MEDICINE_DELIVERY')
+  const jobs = {}
+  S.robots.forEach((r) => {
+    const tr = r.tripId ? sim.trip(r.tripId) : null
+    if (!tr || tr.status !== 'active') return
+    const st = tr.stops[tr.idx]
+    jobs[r.id] = { kind: sim.JOB[tr.kind] || 'Chuyến', place: st ? sim.locName(st.loc) : null }
+  })
+  return {
+    kpi: { total: T.total, done: T.done, failed: T.failed, run: T.run.length, queue: T.queue.length, dlN: T.dlN, lateN: T.lateN, ontime: T.ontime },
+    incidents: S.incidents
+      .filter((i) => i.status === 'open')
+      .map((i) => ({ id: i.id, typeName: sim.INC[i.type], robot: i.robotId && i.robotId !== '—' ? sim.rname(i.robotId) : null, openSeconds: S.simT - i.time })),
+    incidentsToday: S.incidents.length,
+    overdue: T.overdue.map((t) => t.id),
+    lowBat: S.config.lowBat,
+    series: kinds.map((k) => ({ key: k, name: sim.MTYPE[k].name, color: sim.MTYPE[k].color })),
+    byHour: T.byHour.map((r) => ({ h: r.h, v: kinds.map((k) => r.v[k]) })),
+    nowHour: T.nowH,
+    jobs,
+  }
+}
+
+// SC-21 Báo cáo vận hành (pgReport): rangeDays + repAgg. departments đủ mọi khoa có đơn trễ, màn hình lấy 6 khoa đầu.
+export function reportDto(days) {
+  const A = sim.repAgg(days)
+  const I = A.inc
+  const top = (x) => sim.LC_ORDER.map((k) => [k, x.cause[k] || 0]).sort((a, b) => b[1] - a[1])[0][0]
+  return {
+    from: days[0].label,
+    to: days[days.length - 1].label,
+    sampleDays: days.filter((d) => d.sample).length,
+    days: days.map((d) => ({
+      date: d.label,
+      label: d.label,
+      dow: d.dow,
+      today: !d.sample,
+      sample: d.sample,
+      tasks: d.tasks,
+      deliv: d.deliv,
+      bat: d.bat,
+      fb: d.fb,
+      adj: d.adj,
+      adjB: d.adjB,
+      ai: d.ai,
+      sim: d.sim,
+      save: d.sim ? 1 - d.ai / d.sim : null,
+      completion: d.completion,
+      avgMin: d.avgMin,
+      dl: d.dl,
+      late: d.late,
+      incN: d.incs.length + d.incOpen,
+      incOpen: d.incOpen,
+    })),
+    totals: {
+      tasks: A.tasks,
+      deliv: A.deliv,
+      bat: A.bat,
+      fb: A.fb,
+      adj: A.adj,
+      adjB: A.adjB,
+      ai: A.ai,
+      sim: A.sim,
+      completion: A.completion,
+      avgMin: A.avgMin,
+      dl: A.dl,
+      late: A.late,
+      ontime: A.ontime,
+      save: A.save,
+      fbRate: A.fbRate,
+      adjRate: A.adjRate,
+      incN: A.incN,
+      incOpen: A.incOpen,
+    },
+    causes: sim.LC_ORDER.map((k) => ({ key: k, label: sim.LATE_CAUSE[k], hint: sim.LATE_HINT[k], count: A.cause[k] })).sort((a, b) => b.count - a.count),
+    departments: Object.entries(A.dept)
+      .filter(([, x]) => x.late > 0)
+      .map(([c, x]) => ({ code: c, label: sim.deptLabel(c), n: x.n, late: x.late, rate: x.n ? x.late / x.n : null, cause: top(x), causeLabel: sim.LATE_CAUSE[top(x)] }))
+      .sort((a, b) => b.late - a.late || (b.rate || 0) - (a.rate || 0)),
+    incidents: {
+      op: I.op,
+      auto: I.auto,
+      avgOp: I.avgOp,
+      maxOp: I.maxOp,
+      byOperator: Object.entries(I.byOp)
+        .sort((a, b) => b[1].n - a[1].n)
+        .map(([name, o]) => ({ name, n: o.n, avg: o.sum / o.n, max: o.max })),
+      byType: Object.entries(I.byType)
+        .map(([k, v]) => ({ type: k, label: sim.INC[k] || k, n: v.n, avg: v.sum / v.n }))
+        .sort((a, b) => b.avg - a.avg),
+    },
+  }
+}
+
+// SC-23 Hiệu suất robot (pgPerf): robotStats từng robot và fleetStats
+export function perfDto(floor) {
+  const F = sim.fleetStats((r) => floor === 'all' || r.floor === floor)
+  return {
+    floor,
+    robots: F.rs.map(({ r, s }) => ({
+      id: r.id,
+      type: r.type,
+      typeName: sim.RTYPE[r.type].name,
+      floor: r.floor,
+      score: s.score,
+      done: s.done,
+      failed: s.failed,
+      dlN: s.dlN,
+      lateN: s.lateN,
+      completion: s.completion,
+      ontime: s.ontime,
+      avail: s.avail,
+      dist: s.dist,
+      trips: s.trips,
+      incs: s.incs,
+      incsOpen: s.incsOpen,
+    })),
+    fleet: {
+      score: F.score,
+      scoredN: F.scoredN,
+      count: F.rs.length,
+      done: F.done,
+      failed: F.failed,
+      dlN: F.dlN,
+      lateN: F.lateN,
+      completion: F.completion,
+      ontime: F.ontime,
+      avail: F.avail,
+    },
+    retired: S.retired.length,
   }
 }

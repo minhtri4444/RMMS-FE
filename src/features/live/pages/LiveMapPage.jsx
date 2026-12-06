@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSelector } from 'react-redux'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Resource } from '../../../components/ui/States'
 import { BatteryBar, Chip, RobotStateChips, RobotTag } from '../../../components/ui/Chips'
@@ -10,10 +10,6 @@ import { selectHumans, selectRobots } from '../liveSlice'
 import { FloorMap, MapLegend } from '../components/FloorMap'
 import { ROLES } from '../../../constants/roles'
 import { SCREENS } from '../../../constants/navigation'
-import { loadEngine } from '../../../sim/engine'
-
-// mở màn Chi tiết robot (SC-14) của robot được bấm
-const openRobot = (id) => loadEngine().then((sim) => sim.A.robot({ id }))
 
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const PHASE = { self: ['Robot tự xử lý', 'warn'], human: ['Operator đang giao tay', 'accent'], decide: ['Chờ Operator', 'crit'] }
@@ -117,6 +113,9 @@ function IncidentCard({ robots }) {
 }
 
 export function LiveMapPage() {
+  const navigate = useNavigate()
+  // mở màn Chi tiết robot (SC-14) của robot được bấm
+  const openRobot = (id) => navigate(`${SCREENS.robotDetail.path}?id=${encodeURIComponent(id)}`)
   const user = useSelector(selectUser)
   const robots = useSelector(selectRobots)
   const humans = useSelector(selectHumans)

@@ -3,7 +3,7 @@ import { defineCommand } from '../../store/commands'
 import { dispatchService } from './dispatchService'
 
 defineResource('plans.current', { fetch: dispatchService.currentPlan, tags: ['plan'] })
-defineResource('plans.history', { fetch: dispatchService.history, tags: ['plans'] })
+defineResource('plans.history', { fetch: (p) => dispatchService.history(p), tags: ['plans'] })
 
 // các lệnh chỉnh kế hoạch đều trả về kế hoạch đã tính lại
 defineCommand('plans.create', { run: dispatchService.createPlan, patch: 'plans.current' })

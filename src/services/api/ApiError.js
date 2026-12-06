@@ -9,14 +9,17 @@ export class ApiError extends Error {
   }
 }
 
-// Backend .NET trả ProblemDetails: { status, title, detail, code, ... }
+// Mã nghiệp vụ nằm ở type; type mặc định của ASP.NET là một URL nên bỏ qua
+const codeOf = (d) => (d.type && !/^(https?:|about:)/.test(d.type) ? d.type : d.code)
+
+// Backend .NET trả ProblemDetails: { type, title, status, detail, errors }
 export function toApiError(err) {
   if (err instanceof ApiError) return err
   if (err && err.response) {
     const d = err.response.data || {}
     return new ApiError({
       status: err.response.status,
-      code: d.code || d.title || 'HTTP_' + err.response.status,
+      code: codeOf(d) || 'HTTP_' + err.response.status,
       message: d.detail || d.message || d.title || 'Máy chủ từ chối yêu cầu',
       extra: d,
     })

@@ -102,7 +102,8 @@ export function IncidentsPage() {
             </div>
           </div>
 
-          {canOperate && USE_MOCK && <ScenarioPanel onCreated={select} />}
+          {/* Với backend thật, /dev/scenarios chỉ có ở môi trường Development: trả 404 thì khung không hiện */}
+          {canOperate && (USE_MOCK || import.meta.env.DEV) && <ScenarioPanel onCreated={select} />}
         </>
       )}
     </>

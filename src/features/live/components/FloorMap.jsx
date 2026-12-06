@@ -6,12 +6,15 @@ const PHASE_TEXT = { self: 'tự xử lý', human: 'giao tay', decide: 'chờ Op
 const halo = { paintOrder: 'stroke', stroke: 'var(--surface)', strokeWidth: 3 }
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
-// Phần tĩnh của tầng: hành lang, phòng, điểm dừng. Chỉ vẽ lại khi đổi tầng.
-const Rooms = memo(function Rooms({ map }) {
+const LABELED = ['CHARGER', 'CLEAN_STATION', 'WASTE_POINT', 'CORRIDOR']
+
+// Phần tĩnh của tầng: ảnh nền, hành lang, phòng, điểm dừng. Chỉ vẽ lại khi đổi tầng hoặc bản đồ.
+const Rooms = memo(function Rooms({ map, labels }) {
   const { floor, locations, corridorY } = map
   return (
     <>
       <rect x="0" y="0" width="1000" height="440" fill="var(--surface)" />
+      {map.background && <image href={map.background} x="0" y="0" width="1000" height="440" preserveAspectRatio="xMidYMid slice" opacity=".35" />}
       <rect x="16" y="200" width="968" height="40" rx="4" fill="var(--bg)" stroke="var(--line)" />
       <text x="500" y="224" textAnchor="middle" fontSize="11" fill="var(--muted)" letterSpacing="3">
         HÀNH LANG {floor.code}
@@ -33,12 +36,34 @@ const Rooms = memo(function Rooms({ map }) {
           </g>
         )
       })}
-      {locations.filter((l) => !l.room).map((l) => {
+      {locations.filter((l) => !l.room && l.x != null).map((l) => {
+        const edge = l.x > 930
+        const label = labels && LABELED.includes(l.kind) && (
+          <text x={edge ? l.x - 10 : l.x + 8} y={l.y - 8} textAnchor={edge ? 'end' : undefined} fontSize="9" fill="var(--muted)" fontFamily="var(--font-mono)">
+            {l.code.replace(floor.code + '-', '')}
+          </text>
+        )
         if (l.kind === 'CHARGER' || l.kind === 'CLEAN_STATION')
-          return <rect key={l.code} x={l.x - 9} y={l.y - 9} width="18" height="18" rx="3" transform={`rotate(45 ${l.x} ${l.y})`} fill="none" stroke="var(--ok)" strokeWidth="1.5" />
-        if (l.kind === 'WASTE_POINT') return <circle key={l.code} cx={l.x} cy={l.y} r="5" fill="var(--r-waste)" opacity=".75" />
+          return (
+            <g key={l.code}>
+              <rect x={l.x - 9} y={l.y - 9} width="18" height="18" rx="3" transform={`rotate(45 ${l.x} ${l.y})`} fill="none" stroke="var(--ok)" strokeWidth="1.5" />
+              {label}
+            </g>
+          )
+        if (l.kind === 'WASTE_POINT')
+          return (
+            <g key={l.code}>
+              <circle cx={l.x} cy={l.y} r="5" fill="var(--r-waste)" opacity=".75" />
+              {label}
+            </g>
+          )
         if (l.kind === 'CORRIDOR')
-          return <line key={l.code} x1={l.x} y1={corridorY - 12} x2={l.x} y2={corridorY + 12} stroke="var(--r-clean)" strokeWidth="2" opacity=".6" />
+          return (
+            <g key={l.code}>
+              <line x1={l.x} y1={corridorY - 12} x2={l.x} y2={corridorY + 12} stroke="var(--r-clean)" strokeWidth="2" opacity=".6" />
+              {label}
+            </g>
+          )
         return (
           <g key={l.code}>
             <rect x={l.x - 7} y={l.y - 7} width="14" height="14" rx="3" fill={KIND_FILL[l.kind] || 'var(--muted)'} opacity=".9" stroke="var(--surface)" strokeWidth="2" />
@@ -139,17 +164,32 @@ function RobotMarker({ robot: r, selected, onSelect }) {
   )
 }
 
+// Toạ độ chỗ bấm trong hệ toạ độ của SVG (viewBox), như svg.createSVGPoint() của engine
+function svgPoint(e) {
+  const svg = e.currentTarget
+  const p = svg.createSVGPoint()
+  p.x = e.clientX
+  p.y = e.clientY
+  return p.matrixTransform(svg.getScreenCTM().inverse())
+}
+
 /**
  * Bản đồ một tầng (SVG 1000 × 440).
  * map: kết quả GET /floors/{code}/map · robots, humans: tin realtime · selectedId/onSelect: chọn robot
+ * live=false: chỉ vẽ tầng (màn Tầng & bản đồ, Vị trí) · labels: mã ngắn của trạm sạc, điểm rác, đoạn hành lang
+ * onPlace(x, y): đang đặt điểm, bấm lên bản đồ để chọn chỗ
  */
-export function FloorMap({ map, robots = [], humans = [], selectedId, onSelect }) {
+export function FloorMap({ map, robots = [], humans = [], selectedId, onSelect, live = true, labels = false, onPlace }) {
   const code = map.floor.code
-  const here = robots.filter((r) => r.floor === code)
-  const stations = map.locations.filter((l) => l.ports)
+  const here = live ? robots.filter((r) => r.floor === code) : []
+  const stations = live ? map.locations.filter((l) => l.ports && l.x != null) : []
+  const place = onPlace ? (e) => {
+    const q = svgPoint(e)
+    onPlace(q.x, q.y)
+  } : undefined
   return (
-    <svg viewBox={`0 0 ${map.viewBox[0]} ${map.viewBox[1]}`} role="img" aria-label={`Bản đồ ${map.floor.name}`}>
-      <Rooms map={map} />
+    <svg viewBox={`0 0 ${map.viewBox[0]} ${map.viewBox[1]}`} role="img" aria-label={`Bản đồ ${map.floor.name}`} onClick={place} style={onPlace ? { cursor: 'crosshair' } : undefined}>
+      <Rooms map={map} labels={labels} />
       {stations.map((l) => {
         const n = here.filter((r) => r.station === l.code).length
         const full = n >= l.ports
@@ -164,7 +204,7 @@ export function FloorMap({ map, robots = [], humans = [], selectedId, onSelect }
       })}
       {here.filter((r) => r.route).map((r) => <RobotRoute key={r.id} robot={r} />)}
       {here.map((r) => <RobotMarker key={r.id} robot={r} selected={selectedId === r.id} onSelect={onSelect} />)}
-      {humans.filter((h) => h.floor === code).map((h) => (
+      {live && humans.filter((h) => h.floor === code).map((h) => (
         <g key={h.incidentId} transform={`translate(${h.x + 24} ${h.y - 6})`}>
           <circle r="10" fill="var(--accent)" stroke="var(--surface)" strokeWidth="2" />
           <circle cy="-2.8" r="2.6" fill="var(--accent-fg)" />
@@ -178,7 +218,7 @@ export function FloorMap({ map, robots = [], humans = [], selectedId, onSelect }
   )
 }
 
-export function MapLegend({ robotTypes = [] }) {
+export function MapLegend({ robotTypes = [], live = true }) {
   return (
     <div className="legend">
       {robotTypes.map((t) => (
@@ -187,14 +227,18 @@ export function MapLegend({ robotTypes = [] }) {
           {t.name}
         </span>
       ))}
-      <span>◇ trạm sạc (số robot đang sạc / số cổng)</span>
+      <span>◇ trạm sạc{live ? ' (số robot đang sạc / số cổng)' : ''}</span>
       <span>● điểm gom rác</span>
       <span>| đoạn hành lang lau</span>
       <span>⏸ tạm ngưng</span>
       <span style={{ color: 'var(--crit)' }}>× mất kết nối</span>
-      <span style={{ color: 'var(--crit)' }}>◯ ! sự cố chờ Operator</span>
-      <span style={{ color: 'var(--warn)' }}>◌ tự xử lý / chờ khoa lấy hàng</span>
-      <span style={{ color: 'var(--accent)' }}>◌ Operator đang giao tay</span>
+      {live && (
+        <>
+          <span style={{ color: 'var(--crit)' }}>◯ ! sự cố chờ Operator</span>
+          <span style={{ color: 'var(--warn)' }}>◌ tự xử lý / chờ khoa lấy hàng</span>
+          <span style={{ color: 'var(--accent)' }}>◌ Operator đang giao tay</span>
+        </>
+      )}
     </div>
   )
 }

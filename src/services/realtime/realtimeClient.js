@@ -17,9 +17,7 @@ export async function connectRealtime(onMessage) {
       server.setRealtimeToken(null)
     }
   }
-  // TODO(backend): npm i @microsoft/signalr rồi nối hub thật:
-  //   const hub = new HubConnectionBuilder().withUrl('/hubs/ops', { accessTokenFactory: tokenStore.get }).withAutomaticReconnect().build()
-  //   hub.on('robot.updated', ...) → onMessage('robots', ...); hub.on('task.updated', ...) → onMessage('invalidate', { keys: ['tasks'] }) …
-  console.warn('[RMMS] Chưa nối SignalR: dữ liệu chỉ cập nhật khi tải lại màn hình.')
-  return () => {}
+  // nạp khi cần: bản mock không tải thư viện SignalR
+  const { connectSignalr } = await import('./signalrClient')
+  return connectSignalr(onMessage)
 }

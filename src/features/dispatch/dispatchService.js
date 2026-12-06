@@ -8,5 +8,5 @@ export const dispatchService = {
   dropTrip: (robotId) => api.delete(`/plans/current/trips/${robotId}`),
   discardPlan: () => api.delete('/plans/current'),
   release: () => api.post('/plans/current/release'),
-  history: () => api.get('/plans'),
+  history: (params) => api.get('/plans', params),
 }
