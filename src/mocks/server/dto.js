@@ -56,6 +56,42 @@ export function locationDto(l) {
     y: l.y,
     room: l.rw ? { x: l.rx, y: l.ry, w: l.rw, h: l.rh } : null,
     ports: sim.isStation(l) ? sim.stPorts(l) : null,
+    charging: sim.isStation(l) ? sim.chargingAt(l.code).length : null,
+    usedBy: null,
+    blockers: null,
+  }
+}
+
+// usage chỉ trả cho Administrator (floorUse() của engine)
+export function floorDto(f, admin, mode = 'NORMAL') {
+  const u = sim.floorUse(f.code)
+  return {
+    code: f.code,
+    name: f.name,
+    shortName: sim.fname(f.code),
+    description: f.desc || null,
+    mode,
+    hasBackground: !!f.bg,
+    usage: admin ? { locations: u.locs, robots: u.robots, openTasks: u.open, schedules: u.scheds } : null,
+  }
+}
+
+const chargingRobot = (r) => ({ robot: r.id, battery: Math.round(r.battery), since: '' })
+
+export function stationDto(l) {
+  const charging = sim.chargingAt(l.code)
+  const ports = sim.stPorts(l)
+  return {
+    code: l.code,
+    name: l.name,
+    floor: l.floor,
+    kind: l.kind,
+    status: 'OPERATIONAL',
+    ports,
+    used: charging.length,
+    free: Math.max(0, ports - charging.length),
+    charging: charging.map(chargingRobot),
+    queued: S.robots.filter((r) => r.goCharge && r.state === 'returning' && r.target === l.code).map(chargingRobot),
   }
 }
 

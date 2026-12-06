@@ -13,6 +13,8 @@ import './handlers/requests'
 import './handlers/plans'
 import './handlers/trips'
 import './handlers/incidents'
+import './handlers/floors'
+import './handlers/locations'
 import { capture } from './realtime'
 
 const { S } = sim
@@ -88,6 +90,8 @@ const signature = () =>
       events: String(S.events.length ? S.events[S.events.length - 1].t + S.events[S.events.length - 1].text.length : 0),
       dev: [S.freeze, S.speed, S.aiDown, S.simMiss].join(),
       users: S.pwReqs.map((r) => r.status).join(''),
+      charging: S.robots.map((r) => (r.state === 'charging' ? r.station : '') + (r.goCharge ? r.target : '') + (r.chgWait ? 'w' : '')).join('|'),
+      locations: S.tasks.filter((t) => t.status !== 'completed' && t.status !== 'failed').length + ':' + S.trips.filter((t) => t.status === 'active').length,
     }))
   })
 

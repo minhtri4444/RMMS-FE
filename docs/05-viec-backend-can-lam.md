@@ -104,7 +104,7 @@ Làm đúng đường dẫn, body và dạng trả về như mock. Xong nhóm n�
 
 Các màn này chưa gọi API. Làm theo `docs/02`, rồi chuyển từng màn sang kiểu A ở frontend.
 
-- [ ] **Admin, tầng và vị trí (SC-03, SC-04):**
+- [x] **Admin, tầng và vị trí (SC-03, SC-04):** (phiên 7a, docs/06 §3.18)
   - tầng: `POST`, `PUT`, `DELETE /floors`;
   - bản đồ: `map-versions` (tải lên, lịch sử, phát hành), khoá cạnh, bảo trì tầng;
   - vị trí: `POST`, `PUT`, `PATCH status`, `DELETE /locations`.
@@ -114,7 +114,7 @@ Các màn này chưa gọi API. Làm theo `docs/02`, rồi chuyển từng màn 
   - `POST`, `PUT`, `PATCH status /items`, kiểm tra `capPerSlot × kg ≤ tải mỗi ngăn`;
   - `PUT`, `PATCH /mission-types`;
   - `PUT /config`.
-- [ ] **Sạc (SC-18):** `GET /charging-stations`, `PATCH /charging-stations/:code`, `GET /charging-sessions`.
+- [ ] **Sạc (SC-18):** `GET /charging-stations`, `PATCH /charging-stations/:code` đã xong (phiên 7a); còn `GET /charging-sessions` (phiên 7d).
 - [ ] **Lịch định kỳ (SC-15):** `GET`, `POST`, `PUT`, `PATCH status`, `POST run`, `DELETE /schedules`.
 - [ ] **Lịch sử nhiệm vụ (SC-19):** `GET /tasks` (tìm kiếm, lọc), `GET /tasks/:id/timeline`.
 - [ ] **Supervisor (SC-20 đến SC-23):** `GET /dashboard/overview`, `GET /reports/operations` (+ `/export`), `GET /reports/robot-performance`, `GET /plans/:id`, `GET /incidents/stats`.

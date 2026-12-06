@@ -161,23 +161,23 @@ Màn SC-03 Tầng & bản đồ, SC-04 Vị trí & điểm dừng; bản đồ c
 
 | Method | Endpoint | Vai trò | Mô tả |
 | --- | --- | --- | --- |
-| GET | `/floors` | Tất cả | Danh sách tầng (mã, tên, mô tả, trạng thái bảo trì) |
-| POST | `/floors` | Admin | Thêm tầng |
-| PUT | `/floors/{floorCode}` | Admin | Sửa tên, mô tả, ảnh nền |
+| GET | `/floors` | Tất cả | Danh sách tầng: mã, tên, mô tả, `mode` (`NORMAL`, `DRAINING`, `MAINTENANCE`), `hasBackground`; riêng Admin thêm `usage {locations, robots, openTasks, schedules}` |
+| POST | `/floors` | Admin | Thêm tầng `{code, name, description, copyFrom}`; `copyFrom` chép bản đồ đang dùng và vị trí của tầng đó (đổi tiền tố mã). Trả 201 `{floor, copied}`. Lỗi `FLOOR_DUPLICATE_NAME`, `FLOOR_DUPLICATE_CODE` |
+| PUT | `/floors/{floorCode}` | Admin | Sửa tên, mô tả, ảnh nền (`background`: data URL ảnh ≤ 2 MB, rỗng để gỡ; quá cỡ 413 `PAYLOAD_TOO_LARGE`). Trả `{floor, changed}` |
 | DELETE | `/floors/{floorCode}` | Admin | Xoá tầng (nút Xoá tầng ở SC-03). Chỉ được khi tầng không còn robot, nhiệm vụ đang mở hay lịch định kỳ; ngược lại 409 FLOOR\_IN\_USE kèm danh sách đang dùng. Gỡ ảnh nền thì gọi PUT với ảnh nền rỗng |
-| GET | `/floors/{floorCode}/map` | Tất cả | Bản đồ đang phát hành: node (toạ độ, loại), edge (độ dài, đang khoá không) |
-| POST | `/floors/{floorCode}/map-versions` | Admin | Tải file bản đồ mới (bản nháp). Trả danh sách lỗi (D1) và node đang dùng bị xoá (D2) |
-| GET | `/floors/{floorCode}/map-versions` | Admin | Lịch sử bản đồ của tầng |
-| POST | `/floors/{floorCode}/map-versions/{versionId}/publish` | Admin | Phát hành bản nháp; từ chối nếu còn lỗi hoặc còn vướng node |
-| PATCH | `/floors/{floorCode}/edges/{edgeId}` | Admin | Khoá hoặc mở một đoạn đường tạm thời (D3), không cần file mới |
-| POST | `/floors/{floorCode}/maintenance` | Admin | Bật hoặc tắt bảo trì tầng: ngừng phát chuyến mới, chuyến đang chạy làm nốt (D4) |
-| GET | `/locations` | Tất cả | Vị trí; lọc `floor`, `kind`. Dùng cho ô chọn khoa, điểm lấy |
-| POST | `/locations` | Admin | Thêm vị trí: mã, tên, tầng, loại, node trên bản đồ |
-| PUT | `/locations/{code}` | Admin | Sửa vị trí; với trạm sạc có thêm số cổng |
+| GET | `/floors/{floorCode}/map` | Tất cả | Bản đồ đang phát hành: `version`, `background`, `sizeM [rộng, cao]`, vị trí, `nodes [{code, type, x, y}]` (px), `edges [{code, from, to, length (m), bidirectional, blocked, reason}]`; mã cạnh là `from~to` |
+| POST | `/floors/{floorCode}/map-versions` | Admin | Tải file bản đồ mới (multipart `file`, JSON mét: `widthM, heightM, corridorY, nodes [{code, nodeType, x, y}], edges [{from, to, distanceMeters, isBidirectional}]`) thành bản nháp. Lỗi D1: 400 `MAP_INVALID` kèm `errors`. Trả 201 `{version, warnings, affectedLocations}` (D2 và điểm mới chưa có trong world Webots) |
+| GET | `/floors/{floorCode}/map-versions` | Admin | Lịch sử bản đồ của tầng: `{items: [{version, status, nodes, edges, importedAt, importedBy, publishedAt}]}`, mới nhất trước |
+| POST | `/floors/{floorCode}/map-versions/{versionNo}/publish` | Admin | Phát hành bản nháp. Từ chối: `MAP_VERSION_NOT_DRAFT`; thiếu điểm của vị trí đang dùng 409 `MAP_NODE_IN_USE`; đổi kích thước tầng hoặc dời điểm đã có quá 0,05 m 409 `MAP_WORLD_MISMATCH` (world Webots dựng theo bản đang dùng). Cả hai kèm `references`. Phát hành xong gửi `map.changed` |
+| PATCH | `/floors/{floorCode}/edges/{edgeCode}` | Admin | Khoá hoặc mở một đoạn đường tạm thời (D3), không cần file mới. Body `{blocked, reason}`, trả `{code, blocked, reason}`. Kế hoạch mới tìm đường vòng; điểm không còn đường tới thì nhiệm vụ ở lại hàng chờ (`MAP_NO_ROUTE`) |
+| POST | `/floors/{floorCode}/maintenance` | Admin | Bật hoặc tắt bảo trì tầng `{enabled}`: ngừng phát chuyến mới (409 `FLOOR_MAINTENANCE`), chuyến đang chạy làm nốt (D4). Trả `{floor, operationMode, activeTripCount}` |
+| GET | `/locations` | Tất cả | Vị trí; lọc `floor`, `kind`. Dùng cho ô chọn khoa, điểm lấy. Riêng Admin thêm `usedBy` (cột “Đang được dùng”) và `blockers` (lý do chưa xoá được) |
+| POST | `/locations` | Admin | Thêm vị trí: mã, tên, tầng, loại, `x, y` (px như bản đồ) hoặc `mapNodeCode`, `ports` với trạm sạc. Backend gắn vào điểm STOP/CHARGER còn trống gần nhất (≤ 3 m) của bản đồ đang dùng, không có thì 400 `MAP_NODE_NOT_FOUND` |
+| PUT | `/locations/{code}` | Admin | Sửa tên, loại, toạ độ; với trạm sạc có thêm số cổng (1–8, không ít hơn số robot đang sạc). Trả `{location, changed}` |
 | PATCH | `/locations/{code}/status` | Admin | Ngừng dùng một vị trí; từ chối nếu đang có đơn chờ hoặc lịch dùng nó (trả danh sách chỗ đang dùng) |
 | DELETE | `/locations/{code}` | Admin | Xoá vị trí (nút Xoá ở SC-04). Từ chối nếu vị trí đang là trạm nhà của robot, điểm lấy của loại nhiệm vụ, hoặc có đơn chờ, lịch dùng nó: 409 LOCATION\_IN\_USE kèm danh sách (màn SC-04 hiện cột “Đang được dùng”) |
-| GET | `/charging-stations` | Tất cả | Trạm sạc: số cổng, cổng đang dùng, robot đang sạc, robot chờ cổng (SC-18) |
-| PATCH | `/charging-stations/{code}` | Admin | Sửa số cổng sạc |
+| GET | `/charging-stations` | Tất cả | Trạm sạc (SC-18): `{items: [{code, name, floor, kind, status, ports, used, free, charging [{robot, battery, since}], queued [{robot}]}]}` |
+| PATCH | `/charging-stations/{code}` | Admin | Sửa số cổng sạc `{capacity}` (1–8); ít hơn số robot đang sạc thì 409 `CHARGING_STATIONS_CAPACITY_IN_USE` |
 
 Nhóm bản đồ (`map-versions`, `edges`, `maintenance`) theo nhóm sự cố D, prototype v8 chưa có màn cho phần này.
 
@@ -372,6 +372,7 @@ Kết nối kèm access token. Sau khi kết nối, client gọi `JoinFloor(floo
 | `queue.changed` | Thêm, sửa, huỷ nhiệm vụ chờ | số đơn chờ theo tầng | SC-12, menu đếm số |
 | `import.received` | File mới vào hộp thư bệnh viện | fileId, tên file | SC-10 |
 | `event.logged` | Sự kiện vận hành mới | thời gian, loại, nội dung | Khung diễn biến SC-13 |
+| `map.changed` | Thêm, sửa, xoá tầng hoặc vị trí; tải, phát hành bản đồ; khoá cạnh; bảo trì tầng; sửa số cổng | floor | SC-03, SC-04, SC-13, SC-18 |
 
 Thêm một sự kiện chỉ gửi cho Admin: `passwordReset.requested` (mã yêu cầu, username, thời điểm), để menu Người dùng & vai trò hiện số yêu cầu chờ và màn SC-02 tự cập nhật.
 

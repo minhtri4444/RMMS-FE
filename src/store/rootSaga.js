@@ -12,6 +12,8 @@ import '../features/dispatch/dispatchResources'
 import '../features/users/userResources'
 import '../features/trips/tripResources'
 import '../features/incidents/incidentResources'
+import '../features/admin/adminResources'
+import '../features/charging/chargingResources'
 
 export default function* rootSaga() {
   yield all([fork(authSaga), fork(liveSaga), fork(resourceSaga), fork(commandSaga)])

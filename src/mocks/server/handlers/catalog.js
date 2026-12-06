@@ -1,13 +1,14 @@
 import * as sim from '../simulation'
 import { route } from '../router'
 import { notFound } from '../errors'
-import { locationDto, robotDto, humanMarkers, itemDto, clock } from '../dto'
+import { floorDto, locationDto, robotDto, humanMarkers, itemDto, clock } from '../dto'
+import { SIZE_M, mapGraph, modeOf, publishedVersion } from '../navMap'
 import { invalidate } from '../realtime'
 
 const { S } = sim
 const scoped = (fn) => sim.inFloor(fn)
 
-route('GET', '/floors', () => scoped(() => ({ items: S.floors.map((f) => ({ code: f.code, name: f.name, shortName: sim.fname(f.code), description: f.desc })) })))
+route('GET', '/floors', ({ user }) => scoped(() => ({ items: S.floors.map((f) => floorDto(f, user.role === 'admin', modeOf(f.code))) })))
 
 route('GET', '/floors/:code/map', ({ params }) =>
   scoped(() => {
@@ -18,15 +19,24 @@ route('GET', '/floors/:code/map', ({ params }) =>
       viewBox: [1000, 440],
       corridorY: sim.CORR_Y,
       locations: S.locs.filter((l) => l.floor === f.code).map(locationDto),
+      version: publishedVersion(f.code),
+      background: f.bg || null,
+      sizeM: SIZE_M,
+      ...mapGraph(f.code),
     }
   }),
 )
 
-route('GET', '/locations', ({ query }) =>
+route('GET', '/locations', ({ query, user }) =>
   scoped(() => ({
     items: S.locs
       .filter((l) => (!query.floor || l.floor === query.floor) && (!query.kind || l.kind === query.kind))
-      .map((l) => ({ ...locationDto(l), floorName: (S.floors.find((f) => f.code === l.floor) || {}).name })),
+      .map((l) => ({
+        ...locationDto(l),
+        floorName: (S.floors.find((f) => f.code === l.floor) || {}).name,
+        usedBy: user.role === 'admin' ? sim.locUse(l) : null,
+        blockers: user.role === 'admin' ? sim.locBlockers(l) : null,
+      })),
   })),
 )
 

@@ -162,20 +162,20 @@ Frontend chưa gọi nhóm này; cột response nêu điểm phải chú ý khi 
 
 | Endpoint | Request | Response | Mã lỗi | Quyền | Lọc tầng | KL | Backend |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `POST /floors` | `code,name,description` | FloorResponse | `FLOORS_DUPLICATE_CODE` | A | – | Có | `FloorsController.cs:65` |
-| `PUT /floors/{floorCode}` | `backgroundImagePath` là đường dẫn; chưa có tải ảnh | – | `MAP_NOT_PUBLISHED` | A | – | Lệch | `FloorsController.cs:82` |
-| `DELETE /floors/{floorCode}` | | | `FLOOR_IN_USE` | A | – | **Thiếu** | – |
-| `POST /floors/{floorCode}/map-versions` | JSON ≤ 2 MB | trả lỗi D1, vị trí bị ảnh hưởng D2 | chỉ có `title` | A | – | Có | `MapsController.cs:35` |
-| `GET /floors/{floorCode}/map-versions` | phân trang | – | – | A | – | Có | `MapsController.cs:21` |
-| `POST /floors/{floorCode}/map-versions/{versionId}/publish` | = | = | 409 kèm mã vị trí, không có `type` | A | – | Có | `MapsController.cs:105` |
-| `PATCH /floors/{floorCode}/edges/{edgeId}` | GUID cạnh, nhưng API bản đồ không trả cạnh | 204 | – | A | – | Lệch | `MapsController.cs:144` |
-| `POST /floors/{floorCode}/maintenance` | = | fallback và lịch chưa xét chế độ bảo trì tầng | – | A | – | Lệch | `MapsController.cs:177` |
-| `POST /locations` | thêm khối chargingStation | – | `LOCATIONS_*` | A | – | Có | `LocationsController.cs:41` |
-| `PUT /locations/{code}` | không đổi tầng; số cổng sửa ở API trạm | – | – | A | – | Lệch nhẹ | `LocationsController.cs:64` |
-| `PATCH /locations/{code}/status` | = | 409 kèm `references` | `LOCATIONS_IN_USE` | A | – | Có | `LocationsController.cs:84` |
-| `DELETE /locations/{code}` | | | `LOCATION_IN_USE` | A | – | **Thiếu** | – |
-| `GET /charging-stations` | phân trang | id GUID, robot GUID kèm mã | – | * | có | Có | `ChargingStationsController.cs:17` |
-| `PATCH /charging-stations/{code}` | = | – | `CHARGING_STATIONS_CAPACITY_IN_USE` | A | – | Có | `ChargingStationsController.cs:32` |
+| `POST /floors` | `code,name,description,copyFrom` | `{floor, copied}` | `FLOOR_DUPLICATE_NAME/CODE` | A | – | Có (7a) | `FloorsController.cs` |
+| `PUT /floors/{floorCode}` | `name,description,background` (data URL) | `{floor, changed}` | `PAYLOAD_TOO_LARGE`, `MAP_NOT_PUBLISHED` | A | – | Có (7a), ảnh > 500 ký tự cần 027 | `FloorsController.cs` |
+| `DELETE /floors/{floorCode}` | | 204 | `FLOOR_IN_USE` + `references` | A | – | Có (7a) | `FloorsController.cs` |
+| `POST /floors/{floorCode}/map-versions` | multipart `file` | `{version, warnings, affectedLocations}` | `MAP_INVALID` + `errors` | A | – | Có (7a) | `MapsController.cs` |
+| `GET /floors/{floorCode}/map-versions` | | `{items}` | – | A | – | Có (7a) | `MapsController.cs` |
+| `POST /floors/{floorCode}/map-versions/{versionNo}/publish` | số bản | bản đã phát hành | `MAP_VERSION_NOT_DRAFT`, `MAP_NODE_IN_USE`, `MAP_WORLD_MISMATCH` | A | – | Có (7a) | `MapsController.cs` |
+| `PATCH /floors/{floorCode}/edges/{edgeCode}` | mã `from~to`, `{blocked, reason}` | `{code, blocked, reason}` | `NOT_FOUND` | A | – | Có (7a) | `MapsController.cs` |
+| `POST /floors/{floorCode}/maintenance` | `{enabled}` | `{floor, operationMode, activeTripCount}`; kế hoạch, lịch, sự cố đều xét | – | A | – | Có (7a) | `MapsController.cs` |
+| `POST /locations` | `x,y` px hoặc `mapNodeCode`, `ports` | vị trí | `LOCATION_DUPLICATE_*`, `MAP_NODE_NOT_FOUND` | A | – | Có (7a) | `LocationsController.cs` |
+| `PUT /locations/{code}` | tên, loại, toạ độ, `ports` | `{location, changed}` | `LOCATION_IN_USE`, `CHARGING_STATIONS_CAPACITY_IN_USE` | A | – | Có (7a) | `LocationsController.cs` |
+| `PATCH /locations/{code}/status` | = | 409 kèm `references` | `LOCATION_IN_USE` | A | – | Có (7a), web không dùng | `LocationsController.cs` |
+| `DELETE /locations/{code}` | | 204 | `LOCATION_IN_USE` + `references` | A | – | Có (7a) | `LocationsController.cs` |
+| `GET /charging-stations` | | `{items}` mã công khai | – | * | có | Có (7a) | `ChargingStationsController.cs` |
+| `PATCH /charging-stations/{code}` | `{capacity}` 1–8 | trạm | `CHARGING_STATIONS_CAPACITY_IN_USE` | A | – | Có (7a) | `ChargingStationsController.cs` |
 | `PUT /robot-types/{type}` | = | docs/02: ngăn × tải ≤ tải trọng; luật trong service chưa kiểm | `ROBOT_TYPES_SLOTS_IN_USE` | A | – | Có | `RobotTypesController.cs:35` |
 | `GET /robots/{id}` | **chỉ GUID**, mà `GET /robots` trả mã | DTO nội bộ | `ROBOTS_NOT_FOUND` | * | có | Lệch | `RobotsController.cs:71` |
 | `GET /robots/{id}/history` | GUID | – | – | * | có | Lệch | `RobotsController.cs:155` |
@@ -1018,21 +1018,88 @@ Test: backend 204/204 (thêm `ScheduleAndCommandTests`, sửa `IncidentTests`, `
 tới SC-131 và E1 của lịch 07:14, file bệnh viện mới từ kịch bản FILE, một yêu cầu đặt lại mật khẩu của Operator2, outbox, nhật ký,
 telemetry. Lịch "Lau hành lang F2 09:12" đã trả về giờ 09:12. Cuối phiên (đã duyệt): pin cả 9 robot đặt 100, tất cả AVAILABLE.
 
+### 3.18 Kết quả giai đoạn 7, phiên 7a: SC-03 Tầng & bản đồ, SC-04 Vị trí, SC-18 Trạm sạc (06/12/2026, database Local)
+
+Chỉ chạy trên database cục bộ (`dev-up.ps1 -Db Local -Webots F2`). Script mới `027_map_background_image.sql` (ảnh nền thành
+`text`) chạy trên Local sau khi được duyệt; CHƯA chạy trên bản thử và database chung. Hợp đồng MQTT nâng **v1.0** ở cả hai repo (`path`, `returnPath` trong `order`
+và lệnh RETURN `addStop`). Ba màn chuyển sang kiểu A, giữ giao diện và câu chữ của engine; SC-03 có thêm khối "Bản đồ dẫn đường".
+
+**Quyết định của phiên:**
+- Mỗi thẻ tầng ở SC-03 có khối "Bản đồ dẫn đường": tải file JSON (mét) thành bản nháp, tải bản đang dùng, lịch sử, phát hành,
+  danh sách đoạn đường có nút Khoá/Mở (kèm lý do), nút Bảo trì tầng.
+- Phát hành từ chối bản làm mất điểm của vị trí đang dùng (`MAP_NODE_IN_USE`) hoặc đổi kích thước tầng, dời điểm đã có quá 0,05 m
+  (`MAP_WORLD_MISMATCH`): world Webots dựng theo bản đang dùng. Được thêm điểm mới, kèm cảnh báo. Phát hành xong
+  `RobotLiveCatalog` nạp lại và hub gửi `map.changed`.
+- Backend gửi `path` (trạm nhà → các điểm dừng) và `returnPath` (điểm cuối → trạm nhà) theo đồ thị đã bỏ cạnh khoá; robot Webots đi
+  theo đó. Điểm không còn đường tới: nhiệm vụ ở lại hàng chờ (kế hoạch), lịch báo `MAP_NO_ROUTE`.
+- Bảo trì tầng (`DRAINING`, `MAINTENANCE`): kế hoạch, lịch, giao lại khi sự cố đều không phát chuyến mới (`FLOOR_MAINTENANCE`).
+  `DRAINING` hết chuyến chạy thì đọc ra `MAINTENANCE`.
+- SC-04 ở real mode: bấm lên bản đồ gửi `x, y` (px); backend gắn vào điểm STOP/CHARGER còn trống gần nhất (≤ 3 m) của bản đồ
+  đang dùng. Không có thì `MAP_NODE_NOT_FOUND`. Bản đồ seed không có điểm trống: muốn thêm điểm phải tải và phát hành bản có điểm mới.
+- Xoá tầng, xoá vị trí là xoá mềm (`IsActive = false`), lịch định kỳ của tầng xoá theo như engine (docs/02 nói chặn).
+- `GET /locations` cho Admin thêm `usedBy` (locUse) và `blockers` (locBlockers) để hộp xoá hiện lý do chặn ngay như engine.
+
+**Chạy thật (Webots F2, Local, API gọi bằng Admin12345 qua script, web bằng Operator1):**
+
+| Việc | Kết quả |
+| --- | --- |
+| Thêm tầng trùng tên, mã sai, mã trùng | 409 `FLOOR_DUPLICATE_NAME` "Đã có tầng trùng tên"; 400 "Mã tầng gồm 1 đến 8 ký tự…"; 409 "Mã tầng đã tồn tại" |
+| Thêm F4 chép từ F2 | 201, `copied` 25, bản đồ 37 điểm 36 đoạn, `sizeM` 102 × 44 |
+| Sửa không đổi, đổi tên, ảnh nền không phải ảnh, ảnh 1 × 1, gỡ ảnh | `changed` false; true; 400 "Chỉ nhận file ảnh (PNG, JPG, SVG)"; `hasBackground` true; false |
+| Tải file có đoạn trỏ tới điểm không có | 400 `MAP_INVALID` "Đoạn F4-PHARM → NOPE trỏ tới điểm không có." |
+| Tải file thêm điểm F4-NEW1, phát hành, phát hành lại | bản 2, cảnh báo điểm mới; 200; 409 `MAP_VERSION_NOT_DRAFT` |
+| Bản dời F4-WARD-A 1 m; bản đổi mã F4-WARD-B | 409 `MAP_WORLD_MISMATCH`; cảnh báo D2 rồi 409 `MAP_NODE_IN_USE` |
+| Khoá, mở `F4-PHARM~J:F4-PHARM`; cạnh không có | 200 kèm lý do; 200; 404 "Không có đoạn đường này trên bản đồ đang dùng" |
+| Thêm vị trí gần F4-NEW1; chỗ không có điểm; trùng tên | 201, gắn vào điểm (270, 180); 400 `MAP_NODE_NOT_FOUND`; 409 `LOCATION_DUPLICATE_NAME` |
+| Sửa thành trạm sạc 9 cổng, 2 cổng, gửi lại | 400 "Số cổng sạc phải từ 1 đến 8"; `changed` true; `changed` false |
+| Xoá F2-CS-PH; xoá F4-P50 | 409 `LOCATION_IN_USE` "là trạm của MED-01; là trạm của MED-02"; 204 |
+| `PATCH /charging-stations/F2-CS-PH` capacity 0 | 400 "Số cổng sạc phải từ 1 đến 8" |
+| Xoá F2; xoá F4 | 409 `FLOOR_IN_USE` "Còn 5 robot…", "Còn 2 nhiệm vụ…"; 204 |
+| Bảo trì F2, Operator1 phát kế hoạch trên web | Toast "Tầng đang bảo trì, chưa phát chuyến mới", kế hoạch giữ nguyên |
+| Tắt bảo trì, khoá `F2-ICU~J:F2-ICU`, Lập lại | Đơn tới Hồi sức tích cực (NV-1054) vào "Chờ chuyến sau"; chuyến tới Khoa Tim mạch vẫn lập |
+| Phát L-145 | `order` có `path` 16 điểm, `returnPath` 16 điểm, không qua `F2-ICU`; MED-01 chạy CH-135 trên Webots, bản đồ trực tiếp đúng |
+| SC-18 trên web Operator1 | 4 trạm F2, 5 robot, số cổng đúng |
+| Sau 027: ảnh nền F2 400 022 ký tự, rồi gỡ | 200, `GET map` trả đủ 400 022 ký tự; gỡ xong `hasBackground` false |
+
+Cùng thao tác trên web với `VITE_USE_MOCK=true` (Admin12345, Operator1, Supervisor1) cho cùng câu thông báo và cùng kết quả: thêm,
+sửa, xoá tầng, ảnh nền (kiểm loại, cỡ, gỡ), tải bản đồ lỗi D1, D2, dời điểm, phát hành, khoá và mở cạnh, bảo trì F2 chặn phát
+chuyến, thêm điểm bằng bấm bản đồ, đổi thành trạm sạc, số cổng ngoài 1–8, hộp xoá có danh sách chặn, SC-18 với cả ba vai trò.
+
+Test: backend 211/211 (thêm `FloorMapAdminTests`, sửa `CatalogTests`); AI 63/63; frontend build, lint sạch.
+
+**Mock khác backend (chấp nhận, đã chốt):**
+- Khoá cạnh, bản đồ phát hành chỉ được lưu và hiện lại; engine vẫn tìm đường bằng `graphOf`. Bản đồ mock là đồ thị engine
+  (100 × 44 m), backend là bản seed (102 × 44 m). Cảnh báo "điểm mới" của mock so với đồ thị engine, không với bản đang dùng.
+- Mock thêm điểm ở bất cứ đâu; backend cần điểm STOP/CHARGER trống trong bản đồ đang dùng.
+- Mã tầng đã xoá dùng lại được ở mock, backend thì không (xoá mềm, mã còn trong bảng).
+- Giờ tải bản đồ ở mock là "HH:mm" của đồng hồ mô phỏng; backend là "dd/MM HH:mm". Bản 1 của mock không có giờ.
+- Tự phát kế hoạch (auto-release) của mock chưa xét bảo trì tầng.
+- Thứ tự trạm ở SC-18: mock theo thứ tự vị trí, backend theo mã. Tên trạm trong database Local có tiền tố "F2 – ".
+
+**Chưa kiểm:**
+- Thao tác Admin trên web real mode: Chrome chỉ có phiên Operator1, Claude không nhập mật khẩu; phần Admin kiểm qua API cùng
+  backend và trên web mock. SignalR `map.changed` chỉ có test xUnit và mock.
+- Robot Webots đi đường vòng khi khoá cạnh: đồ thị F2 là một hành lang thẳng nên không có đường vòng; chỉ kiểm được nhánh bị khoá
+  bị loại và `path` đúng (test xUnit kiểm đường đổi). `addStop` có `path` trên Webots (chỉ test). F3.
+- Lý do của đơn "Chờ chuyến sau" khi không có đường vẫn là câu chung của engine (`PlanView.jsx`), chưa nói rõ là do cạnh khoá.
+
+**Dữ liệu test để lại trong Local:** tầng F4 (đã xoá mềm) cùng 25 vị trí, 4 phiên bản bản đồ và vị trí F4-P50 (xoá mềm); kế hoạch
+L-145 và chuyến CH-135 (MED-01, NV-1056); nhật ký Admin (tầng, bản đồ, cạnh, bảo trì). Cạnh `F2-ICU~J:F2-ICU` đã mở lại, F2 `NORMAL`.
+
 ### 3.17 Việc còn lại cho Giai đoạn 7
 
 **15 màn kiểu B** (đọc thẳng mô phỏng qua `useSim`, phải chuyển sang kiểu A):
 
 | Nhóm | Màn | File |
 | --- | --- | --- |
-| Admin | SC-03 Tầng, SC-04 Vị trí, SC-05 Robot, SC-06 Luật, SC-08 Danh mục hàng, SC-07 Nhật ký, Tin nhắn MQTT | `features/admin/pages/FloorsPage`, `LocationsPage`, `RobotsPage`, `ConfigPage`, `ItemsPage`, `LogsPage`, `MqttPage` |
-| Operator | SC-14 Chi tiết robot, SC-15 Lịch định kỳ, SC-18 Trạm sạc, SC-19 Lịch sử nhiệm vụ | `features/robots/pages/RobotDetailPage`, `schedules/pages/SchedulesPage`, `charging/pages/ChargingPage`, `history/pages/TaskHistoryPage` |
+| Admin | ~~SC-03 Tầng, SC-04 Vị trí~~ (xong 7a), SC-05 Robot, SC-06 Luật, SC-08 Danh mục hàng, SC-07 Nhật ký, Tin nhắn MQTT | `features/admin/pages/RobotsPage`, `ConfigPage`, `ItemsPage`, `LogsPage`, `MqttPage` |
+| Operator | SC-14 Chi tiết robot, SC-15 Lịch định kỳ, ~~SC-18 Trạm sạc~~ (xong 7a, còn `charging-sessions`), SC-19 Lịch sử nhiệm vụ | `features/robots/pages/RobotDetailPage`, `schedules/pages/SchedulesPage`, `charging/pages/ChargingPage`, `history/pages/TaskHistoryPage` |
 | Supervisor | SC-20 Tổng quan, SC-21 Báo cáo vận hành, SC-22 Lịch sử điều phối, SC-23 Hiệu suất robot | `features/supervisor/pages/DashboardPage`, `OperationsReportPage`, `DispatchHistoryPage`, `RobotPerformancePage` |
 
-**45 API** cho các màn này: bảng 1.8. Còn **thiếu 4** (`DELETE /floors/{code}`, `DELETE /locations/{code}`,
-`GET /reports/robot-performance`, `GET /dev/mqtt-messages`); **lệch cần sửa trước khi nối:** `/robots/{id}…` nhận GUID thay vì mã
+**45 API** cho các màn này: bảng 1.8. Còn **thiếu 2** (`GET /reports/robot-performance`, `GET /dev/mqtt-messages`;
+`DELETE /floors/{code}`, `DELETE /locations/{code}` đã thêm ở 7a); **lệch cần sửa trước khi nối:** `/robots/{id}…` nhận GUID thay vì mã
 robot (vi phạm quy ước mã công khai), `suspend`/`resume`/`maintenance`/`back-to-service` chưa gửi MQTT, `PUT /config` khác tên trường
-`GET /config`, `POST`/`PUT /schedules` khác docs/02 và 400 không có mã, `PATCH /floors/{f}/edges/{id}` dùng GUID cạnh không có trong API
-bản đồ, chế độ bảo trì tầng chưa được kế hoạch và lịch xét. `charge` và `run` lịch đã hết hỏng (6c).
+`GET /config`, `POST`/`PUT /schedules` khác docs/02 và 400 không có mã. (Cạnh dùng GUID và bảo trì tầng chưa được xét: đã sửa ở 7a.) `charge` và `run` lịch đã hết hỏng (6c).
 
 Việc khác còn mở: WRONG_SLOT, CONGESTION, WRONG_WAY, NO_ROUTE, MEET chưa có từ Webots; robot tránh nhau (B7); điểm chờ hàng chờ
 cập nhật theo giờ và báo quá hạn (docs/05 mục 6); `rmms/v1/+/alert`; lưu 80 tin MQTT; các mục docs/05 mục 9 cần chốt với nhóm.
@@ -1041,10 +1108,10 @@ cập nhật theo giờ và báo quá hạn (docs/05 mục 6); `rmms/v1/+/alert`
 
 | Database | Chưa chạy |
 | --- | --- |
-| Bản thử Supabase (`DefaultConnection`) | 026 |
-| Database chung (`SharedConnection`, chỉ đọc với Claude) | 016, 017, 018, 019, 020, 021, 022, 023, 024, 025, 026 (và Seeder không chạy) |
+| Bản thử Supabase (`DefaultConnection`) | 026, 027 |
+| Database chung (`SharedConnection`, chỉ đọc với Claude) | 016, 017, 018, 019, 020, 021, 022, 023, 024, 025, 026, 027 (và Seeder không chạy) |
 
-Code nhánh hiện tại cần 016–021, 023–026: chạy script trước khi triển khai code lên database nào.
+Code nhánh hiện tại cần 016–021, 023–027: chạy script trước khi triển khai code lên database nào.
 
 ## 4. AI scheduler
 

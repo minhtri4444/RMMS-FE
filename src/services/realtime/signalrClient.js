@@ -16,6 +16,7 @@ const KEYS = {
   'import.received': ['hospitalFiles'],
   'event.logged': ['events'],
   'passwordReset.requested': ['users'],
+  'map.changed': ['floors', 'map', 'locations', 'charging'],
 }
 const ALL_KEYS = [...new Set(Object.values(KEYS).flat()), 'imports']
 
