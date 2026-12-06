@@ -225,3 +225,202 @@ export function EdgeLockModal({ floor, edge, onClose }) {
     </Modal>
   )
 }
+
+const RPFX = { MED_CART: 'MED', SUPPLY_CART: 'SUP', WASTE_CART: 'WASTE', CLEAN_BOT: 'CLEAN' }
+// nextRobotId() của engine: mã kế tiếp chưa dùng (kể cả mã của robot đã xoá)
+function nextRobotId(type, taken) {
+  const p = RPFX[type] || String(type).split('_')[0]
+  let n = 1
+  let id
+  do id = `${p}-${String(n++).padStart(2, '0')}`
+  while (taken.has(id))
+  return id
+}
+
+// robotModal() của engine. Robot đã có lịch sử (không nằm trong fresh) thì không đổi loại và tầng (BR-29).
+export function RobotModal({ robot, fresh = true, taken, floors, types, locations, onClose }) {
+  const run = useCommand()
+  const edit = !!robot
+  const [form, setForm] = useState(() => {
+    if (edit) return { id: robot.id, type: robot.type, floor: robot.floor, home: robot.home, note: robot.note || '' }
+    const type = 'MED_CART'
+    const id = nextRobotId(type, taken)
+    return { id, auto: id, type, floor: floors[0]?.code || '', home: '', note: '' }
+  })
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const T = types.find((t) => t.code === form.type) || {}
+  const homes = locations.filter((l) => l.floor === form.floor && l.kind === T.homeKind)
+  const home = homes.some((h) => h.code === form.home) ? form.home : homes[0]?.code || ''
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+  const setType = (e) => {
+    const type = e.target.value
+    setForm((f) => {
+      if (edit || type === f.type) return { ...f, type }
+      const auto = nextRobotId(type, taken)
+      return { ...f, type, auto, id: f.id.trim().toUpperCase() === f.auto ? auto : f.id }
+    })
+  }
+
+  const submit = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      const body = { type: form.type, floor: form.floor, home, note: form.note.trim() }
+      if (edit) await run('robots.update', { id: robot.id, ...body }, { silent: true })
+      else await run('robots.create', { id: form.id, ...body }, { silent: true })
+      onClose()
+    } catch (err) {
+      setError(err.message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title={edit ? `Sửa robot ${robot.id}` : 'Đăng ký robot'} onClose={onClose}>
+      <div className="form">
+        <label className="f">
+          Mã robot{edit ? ' (không đổi, gắn với MQTT topic)' : ''}
+          <input value={form.id} onChange={set('id')} readOnly={edit} maxLength={20} autoComplete="off" />
+        </label>
+        <label className="f">
+          Loại
+          <select value={form.type} onChange={setType} disabled={!fresh}>
+            {types.map((t) => (
+              <option key={t.code} value={t.code}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="f">
+          Tầng
+          <select value={form.floor} onChange={set('floor')} disabled={!fresh}>
+            {floors.map((f) => (
+              <option key={f.code} value={f.code}>
+                {f.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="f">
+          Trạm sạc / nhà
+          <select value={home} onChange={set('home')}>
+            {homes.length ? (
+              homes.map((h) => (
+                <option key={h.code} value={h.code}>
+                  {h.name}
+                </option>
+              ))
+            ) : (
+              <option value="">— chưa có —</option>
+            )}
+          </select>
+        </label>
+        <label className="f">
+          Số ngăn
+          <input value={T.slots || 'Không có ngăn'} readOnly />
+        </label>
+        <label className="f" style={{ gridColumn: '1/-1' }}>
+          Ghi chú (tuỳ chọn)
+          <input value={form.note} onChange={set('note')} maxLength={80} placeholder="VD: Robot dự phòng, thay pin tháng 11" />
+        </label>
+      </div>
+      {edit && !fresh && (
+        <p className="muted" style={hint}>
+          Robot đã có lịch sử vận hành nên không đổi loại và tầng (BR-29). Cần chuyển tầng thì xoá rồi đăng ký lại.
+        </p>
+      )}
+      {!homes.length && (
+        <div className="note warn">
+          Tầng này chưa có điểm “{T.homeLabel}” ({LOCATION_KIND[T.homeKind]}). Thêm điểm đó ở màn Vị trí &amp; điểm dừng trước.
+        </div>
+      )}
+      <p className="muted" style={hint}>
+        Số ngăn lấy theo loại robot, sửa ở màn Loại nhiệm vụ &amp; luật.{edit ? '' : ' Robot mới gửi trạng thái đầu tiên thì chuyển sang Sẵn sàng.'}
+      </p>
+      <ModalFooter error={error} onClose={onClose} onSubmit={submit} submitLabel={edit ? 'Lưu' : 'Đăng ký'} busy={busy} disabled={!homes.length} />
+    </Modal>
+  )
+}
+
+// rtypeModal() của engine: mã loại không đổi; số ngăn × tải mỗi ngăn không vượt tải trọng
+export function RtypeModal({ type: t, onClose }) {
+  const run = useCommand()
+  const [form, setForm] = useState({
+    name: t.name,
+    slots: String(t.slots || 0),
+    speed: String(t.speed),
+    slotKg: String(t.slotKg || 0),
+    payload: String(t.payload),
+    homeLabel: t.homeLabel || '',
+    description: t.description || '',
+  })
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+  const num = (v) => (String(v).trim() === '' ? null : +v)
+
+  const submit = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await run('robotTypes.update', {
+        code: t.code,
+        name: form.name.trim(),
+        slots: t.slots ? num(form.slots) : null,
+        speed: num(form.speed),
+        slotKg: t.slots ? num(form.slotKg) : null,
+        payload: num(form.payload),
+        homeLabel: form.homeLabel.trim(),
+        description: form.description.trim(),
+      }, { silent: true })
+      onClose()
+    } catch (err) {
+      setError(err.message)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title="Sửa loại robot" onClose={onClose}>
+      <p className="muted" style={{ margin: '-8px 0 0', fontSize: 12.5 }}>
+        <span className="mono">{t.code}</span> · mã loại không đổi.
+      </p>
+      <div className="form">
+        <label className="f">
+          Tên hiển thị
+          <input value={form.name} onChange={set('name')} maxLength={40} />
+        </label>
+        <label className="f">
+          Số ngăn chứa hàng{t.slots ? '' : ' (loại này không có ngăn)'}
+          <input type="number" min="1" max="12" value={form.slots} onChange={set('slots')} disabled={!t.slots} />
+        </label>
+        <label className="f">
+          Tốc độ chạy (m/s)
+          <input type="number" min="0.1" max="3" step="0.1" value={form.speed} onChange={set('speed')} />
+        </label>
+        <label className="f">
+          Tải tối đa mỗi ngăn (kg){t.slots ? '' : ' (không có ngăn)'}
+          <input type="number" min="0.5" max="50" step="0.5" value={form.slotKg} onChange={set('slotKg')} disabled={!t.slots} />
+        </label>
+        <label className="f">
+          Tải trọng tối đa ({t.payloadUnit || 'kg'})
+          <input type="number" min="1" max="200" value={form.payload} onChange={set('payload')} />
+        </label>
+        <label className="f">
+          Nơi robot về nghỉ và sạc
+          <input value={form.homeLabel} onChange={set('homeLabel')} maxLength={40} />
+        </label>
+        <label className="f" style={{ gridColumn: '1/-1' }}>
+          Mô tả
+          <input value={form.description} onChange={set('description')} maxLength={100} />
+        </label>
+      </div>
+      <p className="muted" style={hint}>
+        Số ngăn áp dụng cho {t.robotCount} robot đang có loại này (BR-11). Số ngăn × tải mỗi ngăn không vượt tải trọng. Robot khác loại không thay nhau (BR-13).
+      </p>
+      <ModalFooter error={error} onClose={onClose} onSubmit={submit} submitLabel="Lưu" busy={busy} />
+    </Modal>
+  )
+}

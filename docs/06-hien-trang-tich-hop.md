@@ -176,17 +176,17 @@ Frontend chưa gọi nhóm này; cột response nêu điểm phải chú ý khi 
 | `DELETE /locations/{code}` | | 204 | `LOCATION_IN_USE` + `references` | A | – | Có (7a) | `LocationsController.cs` |
 | `GET /charging-stations` | | `{items}` mã công khai | – | * | có | Có (7a) | `ChargingStationsController.cs` |
 | `PATCH /charging-stations/{code}` | `{capacity}` 1–8 | trạm | `CHARGING_STATIONS_CAPACITY_IN_USE` | A | – | Có (7a) | `ChargingStationsController.cs` |
-| `PUT /robot-types/{type}` | = | docs/02: ngăn × tải ≤ tải trọng; luật trong service chưa kiểm | `ROBOT_TYPES_SLOTS_IN_USE` | A | – | Có | `RobotTypesController.cs:35` |
-| `GET /robots/{id}` | **chỉ GUID**, mà `GET /robots` trả mã | DTO nội bộ | `ROBOTS_NOT_FOUND` | * | có | Lệch | `RobotsController.cs:71` |
-| `GET /robots/{id}/history` | GUID | – | – | * | có | Lệch | `RobotsController.cs:155` |
-| `POST /robots` | không có ghi chú | 201 | `ROBOTS_*` | A | – | Lệch | `RobotsController.cs:191` |
-| `PUT /robots/{id}` | GUID; không có cột ghi chú | – | – | A | – | Lệch | `RobotsController.cs:256` |
-| `DELETE /robots/{id}` | GUID | 204 | `ROBOTS_ON_ACTIVE_TRIP` | A | – | Lệch nhẹ | `RobotsController.cs:307` |
-| `POST /robots/{id}/suspend` | GUID | 204, không gửi MQTT | `ROBOTS_ALREADY_SUSPENDED` | O,A | có | Lệch | `RobotsController.cs:341` |
-| `POST /robots/{id}/resume` | GUID | 204, không gửi MQTT | `ROBOTS_NOT_SUSPENDED` | O,A | có | Lệch | `RobotsController.cs:376` |
-| `POST /robots/{id}/charge` | GUID | **A11** | `ROBOTS_NOT_AVAILABLE` | O | có | Lệch (hỏng) | `RobotsController.cs:413` |
-| `POST /robots/{id}/maintenance` | GUID | 204, không gửi MQTT | `ROBOTS_ON_ACTIVE_TRIP` | O | có | Lệch | `RobotsController.cs:460` |
-| `POST /robots/{id}/back-to-service` | GUID | 204, không gửi MQTT | `ROBOTS_NOT_IN_MAINTENANCE` | O | có | Lệch | `RobotsController.cs:501` |
+| `PUT /robot-types/{type}` | tên, nhãn nơi về, tốc độ, ngăn, tải | `{type, changed}`; ngăn × tải ≤ tải trọng, mặt hàng ≤ tải ngăn | `ROBOT_TYPES_*` | A | – | Có (7b), cần 028 | `RobotTypesController.cs` |
+| `GET /robots/{code}` | mã robot | robot + ngăn, chuyến, sự kiện, `today`, `blockers` | `ROBOTS_NOT_FOUND` | O,S,A | có | Có (7b) | `RobotsController.cs` |
+| `GET /robots/{code}/history` | `from`, `to` | `trips, incidents, charges` | – | O,S,A | có | Có (7b) | `RobotsController.cs` |
+| `POST /robots` | `id, type, floor, home, note` | 201 `{robot}`, "Chờ kết nối" | `ROBOTS_DUPLICATE_CODE`, `ROBOTS_CODE_RETIRED`, `ROBOTS_HOME_INVALID` | A | – | Có (7b) | `RobotsController.cs` |
+| `PUT /robots/{code}` | `type, floor, home, note` | `{robot, changed}`; loại, tầng chỉ đổi khi chưa có lịch sử | `ROBOTS_HAS_HISTORY` | A | – | Có (7b) | `RobotsController.cs` |
+| `DELETE /robots/{code}` | | 204, xoá mềm | `ROBOTS_IN_USE` + `references` | A | – | Có (7b) | `RobotsController.cs` |
+| `POST /robots/{code}/suspend` | | `{robot, pending}`, MQTT `SUSPEND` | `ROBOTS_ALREADY_SUSPENDED`, `ROBOTS_IN_MAINTENANCE`, `ROBOTS_OPEN_INCIDENT` | O,A | có | Có (7b), cần 028 | `RobotsController.cs` |
+| `POST /robots/{code}/resume` | | `{robot}`, MQTT `ACTIVATE` | `ROBOTS_NOT_SUSPENDED` | O,A | có | Có (7b), cần 028 | `RobotsController.cs` |
+| `POST /robots/{code}/charge` | | `{robot}`, MQTT `CHARGE` (đang bảo trì: `ACTIVATE` trước) | `ROBOTS_SUSPENDED`, `ROBOTS_NOT_AVAILABLE` | O | có | Có (7b) | `RobotsController.cs` |
+| `POST /robots/{code}/maintenance` | | `{robot}`, MQTT `MAINTENANCE` | `ROBOTS_ON_ACTIVE_TRIP`, `ROBOTS_ALREADY_IN_MAINTENANCE` | O | có | Có (7b) | `RobotsController.cs` |
+| `POST /robots/{code}/back-to-service` | | `{robot}`, MQTT `ACTIVATE` | `ROBOTS_NOT_IN_MAINTENANCE`, `ROBOTS_OFFLINE` | O | có | Có (7b), cần 028 | `RobotsController.cs` |
 | `POST /items` | `capacityLimitReason` ≤ 20 ký tự | – | `ITEMS_CAPACITY_INVALID` | A | – | Lệch nhẹ | `ItemsController.cs:28` |
 | `PUT /items/{code}` | như trên | – | – | A | – | Lệch nhẹ | `ItemsController.cs:47` |
 | `PATCH /items/{code}/status` | = | – | – | A | – | Có | `ItemsController.cs:68` |
@@ -208,7 +208,7 @@ Frontend chưa gọi nhóm này; cột response nêu điểm phải chú ý khi 
 | `GET /logs/export` | = | csv | `LOG_EXPORT_LIMIT_EXCEEDED` | S,A | – | Có | `LogsController.cs:25` |
 | `GET /dev/mqtt-messages` | | 80 tin | | A | | **Thiếu** | – |
 
-Có ở backend, không có trong docs/02: `POST /robots/{id}/commands` (STOP, RESUME), `GET /health/database`, và `WeatherForecast` mẫu nên xoá.
+Có ở backend, không có trong docs/02: `POST /robots/{code}/commands` (STOP, RESUME; theo mã từ 7b), `GET /health/database`, và `WeatherForecast` mẫu nên xoá.
 
 ### 1.9 SignalR `/hubs/ops`
 
@@ -1086,20 +1086,86 @@ Test: backend 211/211 (thêm `FloorMapAdminTests`, sửa `CatalogTests`); AI 63/
 **Dữ liệu test để lại trong Local:** tầng F4 (đã xoá mềm) cùng 25 vị trí, 4 phiên bản bản đồ và vị trí F4-P50 (xoá mềm); kế hoạch
 L-145 và chuyến CH-135 (MED-01, NV-1056); nhật ký Admin (tầng, bản đồ, cạnh, bảo trì). Cạnh `F2-ICU~J:F2-ICU` đã mở lại, F2 `NORMAL`.
 
+### 3.19 Kết quả giai đoạn 7, phiên 7b: SC-05 Robot & loại robot, SC-14 Chi tiết robot (06/12/2026, database Local)
+
+Chỉ chạy trên database cục bộ (`dev-up.ps1 -Db Local -Webots F2`). Script mới `028_robot_type_home_label_mode_commands.sql`
+(cột `RobotTypes.HomeLabel`, lệnh outbox `SUSPEND`, `ACTIVATE`) chạy trên Local sau khi được duyệt; CHƯA chạy trên bản thử và database
+chung. Hợp đồng MQTT nâng **v1.1** ở cả hai repo (lệnh `SUSPEND`, `ACTIVATE`, `MAINTENANCE`; INIT có `mode`). Hai màn chuyển sang
+kiểu A, giữ giao diện và câu chữ của engine.
+
+**Quyết định của phiên:**
+- Route robot theo mã công khai (`/robots/MED-01…`), không còn GUID. Lỗi là ProblemDetails với câu của engine (`saveRobot`,
+  `saveRtype`, `suspendRobot`, `retireRobot`, `rCharge/rMaint/rBack`).
+- Vòng đời gửi lệnh xuống robot qua outbox: tạm ngưng → `SUSPEND` (robot đang làm việc thì chờ về trạm, `pending: true`), kích hoạt
+  lại và đưa về hoạt động → `ACTIVATE`, bảo trì → `MAINTENANCE` (dừng tại chỗ, đóng phiên sạc). INIT mang `mode`
+  (ACTIVE/SUSPENDED/MAINTENANCE); `rmms_robot.py` bỏ qua `order` khi không ở ACTIVE.
+- "Gửi đi sạc" robot đang bảo trì: giống engine, robot ra khỏi bảo trì (`ACTIVATE`) rồi đi sạc (`CHARGE`), cùng một transaction.
+- Robot mới là INACTIVE + `AwaitingFirstConnection`, hiện "Chờ kết nối" (không phải "Mất kết nối") đến khi gửi trạng thái đầu
+  tiên. Robot không có trong world Webots giữ nguyên trạng thái này, Webots không bị ảnh hưởng.
+- Loại robot: số ngăn × tải mỗi ngăn ≤ tải trọng; mỗi mặt hàng đang dùng: sức chứa mỗi ngăn × kg ≤ tải mỗi ngăn. Mã loại không đổi.
+- Xoá robot là xoá mềm; Admin thấy bảng "Robot đã xoá" (mã, loại, tầng, giờ, người xoá). Mã đã xoá không dùng lại được.
+- `GET /robots/{code}` có `blockers` (robotBlockers) để hộp xoá hiện lý do chặn ngay như engine; `today` tính ở backend, chưa có
+  thành phần "sẵn sàng" (avail) trong điểm.
+- Khối "Giả lập" ở SC-14 chỉ hiện khi `VITE_USE_MOCK=true` (`POST /dev/robots/{id}/simulate` chỉ có ở mock).
+- Mọi thay đổi robot, loại robot đẩy SignalR `robot.updated` ngay và `robots.changed` (mọi tầng); frontend nạp lại.
+- Tạm ngưng robot đang bảo trì bị từ chối (`ROBOTS_IN_MAINTENANCE`) ở cả backend và mock; engine cho phép.
+- `RobotService`, `RobotTypeService.UpdateAsync` cũ giữ lại cho tool trong `database/tools`, controller không gọi nữa.
+
+**Chạy thật (Webots F2, Local; web bằng Admin12345 do người dùng đăng nhập; SC-14 gọi API bằng Operator1 qua script):**
+
+| Việc | Kết quả |
+| --- | --- |
+| Khởi động | 5 robot F2 nhận INIT có `"mode":"ACTIVE"`; robot F3 "Mất kết nối" (không mở world F3) |
+| Đăng ký MED-09 (không có trong world) trên web | Dòng mới "Chờ kết nối", sau 15 giây vẫn vậy; Webots chạy bình thường |
+| Tạm ngưng, kích hoạt lại MED-01 trên web | Toast "MED-01 đã tạm ngưng, không nhận việc mới"; `SUSPEND`, `ACTIVATE` đều có `COMMAND_DONE` |
+| Sửa MED_CART 6 kg/ngăn; 4 kg/ngăn | "4 ngăn × 6 kg = 24 kg, vượt tải trọng 20 kg…"; "NaCl 0,9% 500 ml: 8 chai × 0,55 kg = 4,4 kg, vượt 4 kg mỗi ngăn…" (chỉ trong hộp thoại) |
+| Sửa SUP-01 (có lịch sử): đổi, xoá ghi chú | Loại, tầng bị khoá; "Đã lưu SUP-01", ghi chú hiện dưới mã rồi mất |
+| Xoá MED-09 | Chuyển sang "Robot đã xoá (1)", người xoá là tên Admin |
+| Operator1: chi tiết MED-02 | `typeName`, `slotKg`, `today` (3 nhiệm vụ, điểm 100), `blockers` rỗng, `lastSeenSeconds` 1 |
+| Bảo trì MED-02 hai lần; đưa về; gửi sạc | 200; 409 "MED-02 đang bảo trì"; 200; 200 — MQTT `MAINTENANCE`, `ACTIVATE`, `CHARGE` đều `COMMAND_DONE` |
+| Bảo trì rồi gửi sạc MED-01 | `MAINTENANCE`, rồi `ACTIVATE` + `CHARGE`, đều `COMMAND_DONE` |
+| Operator1 bảo trì MED-03 (F3) | 403 `FLOOR_FORBIDDEN` |
+| Operator1 tạm ngưng MED-02 đang về trạm; WASTE-01 rảnh | `pending: true`; `suspended` và tab Admin tự đổi "Tạm ngưng" (SignalR), bấm "Kích hoạt lại" về "Sẵn sàng" |
+| Lịch sử MED-02 | 9 chuyến, 9 sự cố, 5 phiên sạc |
+
+Cùng thao tác trên web với `VITE_USE_MOCK=true` (Admin, Operator tầng 2, Supervisor) cho cùng câu và cùng kết quả: đăng ký (tự
+đánh lại mã khi đổi loại, mã sai, mã đã xoá), "Chờ kết nối" rồi "Sẵn sàng", sửa (khoá loại, tầng khi đã có lịch sử), tạm ngưng,
+kích hoạt lại, xoá (CLEAN-01 đang chạy bị chặn ngay trong hộp, WASTE-02 vào bảng đã xoá), hai luật loại robot, SC-14 gửi bảo
+trì, đưa về, gửi sạc, Giả lập (ngắt, kết nối lại, báo lỗi), mở SC-14 từ Bản đồ trực tiếp và Hiệu suất robot (kiểu B).
+
+Test: backend 217/217 (thêm `RobotAdminTests` 6 test, sửa URL trong `IncidentTests`, `TripTests`); AI 63/63; `rmms_robot.py`
+py_compile; frontend build, lint sạch. `FloorMapAdminTests.A_new_map_keeps_the_webots_world_and_the_locations` thỉnh thoảng trả
+409 ở bước phát hành (có lần lỗi khi chạy riêng lớp đó), không liên quan code robot; lần chạy cuối đạt.
+
+**Mock khác backend (chấp nhận):**
+- Lịch sử robot ở mock dạng rút gọn, `charges` luôn rỗng.
+- Gửi sạc robot đang báo lỗi (ERROR): engine cho phép, backend vẫn trả 409 `ROBOTS_NOT_AVAILABLE` (xử lý qua sự cố).
+- Gửi sạc robot đã đứng ở trạm nhà: mock hiện "Về trạm" rồi "Đang sạc"; real lúc thử hiện "Sẵn sàng" (Webots báo IDLE khi đã ở
+  trạm, pin 95 %). Chưa tìm hiểu thêm, thuộc phần đồng bộ sạc (6b).
+- Admin không mở được SC-14 (về màn Tầng), giống mock.
+
+**Chưa kiểm:**
+- SC-14 trên web real mode: các lệnh gọi API bằng Operator1 qua script (mật khẩu đọc trong tiến trình, không gõ vào trình duyệt);
+  giao diện SC-14 chỉ thử ở mock. Supervisor ở real mode. F3.
+- Lưu loại robot thành công trên real mode (chỉ thử hai lỗi); giảm số ngăn khi robot đang chở (chỉ test xUnit).
+- Robot đã tạm ngưng khi đang chạy: chưa xem Webots làm nốt chuyến rồi dừng (chỉ test xUnit cho `pending`).
+
+**Dữ liệu test để lại trong Local:** MED-09 (đã xoá mềm); phiên sạc của MED-01, MED-02; lệnh outbox và nhật ký Admin, Operator1
+(tạm ngưng, kích hoạt, bảo trì, sạc, sửa SUP-01). MED_CART giữ nguyên 4 ngăn × 5 kg, ghi chú SUP-01 đã xoá.
+
 ### 3.17 Việc còn lại cho Giai đoạn 7
 
 **15 màn kiểu B** (đọc thẳng mô phỏng qua `useSim`, phải chuyển sang kiểu A):
 
 | Nhóm | Màn | File |
 | --- | --- | --- |
-| Admin | ~~SC-03 Tầng, SC-04 Vị trí~~ (xong 7a), SC-05 Robot, SC-06 Luật, SC-08 Danh mục hàng, SC-07 Nhật ký, Tin nhắn MQTT | `features/admin/pages/RobotsPage`, `ConfigPage`, `ItemsPage`, `LogsPage`, `MqttPage` |
-| Operator | SC-14 Chi tiết robot, SC-15 Lịch định kỳ, ~~SC-18 Trạm sạc~~ (xong 7a, còn `charging-sessions`), SC-19 Lịch sử nhiệm vụ | `features/robots/pages/RobotDetailPage`, `schedules/pages/SchedulesPage`, `charging/pages/ChargingPage`, `history/pages/TaskHistoryPage` |
+| Admin | ~~SC-03 Tầng, SC-04 Vị trí~~ (xong 7a), ~~SC-05 Robot~~ (xong 7b), SC-06 Luật, SC-08 Danh mục hàng, SC-07 Nhật ký, Tin nhắn MQTT | `features/admin/pages/ConfigPage`, `ItemsPage`, `LogsPage`, `MqttPage` |
+| Operator | ~~SC-14 Chi tiết robot~~ (xong 7b), SC-15 Lịch định kỳ, ~~SC-18 Trạm sạc~~ (xong 7a, còn `charging-sessions`), SC-19 Lịch sử nhiệm vụ | `features/schedules/pages/SchedulesPage`, `charging/pages/ChargingPage`, `history/pages/TaskHistoryPage` |
 | Supervisor | SC-20 Tổng quan, SC-21 Báo cáo vận hành, SC-22 Lịch sử điều phối, SC-23 Hiệu suất robot | `features/supervisor/pages/DashboardPage`, `OperationsReportPage`, `DispatchHistoryPage`, `RobotPerformancePage` |
 
 **45 API** cho các màn này: bảng 1.8. Còn **thiếu 2** (`GET /reports/robot-performance`, `GET /dev/mqtt-messages`;
-`DELETE /floors/{code}`, `DELETE /locations/{code}` đã thêm ở 7a); **lệch cần sửa trước khi nối:** `/robots/{id}…` nhận GUID thay vì mã
-robot (vi phạm quy ước mã công khai), `suspend`/`resume`/`maintenance`/`back-to-service` chưa gửi MQTT, `PUT /config` khác tên trường
-`GET /config`, `POST`/`PUT /schedules` khác docs/02 và 400 không có mã. (Cạnh dùng GUID và bảo trì tầng chưa được xét: đã sửa ở 7a.) `charge` và `run` lịch đã hết hỏng (6c).
+`DELETE /floors/{code}`, `DELETE /locations/{code}` đã thêm ở 7a); **lệch cần sửa trước khi nối:** `PUT /config` khác tên trường
+`GET /config`, `POST`/`PUT /schedules` khác docs/02 và 400 không có mã. (Cạnh dùng GUID và bảo trì tầng chưa được xét: đã sửa ở 7a. Route robot theo GUID và vòng đời không gửi MQTT: đã sửa ở 7b.) `charge` và `run` lịch đã hết hỏng (6c).
 
 Việc khác còn mở: WRONG_SLOT, CONGESTION, WRONG_WAY, NO_ROUTE, MEET chưa có từ Webots; robot tránh nhau (B7); điểm chờ hàng chờ
 cập nhật theo giờ và báo quá hạn (docs/05 mục 6); `rmms/v1/+/alert`; lưu 80 tin MQTT; các mục docs/05 mục 9 cần chốt với nhóm.
@@ -1108,10 +1174,10 @@ cập nhật theo giờ và báo quá hạn (docs/05 mục 6); `rmms/v1/+/alert`
 
 | Database | Chưa chạy |
 | --- | --- |
-| Bản thử Supabase (`DefaultConnection`) | 026, 027 |
-| Database chung (`SharedConnection`, chỉ đọc với Claude) | 016, 017, 018, 019, 020, 021, 022, 023, 024, 025, 026, 027 (và Seeder không chạy) |
+| Bản thử Supabase (`DefaultConnection`) | 026, 027, 028 |
+| Database chung (`SharedConnection`, chỉ đọc với Claude) | 016, 017, 018, 019, 020, 021, 022, 023, 024, 025, 026, 027, 028 (và Seeder không chạy) |
 
-Code nhánh hiện tại cần 016–021, 023–027: chạy script trước khi triển khai code lên database nào.
+Code nhánh hiện tại cần 016–021, 023–028: chạy script trước khi triển khai code lên database nào.
 
 ## 4. AI scheduler
 

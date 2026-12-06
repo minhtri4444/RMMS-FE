@@ -17,6 +17,7 @@ const KEYS = {
   'event.logged': ['events'],
   'passwordReset.requested': ['users'],
   'map.changed': ['floors', 'map', 'locations', 'charging'],
+  'robots.changed': ['robots', 'robotTypes', 'floors', 'locations', 'charging', 'events'],
 }
 const ALL_KEYS = [...new Set(Object.values(KEYS).flat()), 'imports']
 
@@ -69,7 +70,8 @@ export function connectSignalr(onMessage) {
   })
   Object.entries(KEYS).forEach(([event, keys]) => hub.on(event, () => invalidate(keys)))
   // người được cử giao tay chỉ có trong ảnh chụp GET /robots (humans), không có trong robot.updated
-  ;['incident.created', 'incident.updated'].forEach((event) => hub.on(event, () => loadSnapshot().catch(() => {})))
+  // robot mới đăng ký hoặc vừa xoá: ảnh chụp mới thêm hoặc bỏ robot đó
+  ;['incident.created', 'incident.updated', 'robots.changed'].forEach((event) => hub.on(event, () => loadSnapshot().catch(() => {})))
   hub.on('toast', ({ data }) => !closed && onMessage('toast', data))
 
   const notifyLost = () => {

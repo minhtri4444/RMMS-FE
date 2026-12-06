@@ -21,7 +21,7 @@ export function loadEngine() {
       .then((m) => {
         m.hooks.navigate = (screen) => {
           const path = pathOfLegacy(screen)
-          if (path) navigate(path)
+          if (path) navigate(screen === 'sc14' && m.S.selRobot ? `${path}?id=${encodeURIComponent(m.S.selRobot)}` : path)
         }
         m.hooks.changed = () => listeners.forEach((fn) => fn())
         engine = m

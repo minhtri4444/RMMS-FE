@@ -15,6 +15,7 @@ import './handlers/trips'
 import './handlers/incidents'
 import './handlers/floors'
 import './handlers/locations'
+import './handlers/robots'
 import { capture } from './realtime'
 
 const { S } = sim
@@ -91,6 +92,8 @@ const signature = () =>
       dev: [S.freeze, S.speed, S.aiDown, S.simMiss].join(),
       users: S.pwReqs.map((r) => r.status).join(''),
       charging: S.robots.map((r) => (r.state === 'charging' ? r.station : '') + (r.goCharge ? r.target : '') + (r.chgWait ? 'w' : '')).join('|'),
+      robots: S.robots.map((r) => r.id + r.state + (r.suspended ? 's' : '') + (r.connected ? '' : 'o') + (r.tripId || '') + r.home + (r.note || '')).join('|') + ':' + S.retired.length + ':' + S.logs.length,
+      robotTypes: Object.values(sim.RTYPE).map((t) => [t.name, t.slots, t.slotKg, t.payload, t.speed, t.homeLabel, t.desc].join()).join('|'),
       locations: S.tasks.filter((t) => t.status !== 'completed' && t.status !== 'failed').length + ':' + S.trips.filter((t) => t.status === 'active').length,
     }))
   })

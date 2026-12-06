@@ -5,7 +5,7 @@ import { liveService } from './liveService'
 defineResource('floors', { fetch: liveService.floors, tags: ['floors'] })
 defineResource('floors.map', { fetch: ({ floor }) => liveService.floorMap(floor), tags: ['map', 'floors', 'locations'] })
 defineResource('events', { fetch: liveService.events, tags: ['events', 'tasks'] })
-defineResource('robotTypes', { fetch: liveService.robotTypes })
+defineResource('robotTypes', { fetch: liveService.robotTypes, tags: ['robotTypes'] })
 defineResource('missionTypes', { fetch: liveService.missionTypes })
 defineResource('config', { fetch: liveService.config })
 defineResource('dev.state', { fetch: liveService.devState, tags: ['dev'] })

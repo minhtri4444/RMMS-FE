@@ -108,8 +108,8 @@ Các màn này chưa gọi API. Làm theo `docs/02`, rồi chuyển từng màn 
   - tầng: `POST`, `PUT`, `DELETE /floors`;
   - bản đồ: `map-versions` (tải lên, lịch sử, phát hành), khoá cạnh, bảo trì tầng;
   - vị trí: `POST`, `PUT`, `PATCH status`, `DELETE /locations`.
-- [ ] **Admin, robot (SC-05):** `PUT /robot-types/:type`; `POST`, `PUT`, `DELETE /robots`.
-- [ ] **Operator, robot (SC-14):** `GET /robots/:id`, `GET /robots/:id/history`; `suspend`, `resume`, `charge`, `maintenance`, `back-to-service`.
+- [x] **Admin, robot (SC-05):** `PUT /robot-types/:type`; `POST`, `PUT`, `DELETE /robots`. (phiên 7b, docs/06 §3.19)
+- [x] **Operator, robot (SC-14):** `GET /robots/:id`, `GET /robots/:id/history`; `suspend`, `resume`, `charge`, `maintenance`, `back-to-service`. (phiên 7b, docs/06 §3.19)
 - [ ] **Admin, danh mục và luật (SC-06, SC-08):**
   - `POST`, `PUT`, `PATCH status /items`, kiểm tra `capPerSlot × kg ≤ tải mỗi ngăn`;
   - `PUT`, `PATCH /mission-types`;

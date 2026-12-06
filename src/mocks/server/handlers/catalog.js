@@ -1,7 +1,7 @@
 import * as sim from '../simulation'
 import { route } from '../router'
 import { notFound } from '../errors'
-import { floorDto, locationDto, robotDto, humanMarkers, itemDto, clock } from '../dto'
+import { floorDto, locationDto, robotDto, robotTypeDto, retiredDto, humanMarkers, itemDto, clock } from '../dto'
 import { SIZE_M, mapGraph, modeOf, publishedVersion } from '../navMap'
 import { invalidate } from '../realtime'
 
@@ -57,28 +57,17 @@ route('GET', '/mission-types', () => ({
   })),
 }))
 
-route('GET', '/robot-types', () => ({
-  items: Object.entries(sim.RTYPE).map(([code, t]) => ({
-    code,
-    name: t.name,
-    color: t.color,
-    slots: t.slots,
-    slotKg: t.slotKg || null,
-    slotSize: t.slotDim || null,
-    payload: t.payload,
-    payloadUnit: t.payloadUnit || 'kg',
-    speed: t.speed,
-    description: t.desc,
-  })),
-}))
+route('GET', '/robot-types', () => ({ items: Object.keys(sim.RTYPE).map(robotTypeDto) }))
 
 route('GET', '/config', () => ({ ...S.config, priorities: sim.PRI }))
 
 export const liveRobots = () => scoped(() => ({ robots: S.robots.map(robotDto), humans: humanMarkers() }))
 
-route('GET', '/robots', ({ query }) => {
+route('GET', '/robots', ({ query, user }) => {
   const data = liveRobots()
-  return { ...data, robots: data.robots.filter((r) => !query.floor || r.floor === query.floor) }
+  const robots = data.robots.filter((r) => !query.floor || r.floor === query.floor)
+  if (user.role !== 'admin') return { ...data, robots }
+  return { ...data, robots, retired: S.retired.map(retiredDto), fresh: S.robots.filter(sim.robotFresh).map((r) => r.id) }
 })
 
 route('GET', '/events', () => ({

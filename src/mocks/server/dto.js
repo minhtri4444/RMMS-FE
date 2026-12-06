@@ -172,6 +172,102 @@ export function robotDto(r) {
       : null,
     incident: inc ? { id: inc.id, type: inc.type, typeName: sim.INC[inc.type], phase: sim.phaseOf(inc) } : null,
     route: routeOf(r),
+    note: r.note || null,
+  }
+}
+
+// RTYPE của engine: loại robot, nơi về nghỉ và số robot đang dùng
+export const robotTypeDto = (code) => {
+  const t = sim.RTYPE[code]
+  return {
+    code,
+    name: t.name,
+    color: t.color,
+    slots: t.slots,
+    slotKg: t.slotKg || null,
+    slotSize: t.slotDim || null,
+    payload: t.payload,
+    payloadUnit: t.payloadUnit || 'kg',
+    speed: t.speed,
+    description: t.desc || null,
+    homeLabel: t.homeLabel,
+    homeKind: t.homeKind,
+    robotCount: S.robots.filter((r) => r.type === code).length,
+  }
+}
+
+export const retiredDto = (x) => ({ id: x.id, type: x.type, floor: x.floor, retiredAt: sim.hhmm(x.retiredT), by: x.by })
+
+// TaskChips của SimUi: chip trạng thái nhiệm vụ trong ngăn
+function taskChips(t) {
+  const [label, k, code] = sim.mst(t)
+  let main = { text: label, tone: TONE[k] || 'muted', plain: false, title: code + (t.failReason ? ' · ' + t.failReason : '') }
+  if (t.status === 'in_progress' && t.awaitConfirm) main = { text: 'Chờ khoa lấy hàng', tone: 'warn', plain: false, title: 'Robot đã tới khoa và mở ngăn, chờ cảm biến báo hàng đã được lấy ra' }
+  if (t.status === 'in_progress' && t.humanBy) main = { text: `${t.humanBy} đang giao tay`, tone: 'accent', plain: false, title: null }
+  const chips = [main]
+  if (t.misTaken && t.status === 'in_progress' && !t.humanBy) chips.push({ text: 'bị lấy nhầm ở khoa khác', tone: 'warn', plain: true, title: null })
+  if (t.status === 'failed' && t.onboard) chips.push({ text: 'hàng còn trên robot', tone: 'warn', plain: true, title: null })
+  return chips
+}
+
+// SC-14: ngăn theo cảm biến, chuyến hiện tại, sự kiện gần đây, hiệu suất hôm nay (perfStrip)
+export function robotDetailDto(r) {
+  const T = sim.RTYPE[r.type]
+  const tr = sim.trip(r.tripId)
+  const pk = tr && (tr.kind === 'DELIVERY' || tr.kind === 'REASSIGN') ? tr.stops.find((s) => s.kind === 'pickup') : null
+  const ids = pk ? pk.taskIds : []
+  const loaded = !!(pk && pk.done)
+  const a = r.await && r.state === 'stopped' ? r.await : null
+  const slotRows = T.slots
+    ? Array.from({ length: r.slots }, (_, k) => {
+        const t = ids.map(sim.task).find((x) => x && x.slot === k + 1)
+        if (!t) return { slot: k + 1, taskId: null, item: null, dest: null, sensor: null, chips: [] }
+        const c = a && a.cells.find((x) => x.taskId === t.id)
+        const has = !loaded ? null : c ? !c.done : t.status === 'completed' ? false : t.status === 'failed' ? !!t.onboard : true
+        const chips = c
+          ? [c.done ? { text: 'Đã lấy, ngăn trống', tone: 'ok', plain: false, title: null } : { text: 'Ngăn mở, chờ khoa lấy', tone: 'warn', plain: false, title: null }]
+          : !loaded
+            ? [{ text: 'Chưa nạp hàng', tone: 'muted', plain: false, title: null }]
+            : taskChips(t)
+        return { slot: k + 1, taskId: t.id, item: sim.tItem(t) || t.note || '', dest: sim.locName(t.dest), sensor: has == null ? '—' : has ? 'Còn hàng' : 'Trống', chips }
+      })
+    : []
+  const loadedSlots = !loaded
+    ? 0
+    : pk.taskIds.filter((id) => {
+        const t = sim.task(id)
+        if (!t) return false
+        const c = a && a.cells.find((x) => x.taskId === id)
+        if (c) return !c.done
+        if (t.status === 'completed' || t.status === 'cancelled' || t.misTaken) return false
+        if (t.status === 'failed') return !!t.onboard
+        return true
+      }).length
+  const st = r.state === 'charging' && r.station ? sim.loc(r.station) : null
+  const s = sim.robotStats(r)
+  return {
+    robot: robotDto(r),
+    typeName: T.name,
+    typeSlots: T.slots,
+    slotKg: T.slotKg || null,
+    slotDim: T.slotDim || null,
+    speed: r.connected && ['moving', 'returning'].includes(r.state) ? +sim.spd(r).toFixed(1) : 0,
+    lastSeenSeconds: r.connected ? 0 : Math.round(S.simT - r.lastSeen),
+    timeout: S.config.timeout,
+    chargingAt: st ? { code: st.code, name: st.name, used: sim.chargingAt(st.code).length, ports: sim.stPorts(st) } : null,
+    loadedSlots,
+    slotRows,
+    trip: tr
+      ? {
+          id: tr.id,
+          kindName: tr.kind === 'WASTE' ? 'Gom rác' : tr.kind === 'CLEAN' ? 'Lau hành lang' : 'Giao hàng',
+          start: clock(tr.start),
+          stops: tr.stops.map((x, i) => ({ kind: x.kind, name: sim.locName(x.loc), taskIds: x.taskIds, done: !!x.done, doneAt: x.done ? clock(x.doneT) : null, current: i === tr.idx })),
+        }
+      : null,
+    events: S.logs.filter((l) => l.obj.includes(r.id)).slice(-6).reverse().map((e) => ({ t: e.t, act: e.act, obj: e.obj })),
+    today: { score: s.score, done: s.done, failed: s.failed, ontime: s.ontime, dlN: s.dlN, lateN: s.lateN, incidents: s.incs, incidentsOpen: s.incsOpen },
+    blockers: sim.robotBlockers(r),
   }
 }
 

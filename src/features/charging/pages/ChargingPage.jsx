@@ -11,10 +11,8 @@ import { ROLES } from '../../../constants/roles'
 import { LOCATION_KIND } from '../../../constants/locations'
 import { selectRole } from '../../auth/authSlice'
 import { selectRobots } from '../../live/liveSlice'
-import { loadEngine } from '../../../sim/engine'
 
 const STATE_VN = { moving: 'đang chạy', stopped: 'đang dừng', returning: 'về trạm', idle: 'ở trạm', fault: 'lỗi', maintenance: 'bảo trì', suspended: 'tạm ngưng', waiting: 'chờ kết nối' }
-const openRobot = (id) => loadEngine().then((sim) => sim.A.robot({ id }))
 const durS = (s) => {
   s = Math.max(0, Math.round(s))
   const h = Math.floor(s / 3600)
@@ -25,6 +23,7 @@ const etaTo90 = (r) => Math.max(0, (90 - r.battery) / 0.05)
 
 export function ChargingPage() {
   const navigate = useNavigate()
+  const openRobot = (id) => navigate(`${SCREENS.robotDetail.path}?id=${encodeURIComponent(id)}`)
   const admin = useSelector(selectRole) === ROLES.ADMIN
   const robots = useSelector(selectRobots)
   const floors = useResource('floors').data?.items || []
