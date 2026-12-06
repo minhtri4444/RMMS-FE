@@ -4,6 +4,7 @@ import { route } from '../router'
 import { bad, conflict, notFound } from '../errors'
 import { locationDto, stationDto } from '../dto'
 import { invalidate } from '../realtime'
+import { listSessions } from '../chargeLog'
 
 const { S } = sim
 const ADMIN = { roles: ['ADMIN'] }
@@ -131,6 +132,16 @@ route('PATCH', '/locations/:code/status', ({ params, body }) => {
 route('GET', '/charging-stations', ({ query }) =>
   sim.inFloor(() => ({ items: S.locs.filter((l) => sim.isStation(l) && (!query.floor || l.floor === query.floor)).map(stationDto) })),
 )
+
+// lịch sử phiên sạc, mới nhất trước; Operator chỉ thấy tầng mình
+route('GET', '/charging-sessions', ({ query, user }) => {
+  const page = Number(query.page || 1)
+  const pageSize = Number(query.pageSize || 20)
+  if (!Number.isInteger(page) || page < 1 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) throw bad('VALIDATION', 'Dữ liệu gửi lên không hợp lệ')
+  const floor = (user.role === 'op' && user.floor) || null
+  const rows = listSessions({ robotId: query.robotId, station: query.station, floor })
+  return { items: rows.slice((page - 1) * pageSize, page * pageSize), page, pageSize, total: rows.length }
+})
 
 route('PATCH', '/charging-stations/:code', ({ params, body }) => {
   const l = getLoc(params.code)

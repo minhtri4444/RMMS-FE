@@ -273,12 +273,14 @@ Màn SC-12 Hàng chờ, SC-19 Lịch sử nhiệm vụ. Một nhiệm vụ = m�
 | Method | Endpoint | Vai trò | Mô tả |
 | --- | --- | --- | --- |
 | GET | `/tasks/queue` | Operator, Supervisor | Nhiệm vụ chờ phát lệnh (PENDING, RESCHEDULED) xếp theo điểm ưu tiên, kèm từng thành phần điểm (mức, hạn, chờ, giao lại), dự kiến trễ. Lọc `floor`, `type` |
-| GET | `/tasks` | Tất cả | Tìm nhiệm vụ: lọc `status` (nhiều giá trị), `floor`, `type`, `department`, `robotId`, `requestCode`, `importId`, `from`, `to`, `q`. Dùng cho các tab Hàng chờ và Lịch sử |
+| GET | `/tasks` | Tất cả | Tìm nhiệm vụ: lọc `status` (nhiều giá trị), `floor`, `type`, `department`, `robotId` (mã robot), `requestCode`, `importId`, `from`, `to`, `q`. Trả `{items, page, pageSize, total}`. Với `view=history` trả dạng Lịch sử (xem dưới) |
 | GET | `/tasks/{id}` | Tất cả | Chi tiết: món, số lượng, kg, khoa, ngăn, robot, chuyến, số lần thất bại, sự cố liên quan, người giao tay |
-| GET | `/tasks/{id}/timeline` | Tất cả | Dòng thời gian: tạo, phát lệnh, lên robot, tới khoa, cảm biến báo trống, thất bại (lý do), giao lại, huỷ |
+| GET | `/tasks/{id}/timeline` | Tất cả | Dòng thời gian `{items:[{t:"HH:mm", text, detail}]}`, câu như `mTimeline`: tạo, phát lệnh, rời điểm lấy, tới khoa, cảm biến báo trống, thất bại (lý do), hàng về điểm lấy, giao lại, giao tay, huỷ. Tầng khác: 403 `FLOOR_FORBIDDEN`; không có: 404 `NOT_FOUND` |
 | PUT | `/tasks/{id}` | Operator | Sửa khi còn PENDING/RESCHEDULED: số lượng (≤ sức chứa ngăn), ưu tiên, hạn giao, ghi chú. Lỗi `TASK_NOT_PENDING` nếu đã phát lệnh (C4) |
 | POST | `/tasks/{id}/cancel` | Operator | Huỷ kèm lý do. Chỉ khi PENDING/RESCHEDULED (C4), hoặc DELIVERY\_FAILED và hàng đã về kho (A1) |
 | POST | `/tasks/{id}/redeliver` | Operator | Giao lại đơn DELIVERY\_FAILED đã về kho → RESCHEDULED. Trả cảnh báo nếu đã thất bại 2 lần |
+
+**Lịch sử (SC-19), `GET /tasks?view=history`** (phiên 7d): tham số `tab` ∈ `all`, `COMPLETED`, `COMPLETED_BY_HUMAN`, `DELIVERY_FAILED` (từng giao không thành công), `RESCHEDULED`, `CANCELLED`, `sched` (sinh từ lịch); `q` (mã, mã yêu cầu, mã hoặc tên hàng); `from`, `to` (ngày, mặc định hôm nay giờ Việt Nam; `from > to` là 400 `VALIDATION`). Tập gốc như `pgMHist`: nhiệm vụ đã kết thúc, hoặc từng thất bại, hoặc từng được giao lại. Trả `{tab, tabs:[{key, label, count}], items}` (không phân trang); mỗi item là nhiệm vụ như `/tasks` (`id`, `itemText`, `department`, `status`, `statusLabel`, `robotId`, `slot`…) thêm `failCount`, `createdAt`, `doneAt` (HH:mm), `pickupName`, `cancelReason`, `failReason`. Operator chỉ thấy tầng mình.
 
 Trường `actions` trong kết quả `GET /tasks/{id}` liệt kê thao tác được phép (`EDIT`, `CANCEL`, `REDELIVER`) để frontend bật/tắt nút, không phải tự suy từ trạng thái.
 
@@ -340,13 +342,21 @@ Màn SC-15 Lịch định kỳ, SC-18 Trạm sạc. Tới giờ, backend tự t�
 
 | Method | Endpoint | Vai trò | Mô tả |
 | --- | --- | --- | --- |
-| GET | `/schedules` | Operator, Supervisor | Danh sách lịch: loại việc, tầng, giờ, lặp lại, đang bật, lần chạy gần nhất và kết quả, lần chạy kế tiếp |
-| POST | `/schedules` | Operator | Tạo lịch: `missionType` (WASTE\_COLLECTION, CORRIDOR\_CLEANING), `floor`, `time`, `recurrence` |
-| PUT | `/schedules/{id}` | Operator | Sửa lịch |
-| PATCH | `/schedules/{id}/status` | Operator | Bật hoặc tắt lịch |
-| POST | `/schedules/{id}/run` | Operator | Chạy ngay một lượt, không chờ tới giờ |
-| DELETE | `/schedules/{id}` | Operator | Xoá lịch |
-| GET | `/charging-sessions` | Tất cả | Lịch sử sạc: robot, trạm, giờ vào, giờ ra, pin đầu và cuối, thời gian chờ cổng. Lọc `robotId`, `station`, `from`, `to` |
+| GET | `/schedules` | Operator, Supervisor | `{items}`. Operator chỉ thấy tầng mình (S, A: mọi tầng, lọc `floor`) |
+| POST | `/schedules` | Operator | Tạo lịch: `missionType` (WASTE\_COLLECTION, CORRIDOR\_CLEANING), `floor`, `time` (`HH:mm`), `recurrence` (thứ 1–7, bỏ trống là hằng ngày), `stops` tuỳ chọn. 201 `{schedule, changed, messages}` |
+| PUT | `/schedules/{id}` | Operator | Sửa lịch, cùng body; `{schedule, changed, messages}` |
+| PATCH | `/schedules/{id}/status` | Operator | `{active}` (vẫn nhận `isActive`): bật hoặc tắt lịch |
+| POST | `/schedules/{id}/run` | Operator | Chạy ngay một lượt, đánh giá ngay (không chờ worker). Header `Idempotency-Key` (thiếu thì server tự sinh). `{schedule, changed, messages}` |
+| DELETE | `/schedules/{id}` | Operator | Xoá mềm, 204 |
+| GET | `/charging-sessions` | Tất cả | Lịch sử sạc, phân trang `{items, page, pageSize, total}`. Lọc `robotId` (mã robot), `station`, `from`, `to`. Operator chỉ thấy tầng mình |
+
+**Hình dữ liệu (phiên 7d).** `id` của lịch là mã công khai `LD-…` (backend cấp từ `LD-100`).
+- Lịch: `{id, type, typeName, robotType, typeEnabled, floor, robot, time, rec, days, on, last, stops}`. `rec` là "Hằng ngày" hoặc "Hằng tuần · T2, T5"; `robot` theo luật `schedRobot` (đúng loại, cùng tầng, không tạm ngưng; ưu tiên robot rảnh, pin đủ); `last` là "07:00 · xong" (ngày khác thêm `dd/MM`), kết quả: `đang chạy`, `xong`, `đã dừng`, `chờ robot (tối đa N phút)`, `không chạy (…)`, chưa chạy là "—".
+- `messages`: `[{message, kind}]`, `kind` rỗng (thông báo thường) hoặc `crit`, như `toast` của engine. Ví dụ: "Chạy thử: CLEAN-01 bắt đầu lau hành lang F2", "Lịch LD-03: CLEAN-01 chưa sẵn sàng, chờ tối đa 15 phút", crit "Tầng F3 chưa có robot …, lịch sẽ chờ", crit "Loại “Gom rác” đang tắt, lịch LD-01 không chạy".
+- Lỗi: 400 `SCHEDULES_INVALID_REQUEST` ("Chọn loại nhiệm vụ chạy theo lịch", "Chọn tầng", "Chọn giờ chạy"), 403 `FLOOR_FORBIDDEN`, 404 `SCHEDULES_NOT_FOUND`, 409 `SCHEDULES_RUN_IN_PROGRESS` (lịch đang có lượt chờ robot), 409 `SCHEDULES_HAS_OPEN_RUN` (xoá khi có lượt mở).
+- Nhiệm vụ sinh từ lịch có mã `NV-…` như nhiệm vụ thường, ghi chú "Từ lịch LD-…".
+- Phiên sạc: `{robot, station, stationName, floor, date, queuedAt, startedAt, endedAt, batteryStart, batteryEnd, status, statusLabel, waitSeconds}`; `status` ∈ `QUEUED` (Đang về trạm), `CHARGING` (Đang sạc), `COMPLETED` (Sạc xong), trạng thái khác của FinalDB là Ngắt sạc. Query sai: 400 `CHARGING_SESSIONS_INVALID_QUERY`.
+- Lệnh gửi sạc (`POST /robots/{code}/charge`): robot sạc tới 100 % và ở `CHARGING` ít nhất 5 giây (hợp đồng MQTT v1.2), kể cả khi đã đứng ở trạm.
 
 Trạng thái trạm sạc hiện tại nằm ở `GET /charging-stations` (mục 3). Robot tự về sạc khi pin dưới 20% là việc của backend, không cần API.
 
@@ -387,6 +397,8 @@ Kết nối kèm access token. Sau khi kết nối, client gọi `JoinFloor(floo
 | `import.received` | File mới vào hộp thư bệnh viện | fileId, tên file | SC-10 |
 | `event.logged` | Sự kiện vận hành mới | thời gian, loại, nội dung | Khung diễn biến SC-13 |
 | `map.changed` | Thêm, sửa, xoá tầng hoặc vị trí; tải, phát hành bản đồ; khoá cạnh; bảo trì tầng; sửa số cổng | floor | SC-03, SC-04, SC-13, SC-18 |
+| `schedules.changed` | Tạo, sửa, bật/tắt, xoá, chạy thử lịch; worker tạo lượt, lượt đổi kết quả | floor, mã lịch | SC-15 |
+| `charging.changed` | Phiên sạc được xếp, bắt đầu, xong hoặc bị ngắt | floor, robot | SC-18, SC-14 |
 
 Thêm một sự kiện chỉ gửi cho Admin: `passwordReset.requested` (mã yêu cầu, username, thời điểm), để menu Người dùng & vai trò hiện số yêu cầu chờ và màn SC-02 tự cập nhật.
 
@@ -424,9 +436,9 @@ Khung “Giả lập tình huống” và các nút điều khiển đồng hồ
 | SC-11 Điều phối | `GET /plans/current` | `POST /plans`, `PATCH .../tasks/{id}`, `PATCH .../priority`, `DELETE .../trips/{robotId}`, `DELETE /plans/current`, `POST /plans/current/release` | plan.drafted, robot.updated |
 | SC-17 Chuyến đang chạy | `GET /trips?status=DISPATCHED,IN_PROGRESS` | — | trip.updated, task.updated |
 | SC-16 Cảnh báo & sự cố | `GET /incidents`, `GET /incidents/{id}`, `GET /incidents/stats` | `POST /incidents/{id}/actions` | incident.created, incident.updated |
-| SC-15 Lịch định kỳ | `GET /schedules` | POST, PUT, status, run, DELETE lịch | — |
-| SC-19 Lịch sử nhiệm vụ | `GET /tasks`, `GET /tasks/{id}/timeline` | — | — |
-| SC-18 Trạm sạc | `GET /charging-stations`, `GET /charging-sessions` | `PATCH /charging-stations/{code}` (Admin) | robot.updated |
+| SC-15 Lịch định kỳ | `GET /schedules` | POST, PUT, status, run, DELETE lịch | schedules.changed, task.updated, trip.updated |
+| SC-19 Lịch sử nhiệm vụ | `GET /tasks?view=history`, `GET /tasks/{id}/timeline` | — | task.updated |
+| SC-18 Trạm sạc | `GET /charging-stations`, `GET /charging-sessions` | `PATCH /charging-stations/{code}` (Admin) | robot.updated, charging.changed, map.changed |
 | SC-20 Tổng quan | `GET /dashboard/overview` | — | robot.updated, incident.created |
 | SC-21 Báo cáo vận hành | `GET /reports/operations` | `GET /reports/operations/export` | — |
 | SC-22 Lịch sử điều phối | `GET /plans`, `GET /plans/{id}` | — | — |

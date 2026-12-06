@@ -17,7 +17,9 @@ import './handlers/floors'
 import './handlers/locations'
 import './handlers/robots'
 import './handlers/admin'
+import './handlers/schedules'
 import { capture } from './realtime'
+import { chargeSignature, trackCharging } from './chargeLog'
 
 const { S } = sim
 const LATENCY = 120 // ms, cho giống gọi mạng thật
@@ -92,7 +94,8 @@ const signature = () =>
       events: String(S.events.length ? S.events[S.events.length - 1].t + S.events[S.events.length - 1].text.length : 0),
       dev: [S.freeze, S.speed, S.aiDown, S.simMiss].join(),
       users: S.pwReqs.map((r) => r.status).join(''),
-      charging: S.robots.map((r) => (r.state === 'charging' ? r.station : '') + (r.goCharge ? r.target : '') + (r.chgWait ? 'w' : '')).join('|'),
+      schedules: S.schedules.map((s) => s.id + s.on + s.time + s.rec + s.last).join('|'),
+      charging: chargeSignature() + S.robots.map((r) => (r.state === 'charging' ? r.station : '') + (r.goCharge ? r.target : '') + (r.chgWait ? 'w' : '')).join('|'),
       robots: S.robots.map((r) => r.id + r.state + (r.suspended ? 's' : '') + (r.connected ? '' : 'o') + (r.tripId || '') + r.home + (r.note || '')).join('|') + ':' + S.retired.length + ':' + S.logs.length,
       robotTypes: Object.values(sim.RTYPE).map((t) => [t.name, t.slots, t.slotKg, t.payload, t.speed, t.homeLabel, t.desc].join()).join('|'),
       items: S.items.map((i) => [i.code, i.name, i.unit, i.kg, i.cap, i.pack, i.lim, i.off ? 0 : 1].join()).join('|'),
@@ -116,6 +119,7 @@ export function startMockServer() {
     n++
     if (n % 3 === 0 && token) bus.emit('robots', detach(asUser(() => withUser(liveRobots))))
     if (n % 5 === 0) bus.emit('clock', { time: sim.hhmmss(S.simT), frozen: !!S.freeze, speed: S.speed })
+    if (n % 10 === 0) trackCharging()
     if (n % 10 === 0 && token) {
       const sig = signature()
       const keys = Object.keys(sig).filter((k) => last[k] !== undefined && last[k] !== sig[k])

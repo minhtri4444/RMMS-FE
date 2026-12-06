@@ -114,9 +114,9 @@ Các màn này chưa gọi API. Làm theo `docs/02`, rồi chuyển từng màn 
   - `POST`, `PUT`, `PATCH status /items`, kiểm tra `capPerSlot × kg ≤ tải mỗi ngăn`;
   - `PUT`, `PATCH /mission-types`;
   - `PUT /config`.
-- [ ] **Sạc (SC-18):** `GET /charging-stations`, `PATCH /charging-stations/:code` đã xong (phiên 7a); còn `GET /charging-sessions` (phiên 7d).
-- [ ] **Lịch định kỳ (SC-15):** `GET`, `POST`, `PUT`, `PATCH status`, `POST run`, `DELETE /schedules`.
-- [ ] **Lịch sử nhiệm vụ (SC-19):** `GET /tasks` (tìm kiếm, lọc), `GET /tasks/:id/timeline`.
+- [x] **Sạc (SC-18):** `GET /charging-stations`, `PATCH /charging-stations/:code` (phiên 7a); `GET /charging-sessions`, sự kiện `charging.changed`. (phiên 7d, docs/06 §3.21)
+- [x] **Lịch định kỳ (SC-15):** `GET`, `POST`, `PUT`, `PATCH status`, `POST run`, `DELETE /schedules`, sự kiện `schedules.changed`. (phiên 7d, docs/06 §3.21)
+- [x] **Lịch sử nhiệm vụ (SC-19):** `GET /tasks` (tìm kiếm, lọc, `view=history`), `GET /tasks/:id/timeline`. (phiên 7d, docs/06 §3.21)
 - [ ] **Supervisor (SC-20 đến SC-23):** `GET /dashboard/overview`, `GET /reports/operations` (+ `/export`), `GET /reports/robot-performance`, `GET /plans/:id`, `GET /incidents/stats`.
 - [x] **Nhật ký (SC-07):** `GET /logs`, `GET /logs/export`. (phiên 7c, docs/06 §3.20)
 - [x] **Tin nhắn MQTT (Admin):** `GET /dev/mqtt-messages`. (phiên 7c, docs/06 §3.20)

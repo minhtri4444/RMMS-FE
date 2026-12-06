@@ -1,7 +1,7 @@
 import * as sim from '../simulation'
 import { route } from '../router'
-import { bad, notFound, conflict } from '../errors'
-import { taskDto } from '../dto'
+import { bad, notFound, conflict, forbidden } from '../errors'
+import { historyTaskDto, taskDto, timelineDto } from '../dto'
 import { invalidate } from '../realtime'
 
 const { S } = sim
@@ -47,6 +47,44 @@ route('GET', '/tasks/queue', ({ query }) =>
     }
   }),
 )
+
+// SC-19 (pgMHist) với view=history; không có view là danh sách của docs/02
+route('GET', '/tasks', ({ query, user }) =>
+  sim.inFloor(() => {
+    const mine = (t) => !(user.role === 'op' && user.floor) || t.floor === user.floor
+    const text = (query.q || '').trim().toLowerCase()
+    const found = (t) => !text || [t.id, t.req, t.item, sim.tItem(t)].some((v) => v && String(v).toLowerCase().includes(text))
+    if (query.view !== 'history') {
+      const statuses = query.status ? String(query.status).split(',') : null
+      const rows = S.tasks.filter((t) => mine(t) && found(t) && (!statuses || statuses.includes(sim.mst(t)[2]))).reverse()
+      const page = Number(query.page) || 1
+      const size = Number(query.pageSize) || 20
+      return { items: rows.slice((page - 1) * size, page * size).map(taskDto), page, pageSize: size, total: rows.length }
+    }
+    const pool = S.tasks.filter(
+      (t) => mine(t) && found(t) && (['completed', 'cancelled'].includes(t.status) || t.status === 'failed' || t.requeued || (t.fails && t.fails.length)),
+    )
+    const st = (t) => sim.mst(t)[2]
+    const tabs = [
+      ['all', 'Tất cả', pool],
+      ['COMPLETED', 'Hoàn thành', pool.filter((t) => st(t) === 'COMPLETED')],
+      ['COMPLETED_BY_HUMAN', 'Người giao tay', pool.filter((t) => st(t) === 'COMPLETED_BY_HUMAN')],
+      ['DELIVERY_FAILED', 'Từng giao không thành công', pool.filter((t) => t.deliveryFail || (t.fails && t.fails.length))],
+      ['RESCHEDULED', 'Chờ giao lại', pool.filter((t) => st(t) === 'RESCHEDULED')],
+      ['CANCELLED', 'Đã huỷ', pool.filter((t) => t.status === 'cancelled')],
+      ['sched', 'Theo lịch', pool.filter((t) => sim.MTYPE[t.type] && sim.MTYPE[t.type].mode !== 'BATCH')],
+    ]
+    const cur = tabs.find((x) => x[0] === query.tab) || tabs[0]
+    const rows = [...cur[2]].sort((a, b) => (b.doneT || b.createdT) - (a.doneT || a.createdT))
+    return { tab: cur[0], tabs: tabs.map(([key, label, list]) => ({ key, label, count: list.length })), items: rows.map(historyTaskDto) }
+  }),
+)
+
+route('GET', '/tasks/:id/timeline', ({ params, user }) => {
+  const t = get(params.id)
+  if (user.role === 'op' && user.floor && t.floor !== user.floor) throw forbidden('FLOOR_FORBIDDEN', 'Dữ liệu này thuộc tầng khác với tầng bạn phụ trách')
+  return timelineDto(t)
+})
 
 route('GET', '/tasks/:id', ({ params }) => taskDto(get(params.id)))
 

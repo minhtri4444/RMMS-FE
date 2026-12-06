@@ -486,3 +486,64 @@ export const itemDto = (i) => {
     slotLoadPct: Math.round(((i.cap * i.kg) / rt.slotKg) * 100),
   }
 }
+
+const WEEK = { T2: 1, T3: 2, T4: 3, T5: 4, T6: 5, T7: 6, CN: 7 }
+
+// một dòng SC-15; days đọc từ chữ "Hằng tuần · T2, T5" của engine
+export function scheduleDto(s) {
+  const m = sim.MTYPE[s.type]
+  const r = sim.schedRobot(s)
+  const kind = s.type === 'WASTE_COLLECTION' ? 'WASTE_POINT' : 'CORRIDOR'
+  const stops = S.locs.filter((l) => l.floor === s.floor && l.kind === kind).sort((a, b) => a.x - b.x)
+  const ws = s.type === 'WASTE_COLLECTION' && S.locs.find((l) => l.floor === s.floor && l.kind === 'WASTE_STATION')
+  if (ws) stops.push(ws)
+  return {
+    id: s.id,
+    type: s.type,
+    typeName: m.name,
+    robotType: m.robot,
+    typeEnabled: !!m.enabled,
+    floor: s.floor,
+    robot: r ? r.id : null,
+    time: s.time,
+    rec: s.rec,
+    days: s.rec === 'Hằng ngày' ? [1, 2, 3, 4, 5, 6, 7] : (s.rec.split('·')[1] || '').split(',').map((d) => WEEK[d.trim()]).filter(Boolean),
+    on: !!s.on,
+    last: s.last,
+    stops: stops.map((l) => l.code),
+  }
+}
+
+// một dòng SC-19 kèm những gì hộp thông tin nhiệm vụ cần
+export function historyTaskDto(t) {
+  const d = taskDto(t)
+  const pk = sim.pickupOf(t.type, t.floor)
+  return {
+    id: d.id,
+    requestCode: d.requestCode,
+    part: d.part,
+    parts: d.parts,
+    type: d.type,
+    typeName: d.typeName,
+    itemText: sim.tItem(t) || t.note || '',
+    userNote: d.userNote,
+    department: d.department,
+    departmentName: d.departmentName,
+    floor: d.floor,
+    priority: d.priority,
+    deadline: d.deadline,
+    status: d.status,
+    statusLabel: d.statusLabel,
+    statusTone: d.statusTone,
+    robotId: d.robotId,
+    slot: d.slot,
+    failCount: d.failCount,
+    createdAt: sim.hhmm(t.createdT),
+    doneAt: t.doneT != null && t.status !== 'pending' ? sim.hhmm(t.doneT) : null,
+    pickupName: pk ? pk.name : null,
+    cancelReason: t.cancelReason || '',
+    failReason: t.failReason || '',
+  }
+}
+
+export const timelineDto = (t) => ({ items: sim.mTimeline(t).map(([at, text, detail]) => ({ t: sim.hhmm(at), text, detail: detail || '' })) })

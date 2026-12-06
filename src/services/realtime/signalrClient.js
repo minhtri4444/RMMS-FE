@@ -7,8 +7,8 @@ const INVALIDATE_MS = 300
 
 // Sự kiện của hub /hubs/ops → nhóm dữ liệu cần tải lại (cùng tên với tags trong các file *Resources.js)
 const KEYS = {
-  'task.updated': ['tasks'],
-  'trip.updated': ['trips', 'tasks', 'plans'],
+  'task.updated': ['tasks', 'schedules'],
+  'trip.updated': ['trips', 'tasks', 'plans', 'schedules'],
   'incident.created': ['incidents'],
   'incident.updated': ['incidents'],
   'plan.drafted': ['plan'],
@@ -18,6 +18,8 @@ const KEYS = {
   'passwordReset.requested': ['users'],
   'map.changed': ['floors', 'map', 'locations', 'charging'],
   'robots.changed': ['robots', 'robotTypes', 'floors', 'locations', 'charging', 'events'],
+  'schedules.changed': ['schedules'],
+  'charging.changed': ['charging', 'robots'],
   'catalog.changed': ['items', 'missionTypes', 'config', 'robotTypes', 'logs'],
 }
 const ALL_KEYS = [...new Set(Object.values(KEYS).flat()), 'imports']

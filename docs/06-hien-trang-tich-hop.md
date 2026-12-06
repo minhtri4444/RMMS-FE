@@ -193,13 +193,15 @@ Frontend chưa gọi nhóm này; cột response nêu điểm phải chú ý khi 
 | `PUT /mission-types/{type}` | `name, robotType, description, pickups{tầng: mã}, confirmTimeout` | `{missionType, changed, schedules}` | `MISSION_TYPES_*` | A | – | Có (7c) | `MissionTypesController.cs` |
 | `PATCH /mission-types/{type}/status` | `{active}` | `{missionType, changed, schedules}`; lịch của loại tắt không chạy | `MISSION_TYPES_ACTIVE_WORK_EXISTS` | A | – | Có (7c) | `MissionTypesController.cs` |
 | `PUT /config` | cùng hình `GET /config` | `{config, changed}`; có hiệu lực ngay | `CONFIG_INVALID_REQUEST` | A | – | Có (7c) | `ConfigurationController.cs` |
-| `GET /schedules` | – | mảng, không phân trang; chỉ trả tầng theo claim (S, A: mọi tầng) | – | O,S,A | có | Lệch nhẹ | `SchedulesController.cs:16` |
-| `POST /schedules` | `missionTypeCode, daysOfWeek, runTime, stops` (docs/02 `missionType, time, recurrence`) | – | 400 không có mã | O | có | Lệch | `SchedulesController.cs:20` |
-| `PUT /schedules/{id}` | như trên | – | 400 không có mã | O | có | Lệch | `SchedulesController.cs:29` |
-| `PATCH /schedules/{id}/status` | `isActive` | – | – | O | có | Lệch nhẹ | `SchedulesController.cs:38` |
-| `POST /schedules/{id}/run` | bắt buộc header `Idempotency-Key`; A6 | – | `SCHEDULE_RUN_IN_PROGRESS` | O | có | Lệch (hỏng) | `SchedulesController.cs:56` |
-| `DELETE /schedules/{id}` | = | 204 | `SCHEDULE_HAS_OPEN_RUN` | O | có | Có | `SchedulesController.cs:47` |
-| `GET /charging-sessions` | `robotId` GUID | phân trang | – | O,S,A | có | Lệch nhẹ | `ChargingSessionsController.cs:16` |
+| `GET /schedules` | `floor` (S, A) | `{items}` mã `LD-…`, `rec`, `robot`, `last` như engine | – | O,S,A | có | Có (7d) | `SchedulesController.cs` |
+| `POST /schedules` | `missionType, floor, time, recurrence, stops?` | 201 `{schedule, changed, messages}` | `SCHEDULES_INVALID_REQUEST`, `FLOOR_FORBIDDEN` | O | có | Có (7d) | `SchedulesController.cs` |
+| `PUT /schedules/{code}` | như trên | `{schedule, changed, messages}` | + `SCHEDULES_NOT_FOUND` | O | có | Có (7d) | `SchedulesController.cs` |
+| `PATCH /schedules/{code}/status` | `{active}` (nhận cả `isActive`) | = | `SCHEDULES_NOT_FOUND` | O | có | Có (7d) | `SchedulesController.cs` |
+| `POST /schedules/{code}/run` | `Idempotency-Key` tuỳ chọn; đánh giá ngay | `{schedule, changed, messages}` | `SCHEDULES_RUN_IN_PROGRESS` | O | có | Có (7d) | `SchedulesController.cs` |
+| `DELETE /schedules/{code}` | | 204, xoá mềm | `SCHEDULES_HAS_OPEN_RUN` | O | có | Có (7d) | `SchedulesController.cs` |
+| `GET /charging-sessions` | `robotId` mã robot, `station`, `from`, `to`, trang | `{items, page, pageSize, total}`, không GUID | `CHARGING_SESSIONS_INVALID_QUERY` | O,S,A | có | Có (7d) | `ChargingSessionsController.cs` |
+| `GET /tasks?view=history` | `tab, q, from, to` | `{tab, tabs, items}` như `pgMHist` | `VALIDATION` | O,S,A | có | Có (7d) | `TasksController.cs` |
+| `GET /tasks/{code}/timeline` | | `{items:[{t, text, detail}]}` như `mTimeline` | `NOT_FOUND`, `FLOOR_FORBIDDEN` | O,S,A | có | Có (7d) | `TasksController.cs` |
 | `GET /dashboard/overview` | – | số đếm tổng, không theo tầng | – | S | – | Có | `DashboardController.cs:14` |
 | `GET /reports/operations` | `from`,`to` bắt buộc | theo khoảng thời gian | có giới hạn khoảng | S | `floor` | Có | `ReportsController.cs:16` |
 | `GET /reports/operations/export` | csv/xlsx | = | = | S | `floor` | Có | `ReportsController.cs:25` |
@@ -1140,8 +1142,8 @@ py_compile; frontend build, lint sạch. `FloorMapAdminTests.A_new_map_keeps_the
 **Mock khác backend (chấp nhận):**
 - Lịch sử robot ở mock dạng rút gọn, `charges` luôn rỗng.
 - Gửi sạc robot đang báo lỗi (ERROR): engine cho phép, backend vẫn trả 409 `ROBOTS_NOT_AVAILABLE` (xử lý qua sự cố).
-- Gửi sạc robot đã đứng ở trạm nhà: mock hiện "Về trạm" rồi "Đang sạc"; real lúc thử hiện "Sẵn sàng" (Webots báo IDLE khi đã ở
-  trạm, pin 95 %). Chưa tìm hiểu thêm, thuộc phần đồng bộ sạc (6b).
+- ~~Gửi sạc robot đã đứng ở trạm nhà: real hiện "Sẵn sàng", phiên kẹt QUEUED.~~ **Đã sửa ở 7d** (§3.21): lệnh CHARGE sạc tới 100 %,
+  ít nhất 5 giây; web hiện "Về trạm" → "Đang sạc" → "Sẵn sàng" như mock.
 - Admin không mở được SC-14 (về màn Tầng), giống mock.
 
 **Chưa kiểm:**
@@ -1217,6 +1219,73 @@ lúc đầu phiên trả 409 (cả trên bản HEAD sạch), lần chạy cuối
 - Supervisor ở real mode (chỉ xem nhật ký; đã test quyền bằng xUnit). F3. Màn Điều phối, Tạo nhiệm vụ, Bản đồ trực tiếp không mở lại ở real mode sau đổi.
 - File CSV mới kiểm bằng script; người dùng tự mở bằng Excel.
 
+### 3.21 Kết quả giai đoạn 7, phiên 7d: SC-15 Lịch định kỳ, SC-18 Sạc (phiên sạc), SC-19 Lịch sử nhiệm vụ (06/12/2026, database Local)
+
+Chỉ chạy trên database cục bộ (`dev-up.ps1 -Db Local -Webots F2`). **Không có script SQL mới** (mã `LD-…` có từ 020, mã `NV-…`
+từ 024). Không ghi gì lên bản thử Supabase hay database chung. Ba màn của Operator đã chuyển sang kiểu A, giữ giao diện, câu chữ và
+nút của engine. Màn Sạc giữ nguyên giao diện, chỉ thêm API, mock và realtime (người dùng chốt).
+
+**Sửa trước: gửi sạc robot đang đứng ở trạm (§3.19).**
+- Webots (`rmms_robot.py`): lệnh `CHARGE` sạc tới 100 % và ở `CHARGING` ít nhất 5 giây mô phỏng (người dùng chốt). Robot tự về
+  sau chuyến vẫn dùng ngưỡng 95 %. `CANCEL`, `MAINTENANCE`, `SUSPEND` bỏ chế độ này. Hợp đồng MQTT v1.2 ở cả hai repo chỉ ghi
+  hành vi, không đổi định dạng tin.
+- `RobotLiveStore`: một `CHARGING` ngắn giữa hai lần ghi không còn bị mất (`UnwrittenCharging`), nên phiên có `StartedAt`, pin đầu.
+  Cờ `Charged` giữ hiển thị "Đang sạc" tới lúc ghi trạng thái mới, hết nháy "Về trạm" ở cuối lượt sạc.
+- `ChargingSessionService.FollowRobotAsync`: phiên `QUEUED` có lệnh `CHARGE` đã giao mà robot báo `IDLE` sau đó thì đóng phiên
+  (không còn kẹt `QUEUED`, robot không kẹt `CHARGING` trong DB).
+- `FrontendRobotContracts.DisplayState`: robot báo `IDLE`, DB `CHARGING`, chưa thấy `CHARGING` thì hiện "Về trạm", giống mock.
+
+**Quyết định của phiên:**
+- Lịch: route theo mã `LD-…` (backend cấp từ `LD-100`, mock từ `LD-06`); body `{missionType, floor, time, recurrence, stops?}`;
+  câu lỗi theo `saveSched`; `rec`, `robot`, `last` tính ở `FrontendScheduleContracts.cs` theo `runSchedule`, `schedRobot`.
+  "Chạy thử ngay" đánh giá ngay (không chờ worker 30 giây); robot bận thì tạo lượt chờ (tối đa `schedWait` phút), bấm lại khi còn
+  lượt chờ trả 409. Xoá là xoá mềm, chặn khi còn lượt mở. `ScheduleChangeNotifier` đẩy `schedules.changed`.
+- Nhiệm vụ sinh từ lịch: mã `NV-…` (trước là `SCH-xxxxxxxx`), ghi chú "Từ lịch LD-…" (trước là câu tiếng Anh). Dữ liệu cũ trong
+  Local giữ mã `SCH-…`.
+- Phiên sạc: `GET /charging-sessions` theo mã robot, mã trạm, không GUID, trạng thái theo FinalDB (bỏ `ToUpperInvariant`).
+  `charging.changed` đẩy khi phiên được xếp, bắt đầu, xong.
+- Lịch sử: `GET /tasks?view=history` (tab và số đếm như `pgMHist`, `q`, `from`/`to` mặc định hôm nay); timeline ghép từ lịch sử
+  trạng thái và điểm dừng của chuyến, câu y như `mTimeline`. `GET /tasks` thường trả DTO Frontend, `robotId` là mã robot.
+
+**Chạy thật (Webots F2, Local; Operator1 và Supervisor1 trên cùng một tab):**
+
+| Việc | Kết quả |
+| --- | --- |
+| Gửi sạc MED-01 đang ở trạm, pin 95 % | Web: "Sẵn sàng" → "Về trạm" (0,6 s) → "Đang sạc" → "Sẵn sàng" (13 s), không nháy ở cuối; phiên `COMPLETED` có `StartedAt`, pin 95 → 100, chờ 8 s; robot `AVAILABLE` |
+| SC-18 realtime | Gửi sạc MED-02: bảng chuyển "đang tới F2 – Sạc · Phòng thuốc" → "Đang sạc" → "Sẵn sàng" không cần tải lại |
+| Tạo LD-100 (Lau hành lang F2, giờ = vài phút sau) từ SC-15 | Worker tự chạy đúng giờ: CLEAN-01 chạy chuyến CH-137 trên Webots; cột "Lần gần nhất" đổi "đang chạy" → "xong" |
+| "Chạy thử ngay" khi CLEAN-01 bận; bấm lại | "Lịch LD-100: CLEAN-01 chưa sẵn sàng, chờ tối đa 15 phút", lần gần nhất "chờ robot (tối đa 15 phút)"; lần hai 409 "Lịch đang có lượt chờ robot, chưa chạy thêm được"; lượt chờ tự chạy khi robot rảnh |
+| Hộp thoại bỏ trống giờ; Operator1 tạo cho F3 | "Chọn giờ chạy" trong hộp thoại; 403 `FLOOR_FORBIDDEN` (hộp thoại chỉ có tầng 2) |
+| Tắt LD-100; xoá LD-100 | Chip "Đang tắt"; xoá 204, không còn trong danh sách |
+| Lịch LD-101 sau khi sửa mã nhiệm vụ, chạy thử | "Chạy thử: CLEAN-01 bắt đầu lau hành lang F2"; nhiệm vụ `NV-1057` "Từ lịch LD-101", chuyến CH-140; timeline "Tạo nhiệm vụ (PENDING) · sinh từ lịch LD-101", "Phát lệnh cho CLEAN-01 (ASSIGNED)", "Hoàn thành (COMPLETED)"; sau đó xoá LD-101 |
+| Phát kế hoạch L-150 (CH-138, MED-01, NV-1054 Paracetamol → Hồi sức tích cực) | Giao xong; SC-19 có tab và số đếm; timeline: Tạo, Phát lệnh MED-01 ngăn 1, Đã xếp vào ngăn rời điểm lấy, Robot tới khoa mở ngăn, Cảm biến báo ngăn trống |
+| Supervisor1 | SC-15 thấy 5 lịch của F2, F3, không có nút, chip "Đang bật"; SC-19 thấy mọi tầng, không có nút; SC-18 chỉ xem, 25 phiên F2 + F3, gửi sạc 403 |
+
+Cùng thao tác với `VITE_USE_MOCK=true` cho cùng câu và cùng kết quả (chạy thử khi robot bận, 409, bật/tắt, tạo lịch hằng tuần, lỗi
+trong hộp thoại, tab lịch sử và hộp thông tin, `GET /charging-sessions` và lỗi `VALIDATION`). Mock mở lại SC-15, SC-18, SC-20–23
+bình thường.
+
+**Test:** backend **239/239** (thêm `ScheduleApiTests`, `ChargingSessionApiTests`, `TaskHistoryTests`, ca sạc trong `TripTests`); phá tạm luật 409 của lượt chờ và cờ `Charged` thì test tương ứng đỏ;
+AI 63/63; frontend build, lint sạch; `py_compile rmms_robot.py` đạt.
+
+**Mock khác backend (chấp nhận):**
+- Mã lịch mới: mock `LD-06`…, backend `LD-100`….
+- Mock tự chạy lịch theo giờ, không xét ngày trong tuần (như engine); backend xét `recurrence`.
+- Cột "Lần gần nhất" của lịch seed ở mock là "07:00 hôm nay · xong" (chuỗi của engine); backend "07:00 · xong".
+- Sổ phiên sạc của mock ở bộ nhớ trình duyệt, bắt đầu rỗng và chỉ ghi từ lúc mở trang.
+- Câu "Lịch LD-04 … đồng hồ giả lập" và gợi ý giờ theo đồng hồ giả lập chỉ có ở mock; real đặt giờ mặc định = bây giờ + 3 phút.
+
+**Dữ liệu test còn lại trong Local:** LD-100, LD-101 (đã xoá mềm) cùng các lượt chạy, nhiệm vụ `SCH-3e3c86dc`,
+`SCH-b8479579`, `NV-1057`, chuyến CH-137, CH-140; kế hoạch L-150, chuyến CH-138, NV-1054; các phiên sạc của MED-01, MED-02; lượt tự
+chạy của LD-02 lúc 14:00 (vận hành bình thường). So với ảnh chụp trước phiên (SELECT trong READ ONLY): LD-01 đến LD-05 giữ nguyên giờ, ngày và trạng thái bật. Hai phiên sạc kẹt `QUEUED`
+và trạng thái `CHARGING` của MED-01, MED-02 có từ trước (lỗi §3.19) đã tự đóng; không còn phiên mở.
+
+**Chưa kiểm:**
+- Operator2, tầng F3 ở real mode (chỉ xUnit).
+- Lịch hằng tuần tự chạy đúng thứ trên Webots; lượt chờ quá 15 phút sinh `SCHEDULE_LATE` (chỉ xUnit).
+- Nhiệm vụ giao không thành công, giao tay, huỷ trong timeline ở real mode (chỉ xUnit `TaskHistoryTests`).
+- `dotnet build RobotMissionMS.sln` khi backend đang chạy bị khoá DLL: đã build mọi project qua test (thư mục `bin/alt`).
+
 ### 3.17 Việc còn lại cho Giai đoạn 7
 
 **15 màn kiểu B** (đọc thẳng mô phỏng qua `useSim`, phải chuyển sang kiểu A):
@@ -1224,11 +1293,11 @@ lúc đầu phiên trả 409 (cả trên bản HEAD sạch), lần chạy cuối
 | Nhóm | Màn | File |
 | --- | --- | --- |
 | Admin | ~~SC-03 Tầng, SC-04 Vị trí~~ (xong 7a), ~~SC-05 Robot~~ (xong 7b), ~~SC-06 Loại nhiệm vụ & luật, SC-08 Danh mục hàng, SC-07 Nhật ký, Tin nhắn MQTT~~ (xong 7c) | – |
-| Operator | ~~SC-14 Chi tiết robot~~ (xong 7b), SC-15 Lịch định kỳ, ~~SC-18 Trạm sạc~~ (xong 7a, còn `charging-sessions`), SC-19 Lịch sử nhiệm vụ | `features/schedules/pages/SchedulesPage`, `charging/pages/ChargingPage`, `history/pages/TaskHistoryPage` |
+| Operator | ~~SC-14 Chi tiết robot~~ (xong 7b), ~~SC-15 Lịch định kỳ, SC-18 Trạm sạc, SC-19 Lịch sử nhiệm vụ~~ (xong 7d) | – |
 | Supervisor | SC-20 Tổng quan, SC-21 Báo cáo vận hành, SC-22 Lịch sử điều phối, SC-23 Hiệu suất robot | `features/supervisor/pages/DashboardPage`, `OperationsReportPage`, `DispatchHistoryPage`, `RobotPerformancePage` |
 
 **45 API** cho các màn này: bảng 1.8. Còn **thiếu 1** (`GET /reports/robot-performance`; `GET /dev/mqtt-messages` đã thêm ở 7c;
-`DELETE /floors/{code}`, `DELETE /locations/{code}` đã thêm ở 7a); **lệch cần sửa trước khi nối:** `POST`/`PUT /schedules` khác docs/02 và 400 không có mã. (Cạnh dùng GUID và bảo trì tầng chưa được xét: đã sửa ở 7a. Route robot theo GUID và vòng đời không gửi MQTT: đã sửa ở 7b.) `charge` và `run` lịch đã hết hỏng (6c).
+`DELETE /floors/{code}`, `DELETE /locations/{code}` đã thêm ở 7a); lệch `/schedules` và `/charging-sessions` đã sửa ở 7d. (Cạnh dùng GUID và bảo trì tầng chưa được xét: đã sửa ở 7a. Route robot theo GUID và vòng đời không gửi MQTT: đã sửa ở 7b.) `charge` và `run` lịch đã hết hỏng (6c).
 
 Robot Webots dùng ngưỡng pin cố định 15/10 %, không theo cấu hình “Pin thấp” (chốt ở 7c); muốn đồng bộ phải nâng hợp đồng MQTT.
 
