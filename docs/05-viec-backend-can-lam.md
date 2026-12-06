@@ -151,12 +151,13 @@ Các màn này chưa gọi API. Làm theo `docs/02`, rồi chuyển từng màn 
   - [x] hết giờ mà ngăn còn hàng: DELIVERY_FAILED, robot giao nốt các điểm còn lại rồi thêm điểm RETURN về điểm lấy (phiên 6b, docs/06 mục 3.15).
 - [ ] **Sự cố (`docs/03`):**
   - Phát hiện sự cố từ robot: [x] NOT_RECEIVED, PICKUP_SHORT, LOW_BATTERY (B6, B6C), OBSTACLE, FAULT, DISCONNECTED, BROKER_DOWN (phiên 6b);
-    [ ] WRONG_SLOT, CONGESTION, WRONG_WAY, NO_ROUTE, MEET (robot Webots chưa báo), SCHEDULE_LATE (phiên 6c).
+    [x] SCHEDULE_LATE (E1, phiên 6c); [ ] WRONG_SLOT, CONGESTION, WRONG_WAY, NO_ROUTE, MEET (robot Webots chưa báo).
   - [x] Thực hiện các hành động: ACCEPT, REASSIGN, REQUEUE, HUMAN, HUMAN_DONE, WAIT_MORE, GO_ON, GO_PARTIAL, WAIT_CONN, AS_FAULT… (phiên 5d)
   - [x] REASSIGN: robot thay thế lấy lại hàng, robot cũ vào bảo trì (phiên 5d).
 - [ ] **Sạc tự động:** pin dưới ngưỡng thì robot tự về trạm. Hết cổng thì xếp chờ cổng.
   - [x] Robot Webots tự sạc sau chuyến: database theo robot, có phiên sạc của hệ thống, không xếp chuyến cho robot đang sạc (phiên 6b).
-- [ ] **Lịch định kỳ:** gom rác, lau hành lang. Quá 15 phút chưa có robot thì tạo SCHEDULE_LATE.
+  - [x] Nút Sạc và sự cố "về sạc" gửi lệnh MQTT `CHARGE`: robot Webots thật sự về trạm, DB giữ CHARGING tới khi sạc xong (phiên 6c).
+- [x] **Lịch định kỳ:** gom rác, lau hành lang. Quá 15 phút chưa có robot thì tạo SCHEDULE_LATE (phiên 6c, không chạy bù, lượt LATE vẫn chờ robot tới hết ngày).
 - [ ] **Nhật ký hệ thống:** xác nhận giao hàng, giao không thành công, trả hàng về kho…
 
 ## 6. Dịch vụ chạy nền (BackgroundService)
@@ -167,7 +168,9 @@ Phiên 6b chốt: bộ đếm ở điểm dừng do **robot** đếm và là chu
 - [x] Ngăn đã trống mà không ai bấm nút: robot tự đi sau 15 giây (A2, `DEPART_X = 15`). Robot đếm, backend ghi thông báo.
 - [x] Hết giờ xếp hàng ở điểm lấy (A5, PICKUP_SHORT). Robot đếm, sau đó chờ Operator không hạn như mock.
 - [x] Mất heartbeat 5 giây → DISCONNECTED (B5). Kết nối lại thì đóng sự cố. Backend đếm (`RobotConnectionMonitor`).
-- [ ] Đến giờ chạy lịch định kỳ, và mốc 15 phút chờ (E1).
+- [x] Đến giờ chạy lịch định kỳ, và mốc 15 phút chờ (E1) (phiên 6c, `ScheduleWorker`).
+- [x] Lệnh MQTT chưa được robot xác nhận (`COMMAND_DONE`): gửi lại sau 15 giây, tối đa 3 lần, rồi sự cố hoặc nhật ký (phiên 6c).
+- [x] File bệnh viện tới giờ nhận: phát `import.received` và toast (phiên 6c, `HospitalFileArrivalWorker`).
 - [ ] Cập nhật điểm chờ trong hàng chờ, và báo quá hạn.
 - [x] Theo dõi broker MQTT: mất broker thì tạo một sự cố BROKER_DOWN duy nhất (phiên 6b; chỉ kiểm bằng test, xem docs/06 mục 3.15).
 
@@ -175,7 +178,7 @@ Phiên 6b chốt: bộ đếm ở điểm dừng do **robot** đếm và là chu
 
 - [x] Nghe `rmms/v1/+/state`: vị trí, pin, heartbeat, và các sự kiện ARRIVED, COMPARTMENT_EMPTY, BUTTON_PRESSED, STOP_COMPLETED. Sự kiện đi qua `rmms/v1/+/event` (`SLOT`, `STOP_DONE`, `RETURNED`…) và `connection` theo `contracts/mqtt.md` (docs/06 mục 3.5).
 - [ ] Nghe `rmms/v1/+/alert`: tạo sự cố.
-- [ ] Gửi `rmms/v1/{id}/order` (phát lệnh, REASSIGN, lịch định kỳ; điểm RETURN đã làm ở phiên 6b, gửi trên `command` với `addStop`) và `rmms/v1/{id}/command` (CLOSE_AND_CONTINUE, dừng, tiếp tục, về sạc, bảo trì).
+- [x] Gửi `rmms/v1/{id}/order` (phát lệnh, REASSIGN, lịch định kỳ; điểm RETURN gửi trên `command` với `addStop`) và `rmms/v1/{id}/command` (dừng, tiếp tục, huỷ, xác nhận, chờ thêm, về sạc `CHARGE`, bỏ điểm `SKIP`; phiên 6c). Bảo trì không cần lệnh riêng: robot đã `STOP`/`CANCEL`.
 - [x] Mẫu nội dung tin nhắn: xem các lời gọi `mqtt(...)` trong `engine.js`. Frontend đang hiện đúng các trường đó ở màn Tin nhắn MQTT. Đã chốt trong `contracts/mqtt.md` ở cả hai repo.
 - [ ] Lưu 80 tin gần nhất cho `GET /dev/mqtt-messages`.
 
@@ -193,7 +196,7 @@ Mock đang báo "nhóm dữ liệu nào vừa đổi" qua tin `invalidate { keys
 | `imports`, `hospitalFiles` | `import.received` |
 | `events` | `event.logged` |
 | `users` | `passwordReset.requested` (chỉ gửi Admin) |
-| `toast` | thông báo góc màn hình (`message`, `kind`, `screen`) |
+| `toast` | thông báo góc màn hình (`message`, `kind`, `screen`) (phiên 6c: sự cố tự phát hiện, lịch định kỳ, kế hoạch nháp tự lập, file bệnh viện, yêu cầu đặt lại mật khẩu) |
 
 - [x] Kết nối hub kèm access token. Client gọi `JoinFloor(floorCode)`; Operator chỉ được vào tầng của mình.
 - [x] Phía frontend cần làm thêm: viết phần SignalR trong `src/services/realtime/realtimeClient.js` (hiện là TODO), đổi sự kiện thành `invalidate` như mock đang làm.
