@@ -10,10 +10,8 @@ import { useCommand } from '../../../hooks/useCommand'
 import { usePolling } from '../../../hooks/usePolling'
 import { selectRole } from '../../auth/authSlice'
 import { ROLES } from '../../../constants/roles'
-import { USE_MOCK } from '../../../services/api/apiClient'
 import { formatDuration } from '../../../utils/format'
 import { IncidentDetail } from '../components/IncidentDetail'
-import { ScenarioPanel } from '../components/ScenarioPanel'
 
 function Detail({ id, canOperate }) {
   const run = useCommand()
@@ -102,8 +100,6 @@ export function IncidentsPage() {
             </div>
           </div>
 
-          {/* Với backend thật, /dev/scenarios chỉ có ở môi trường Development: trả 404 thì khung không hiện */}
-          {canOperate && (USE_MOCK || import.meta.env.DEV) && <ScenarioPanel onCreated={select} />}
         </>
       )}
     </>
