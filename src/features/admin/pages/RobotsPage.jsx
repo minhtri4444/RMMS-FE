@@ -1,12 +1,10 @@
 import { useCallback, useState } from 'react'
 import { useSelector } from 'react-redux'
-import { Link } from 'react-router-dom'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { BatteryBar, RobotStateChips, RobotTag } from '../../../components/ui/Chips'
 import { Kpi } from '../../../components/ui/Kpi'
 import { useResource } from '../../../hooks/useResource'
 import { useCommand } from '../../../hooks/useCommand'
-import { SCREENS } from '../../../constants/navigation'
 import { selectRobots } from '../../live/liveSlice'
 import { BlockedConfirm, RobotModal, RtypeModal } from '../components/AdminModals'
 
@@ -221,13 +219,6 @@ export function RobotsPage() {
             ))}
           </tbody>
         </table>
-      </div>
-      <div className="note">
-        Giả định về ngăn, tải trọng và thời gian chờ của từng loại robot ở màn <Link to={SCREENS.config.path}>Loại nhiệm vụ &amp; luật</Link>.
-      </div>
-      <div className="note">
-        <b>Tạm ngưng</b>: robot không nhận việc mới và không nằm trong kế hoạch điều phối; robot đang chạy sẽ ngưng sau khi về trạm. <b>Xoá</b>: chỉ khi robot không có chuyến và
-        không còn sự cố mở. Robot khác loại không thay nhau (BR-13). Mỗi robot gắn cố định một tầng (BR-29).
       </div>
       {(modal?.k === 'robot' || modal?.k === 'robotEdit') && (
         <RobotModal

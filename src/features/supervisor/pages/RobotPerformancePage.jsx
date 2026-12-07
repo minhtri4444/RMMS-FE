@@ -130,11 +130,6 @@ export function RobotPerformancePage() {
                   </table>
                 </div>
               </section>
-              <div className="note">
-                <b>Cách tính.</b> Điểm = 40% hoàn thành + 25% giao đúng hạn + 35% độ sẵn sàng (phần chưa có dữ liệu thì bỏ ra và tính lại trọng số). Hoàn thành = xong / (xong +
-                thất bại). Giao đúng hạn = đơn xong trước hạn chót / đơn có hạn. Sẵn sàng = 1 − (thời gian lỗi, mất kết nối, bảo trì) / thời gian quan sát; thời gian tạm ngưng
-                không tính. Mốc điểm: từ 90 là Tốt, 75 là Ổn định, 60 là Cần theo dõi.{P.retired ? ` Không gồm ${P.retired} robot đã xoá.` : ''}
-              </div>
             </>
           )
         }}

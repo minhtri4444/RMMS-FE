@@ -130,9 +130,6 @@ export function FloorsPage() {
           </div>
         )}
       </Resource>
-      <div className="note">
-        Mã tầng gắn với mã vị trí và lịch sử nên không đổi được; tên hiển thị thì đổi tự do. Tầng chỉ xoá được khi không còn robot, nhiệm vụ đang mở hay lịch định kỳ.
-      </div>
 
       {(modal?.kind === 'create' || modal?.kind === 'edit') && <FloorModal floor={modal.floor} floors={list} onClose={close} />}
       {modal?.kind === 'delete' && (

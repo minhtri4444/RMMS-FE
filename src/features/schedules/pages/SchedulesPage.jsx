@@ -25,7 +25,6 @@ export function SchedulesPage() {
   const types = useResource('missionTypes').data?.items || []
   const robotTypes = useResource('robotTypes').data?.items || []
   const floors = useResource('floors').data?.items || []
-  const config = useResource('config').data
   const run = useCommand()
   const [open, setOpen] = useState(false)
   const color = (code) => (robotTypes.find((t) => t.code === code) || {}).color
@@ -100,17 +99,6 @@ export function SchedulesPage() {
           </div>
         )}
       </Resource>
-      {config && (
-        <div className="note">
-          Nếu tới giờ mà robot đang bận hoặc pin dưới {config.lowBat}%, nhiệm vụ chờ tối đa {config.schedWait} phút rồi báo Operator (BR-21).
-          {op && USE_MOCK && (
-            <>
-              {' '}
-              Lịch <b>LD-04</b> (gom rác F3 lúc 09:20) sẽ tự chạy khi đồng hồ giả lập tới giờ.
-            </>
-          )}
-        </div>
-      )}
       {open && (
         <ScheduleModal
           types={types.filter((m) => m.mode === 'SCHEDULE' && m.enabled)}

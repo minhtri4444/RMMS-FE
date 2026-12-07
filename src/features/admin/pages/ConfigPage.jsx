@@ -1,11 +1,9 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Chip, RobotTag } from '../../../components/ui/Chips'
 import { Loading } from '../../../components/ui/States'
 import { useResource } from '../../../hooks/useResource'
 import { useCommand } from '../../../hooks/useCommand'
-import { SCREENS } from '../../../constants/navigation'
 import { LOCATION_KIND } from '../../../constants/locations'
 import { MtypeModal } from '../components/AdminModals'
 
@@ -332,9 +330,6 @@ function ConfigBody({ config: c, types, robotTypes, items, floors, locations }) 
             ))}
           </tbody>
         </table>
-      </div>
-      <div className="note">
-        Loại robot và số ngăn ở màn <Link to={SCREENS.robots.path}>Robot</Link>; danh mục hàng và sức chứa mỗi ngăn ở màn <Link to={SCREENS.items.path}>Danh mục hàng</Link>.
       </div>
       <AssumptionCard config={c} types={types} robotTypes={robotTypes} items={items} />
       {editing && <MtypeModal type={editing} robotTypes={robotTypes} floors={floors} locations={locations} onClose={() => setEdit(null)} />}

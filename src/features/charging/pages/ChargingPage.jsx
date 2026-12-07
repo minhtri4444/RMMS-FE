@@ -192,10 +192,6 @@ export function ChargingPage() {
                   </tbody>
                 </table>
               </div>
-              <div className="note">
-                Giả định: sạc 3% mỗi phút, từ {lowBat}% lên 90% mất khoảng {Math.round((90 - lowBat) / 3)} phút. Robot dưới {lowBat}% không nhận chuyến và tự về sạc. Số cổng
-                sạc do Administrator đặt ở màn Vị trí &amp; điểm dừng.
-              </div>
             </>
           )
         }}
