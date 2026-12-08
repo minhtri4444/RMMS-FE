@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Check } from 'lucide-react'
 import { Chip, PriorityChip } from '../../../components/ui/Chips'
 import { Rich } from '../../../components/ui/Rich'
 import { Modal, ModalFooter } from '../../../components/ui/Modal'
@@ -8,7 +9,7 @@ function Timeline({ items }) {
   if (!items.length) return null
   return (
     <>
-      <h2 style={{ marginTop: 14 }}>Diễn biến</h2>
+      <h2 style={{ marginTop: 16 }}>Diễn biến</h2>
       <div className="seq">
         {items.map((x, i) => (
           <div key={i} className="s tl">
@@ -28,7 +29,7 @@ function Remaining({ incident: i }) {
   if (i.remaining.length)
     return (
       <>
-        <h2>Điểm chưa giao ({i.remaining.length})</h2>
+        <h2 style={{ marginTop: 12 }}>Điểm chưa giao ({i.remaining.length})</h2>
         <div className="seq" style={{ marginBottom: 12 }}>
           {i.remaining.map((t, k) => (
             <div key={t.id} className="s">
@@ -47,7 +48,7 @@ function Remaining({ incident: i }) {
   if (i.stopsLeft.length)
     return (
       <>
-        <h2>Điểm chưa đi qua ({i.stopsLeft.length})</h2>
+        <h2 style={{ marginTop: 12 }}>Điểm còn lại ({i.stopsLeft.length})</h2>
         <div className="seq" style={{ marginBottom: 12 }}>
           {i.stopsLeft.map((name, k) => (
             <div key={k} className="s">
@@ -64,7 +65,6 @@ function Remaining({ incident: i }) {
   return null
 }
 
-// Hộp "Cử Operator đến xử lý"
 function HumanModal({ incident: i, onClose, onConfirm }) {
   const ops = i.decision.operators
   const [name, setName] = useState((ops.find((o) => o.isMe) || ops[0] || {}).name || '')
@@ -81,64 +81,56 @@ function HumanModal({ incident: i, onClose, onConfirm }) {
     }
   }
   return (
-    <Modal title={`Cử Operator đến xử lý — ${i.id}`} onClose={onClose}>
-      <p className="muted" style={{ margin: 0 }}>
-        Người được cử sẽ {i.decision.humanTask}. Sau khi giao xong, bạn xác nhận để đóng sự cố.
+    <Modal title={`Cử Operator xử lý — ${i.id}`} onClose={onClose}>
+      <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+        Người được cử sẽ {i.decision.humanTask}. Xác nhận hoàn tất sau khi giao xong để đóng sự cố.
       </p>
       <label className="f">
-        Operator được cử
+        Chọn Operator
         <select value={name} onChange={(e) => setName(e.target.value)}>
           {ops.map((o) => (
             <option key={o.name} value={o.name}>
               {o.name}
-              {o.busyWith ? ` · đang xử lý ${o.busyWith} sự cố` : ' · đang rảnh'}
+              {o.busyWith ? ` · đang xử lý ${o.busyWith} sự cố` : ' · rảnh'}
             </option>
           ))}
         </select>
       </label>
-      <ModalFooter error={error} onClose={onClose} onSubmit={submit} submitLabel="Cử người này" closeLabel="Quay lại" busy={busy} disabled={!name} />
+      <ModalFooter error={error} onClose={onClose} onSubmit={submit} submitLabel="Xác nhận cử" closeLabel="Quay lại" busy={busy} disabled={!name} />
     </Modal>
   )
 }
 
-/**
- * Chi tiết một cảnh báo / sự cố theo 4 giai đoạn: robot tự xử lý, chờ Operator, đang giao tay, đã xử lý.
- * onAct(body): gửi cách xử lý ({ action, assignee?, after? }), trả Promise.
- */
 export function IncidentDetail({ incident: i, canOperate, onAct }) {
   const [askHuman, setAskHuman] = useState(false)
   const quiet = (p) => p.catch(() => {})
   const choose = (action) => (action === 'HUMAN' ? setAskHuman(true) : quiet(onAct({ action })))
-  // Chấp nhận đề xuất = ACCEPT; đề xuất là cử người thì cần chọn người trước
   const accept = () => (i.decision.proposal.action === 'HUMAN' ? setAskHuman(true) : quiet(onAct({ action: 'ACCEPT' })))
 
   const header = (
     <>
       <div className="trip-h">
-        <h2 style={{ margin: 0 }}>
+        <h2 style={{ margin: 0, fontSize: 16 }}>
           {i.id} · {i.typeName}
-          {i.selfFailed ? ' (không tự xử lý được)' : ''}
+          {i.selfFailed ? ' (tự xử lý thất bại)' : ''}
         </h2>
         <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <span className="chip plain mono">{i.doc.code}</span>
           {i.status === 'OPEN' && <Chip tone={i.severity.tone}>{i.severity.label}</Chip>}
           <Chip tone={i.phase.tone}>{i.phase.label}</Chip>
         </span>
       </div>
-      <div className="actions" style={{ marginTop: 6 }}>
-        <span className="chip plain mono" title="Mã tình huống trong tài liệu 05/11">{i.doc.code}</span>
-        <Chip tone={i.doc.tone} plain title="Trạng thái trong tài liệu 05/11">{i.doc.label}</Chip>
-        <span className="muted" style={{ fontSize: 12 }}>{i.doc.note}</span>
+      <div className="trip-meta" style={{ margin: '10px 0 12px' }}>
+        <span>{i.robotLabel ? `Robot ${i.robotLabel}` : 'Hệ thống'}</span>
+        <span>Phát hiện {i.detectedAt}</span>
+        {i.openSeconds != null && <span>Mở {formatDuration(i.openSeconds)}</span>}
+        {i.resolvedAfterSeconds != null && <span>Xử lý sau {formatDuration(i.resolvedAfterSeconds)}</span>}
+        {i.disconnectTimeout != null && <span>Mất tín hiệu quá {i.disconnectTimeout} s</span>}
       </div>
-      <p className="muted" style={{ margin: '4px 0 12px' }}>
-        {i.robotLabel ? `Robot ${i.robotLabel}` : 'Thành phần hệ thống'} · phát hiện lúc {i.detectedAt}
-        {i.openSeconds != null && ` · đã mở ${formatDuration(i.openSeconds)}`}
-        {i.resolvedAfterSeconds != null && ` · xử lý sau ${formatDuration(i.resolvedAfterSeconds)}`}
-        {i.disconnectTimeout != null && ` · không nhận được trạng thái quá ${i.disconnectTimeout} s hoặc broker phát Last Will`}
-      </p>
     </>
   )
   const cargo = i.cargoNote && (
-    <div className="note" style={{ marginBottom: 10 }}>
+    <div className="note block" style={{ marginBottom: 10 }}>
       <Rich parts={i.cargoNote} />
     </div>
   )
@@ -149,8 +141,8 @@ export function IncidentDetail({ incident: i, canOperate, onAct }) {
         {header}
         {cargo}
         <Remaining incident={i} />
-        <div className="note ok">
-          {i.resolution.text} — {i.resolution.by}
+        <div className="note ok block">
+          {i.resolution.text} — <b>{i.resolution.by}</b>
         </div>
         <Timeline items={i.timeline} />
       </>
@@ -160,8 +152,8 @@ export function IncidentDetail({ incident: i, canOperate, onAct }) {
     return (
       <>
         {header}
-        <div className="note warn">
-          <b>Robot đang tự xử lý, chưa cần Operator can thiệp.</b> Thử tối đa {i.self.max} lần. Nếu vẫn không được, nhiệm vụ dừng lại và robot chuyển sang ERROR/BLOCKED.
+        <div className="note warn block">
+          <b>Robot đang tự xử lý</b> (tối đa {i.self.max} lần thử). Nếu không thành công sẽ chuyển sang chờ Operator.
         </div>
         <div className="seq" style={{ margin: '10px 0' }}>
           {i.self.steps.map((s, k) => (
@@ -185,21 +177,21 @@ export function IncidentDetail({ incident: i, canOperate, onAct }) {
         {header}
         {cargo}
         <Remaining incident={i} />
-        <div className="note">
-          <b>{i.human.name}</b> {i.human.doing} · đã đi {formatDuration(i.human.elapsedSeconds)}. Giao xong, Operator xác nhận để đóng sự cố; nhiệm vụ ghi kết quả
-          COMPLETED_BY_HUMAN.
+        <div className="note block">
+          <b>{i.human.name}</b> {i.human.doing} · đã đi {formatDuration(i.human.elapsedSeconds)}.
         </div>
         {canOperate ? (
           <>
-            <div className="actions" style={{ marginTop: 8 }}>
+            <div className="actions" style={{ marginTop: 10 }}>
               <button type="button" className="btn pri" onClick={() => quiet(onAct({ action: 'HUMAN_DONE', after: i.human.confirm.after }))}>
+                <Check size={15} />
                 {i.human.confirm.label}
               </button>
             </div>
-            {i.human.confirm.hint && <p className="muted" style={{ fontSize: 12.5 }}>{i.human.confirm.hint}</p>}
+            {i.human.confirm.hint && <p className="muted" style={{ fontSize: 12.5, margin: '6px 0 0' }}>{i.human.confirm.hint}</p>}
           </>
         ) : (
-          <div className="note warn" style={{ marginTop: 8 }}>Đang chờ Operator xác nhận. Supervisor chỉ xem (BR-30).</div>
+          <div className="note warn block" style={{ marginTop: 10 }}>Đang chờ Operator xác nhận.</div>
         )}
         <Timeline items={i.timeline} />
       </>
@@ -211,20 +203,21 @@ export function IncidentDetail({ incident: i, canOperate, onAct }) {
       {header}
       {cargo}
       <Remaining incident={i} />
-      <div className="note">
+      <div className="note block">
         <b>Đề xuất:</b> {d.proposal.label}
         {d.proposal.target && (
           <>
             {' → '}
-            <b>{d.proposal.target.id}</b> (cùng loại, cùng tầng, đang rảnh, pin {d.proposal.target.battery}%)
+            <b>{d.proposal.target.id}</b> (rảnh, pin {d.proposal.target.battery}%)
           </>
         )}
         {d.proposal.note && ` — ${d.proposal.note}`}
       </div>
-      <p className="muted" style={{ fontSize: 12.5, margin: '6px 0' }}>{d.why}</p>
+      {d.why && <p className="muted" style={{ fontSize: 12.5, margin: '6px 0' }}>{d.why}</p>}
       {canOperate ? (
-        <div className="actions" style={{ marginTop: 8 }}>
+        <div className="actions" style={{ marginTop: 10 }}>
           <button type="button" className="btn pri" onClick={accept}>
+            <Check size={15} />
             Chấp nhận đề xuất
           </button>
           {d.options.map((o) => (
@@ -234,7 +227,7 @@ export function IncidentDetail({ incident: i, canOperate, onAct }) {
           ))}
         </div>
       ) : (
-        <div className="note warn" style={{ marginTop: 8 }}>Đang chờ Operator xử lý. Supervisor chỉ xem (BR-30).</div>
+        <div className="note warn block" style={{ marginTop: 10 }}>Đang chờ Operator xử lý.</div>
       )}
       <Timeline items={i.timeline} />
       {askHuman && <HumanModal incident={i} onClose={() => setAskHuman(false)} onConfirm={(assignee) => onAct({ action: 'HUMAN', assignee })} />}

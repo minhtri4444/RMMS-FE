@@ -85,8 +85,7 @@ export function MapVersionPanel({ floor, map, admin, deny }) {
         </button>
       </div>
       <p className="muted" style={{ ...small, margin: '6px 0' }}>
-        File tải lên thành bản nháp. Bản mới phải giữ nguyên toạ độ các điểm đã có (world Webots dựng theo bản đang dùng) và còn đủ điểm của các vị trí; được thêm điểm
-        mới. Bảo trì tầng: không phát chuyến mới, chuyến đang chạy vẫn chạy hết, yêu cầu mới vẫn vào hàng chờ.
+        File JSON tải lên tạo bản nháp (giữ nguyên toạ độ các điểm hiện có). Bật Bảo trì tầng để tạm dừng phát chuyến mới mà không ngắt chuyến đang chạy.
       </p>
       {result?.errors && (
         <div className="note crit">

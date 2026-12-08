@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
+import { Download } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Loading } from '../../../components/ui/States'
 import { useResource } from '../../../hooks/useResource'
@@ -36,7 +37,8 @@ export function LogsPage() {
         screen="logs"
         actions={
           <button type="button" className="btn" onClick={() => run('logs.export', filter).catch(() => {})}>
-            Xuất nhật ký (.csv)
+            <Download size={14} />
+            Xuất CSV
           </button>
         }
       >

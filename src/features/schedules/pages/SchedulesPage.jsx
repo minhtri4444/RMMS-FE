@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useSelector } from 'react-redux'
+import { Play, PlusCircle } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Resource } from '../../../components/ui/States'
 import { Chip, RobotTag } from '../../../components/ui/Chips'
@@ -11,7 +12,6 @@ import { selectClock } from '../../live/liveSlice'
 import { ROLES } from '../../../constants/roles'
 import { ScheduleModal } from '../components/ScheduleModal'
 
-// giờ hiện tại + 3 phút, như modal của engine (đồng hồ giả lập ở mock, giờ máy ở backend thật)
 const suggestTime = (clock) => {
   const [h, m] = clock ? clock.split(':').map(Number) : [new Date().getHours(), new Date().getMinutes()]
   const t = (h * 60 + m + 3) % 1440
@@ -36,14 +36,15 @@ export function SchedulesPage() {
         actions={
           op && (
             <button type="button" className="btn pri" onClick={() => setOpen(true)}>
+              <PlusCircle size={15} />
               Tạo lịch
             </button>
           )
         }
       >
         {op
-          ? 'Robot gom rác và robot lau hành lang chỉ chạy theo lịch ở đây. Tới giờ hệ thống tự tạo nhiệm vụ và giao cho robot của tầng.'
-          : 'Lịch chạy của robot gom rác và robot lau hành lang. Bạn đang xem ở chế độ chỉ xem.'}
+          ? 'Lịch tự động chạy cho robot gom rác và lau hành lang. Tới giờ hệ thống tự phát nhiệm vụ.'
+          : 'Lịch chạy định kỳ của robot gom rác và lau hành lang (chế độ chỉ xem).'}
       </PageHeader>
       <Resource state={state}>
         {(data) => (
@@ -58,7 +59,7 @@ export function SchedulesPage() {
                   <th>Giờ chạy</th>
                   <th>Lặp lại</th>
                   <th>Lần gần nhất</th>
-                  <th>{op ? 'Bật' : 'Trạng thái'}</th>
+                  <th>Trạng thái</th>
                   {op && <th />}
                 </tr>
               </thead>
@@ -67,28 +68,27 @@ export function SchedulesPage() {
                   <tr key={s.id}>
                     <td className="mono">{s.id}</td>
                     <td>
-                      <RobotTag color={color(s.robotType)} label={s.typeName} /> {!s.typeEnabled && <Chip tone="warn" plain>loại đang tắt</Chip>}
+                      <RobotTag color={color(s.robotType)} label={s.typeName} /> {!s.typeEnabled && <Chip tone="warn" plain>loại tắt</Chip>}
                     </td>
                     <td>{s.floor}</td>
                     <td>{s.robot || <Chip tone="warn" plain>chưa có robot</Chip>}</td>
-                    <td className="num">
-                      <b>{s.time}</b>
-                    </td>
+                    <td className="num"><b>{s.time}</b></td>
                     <td>{s.rec}</td>
                     <td className="muted">{s.last}</td>
                     <td>
                       {op ? (
                         <button type="button" className="btn sm" onClick={() => run('schedules.toggle', { id: s.id, active: !s.on })}>
-                          {s.on ? 'Đang bật' : 'Đang tắt'}
+                          <Chip tone={s.on ? 'ok' : 'muted'}>{s.on ? 'Đang bật' : 'Đã tắt'}</Chip>
                         </button>
                       ) : (
-                        <Chip tone={s.on ? 'ok' : 'muted'}>{s.on ? 'Đang bật' : 'Đang tắt'}</Chip>
+                        <Chip tone={s.on ? 'ok' : 'muted'}>{s.on ? 'Đang bật' : 'Đã tắt'}</Chip>
                       )}
                     </td>
                     {op && (
-                      <td>
+                      <td style={{ textAlign: 'right' }}>
                         <button type="button" className="btn sm sim" onClick={() => run('schedules.run', { id: s.id })}>
-                          Chạy thử ngay
+                          <Play size={12} />
+                          Chạy ngay
                         </button>
                       </td>
                     )}

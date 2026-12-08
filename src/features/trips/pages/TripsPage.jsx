@@ -11,29 +11,30 @@ function TripCard({ trip, lowBattery }) {
   return (
     <div className="trip">
       <div className="trip-h">
-        <div>
-          <b className="mono">{trip.id}</b> <RobotTag color={r.color} label={r.id} />{' '}
-          <span className="muted">
-            · {trip.kindName} · {r.floor}
-          </span>{' '}
-          {trip.replacesBrokenRobot && <Chip tone="accent" plain>thay robot hỏng</Chip>}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <b className="mono">{trip.id}</b>
+          <RobotTag color={r.color} label={r.id} />
+          <span className="muted" style={{ fontSize: 12.5 }}>
+            {trip.kindName} · {r.floor}
+          </span>
+          {trip.replacesBrokenRobot && <Chip tone="accent" plain>thay robot lỗi</Chip>}
         </div>
         <div className="actions">
           <RobotStateChips robot={r} />
-          <div style={{ width: 70 }}>
-            <BatteryBar value={r.battery} threshold={lowBattery} />
+          <div style={{ width: 96 }}>
+            <BatteryBar value={r.battery} threshold={lowBattery} showPct />
           </div>
         </div>
       </div>
       {trip.slots && (
-        <div className="actions" style={{ fontSize: 12.5 }}>
-          <span className="muted">Ngăn hàng</span>
+        <div className="trip-meta">
+          <span>Ngăn hàng</span>
           <div className="slots">
             {trip.slots.map((s) => (
               <i key={s.slot} className={SLOT_CLASS[s.state]} title={s.title} />
             ))}
           </div>
-          <span className="muted">{trip.sensorText}</span>
+          <span>{trip.sensorText}</span>
         </div>
       )}
       <div className="seq">
@@ -76,7 +77,7 @@ export function TripsPage() {
 
   return (
     <>
-      <PageHeader screen="trips">Từng điểm dừng của chuyến đang chạy và trạng thái ngăn hàng do cảm biến báo về (có hàng hay trống).</PageHeader>
+      <PageHeader screen="trips">Theo dõi từng điểm dừng và trạng thái ngăn hàng (có hàng / trống) của các chuyến đang chạy.</PageHeader>
       <Resource state={trips}>
         {(data) => (
           <>
@@ -84,7 +85,7 @@ export function TripsPage() {
               {data.active.length ? data.active.map((t) => <TripCard key={t.id} trip={t} lowBattery={data.lowBattery} />) : <div className="empty">Không có chuyến nào đang chạy.</div>}
             </div>
             <div className="card tbl-wrap">
-              <h2>Chuyến đã kết thúc</h2>
+              <h2>Chuyến đã kết thúc ({data.finished.length})</h2>
               <table>
                 <thead>
                   <tr>
@@ -106,12 +107,12 @@ export function TripsPage() {
                       <td className="num">{t.start || '—'}</td>
                       <td className="num">{t.end || '—'}</td>
                       <td className="num">{t.stops || '—'}</td>
-                      <td>{t.status === 'COMPLETED' ? <Chip tone="ok">Hoàn thành</Chip> : <Chip tone="crit">Dừng giữa chừng (sự cố)</Chip>}</td>
+                      <td>{t.status === 'COMPLETED' ? <Chip tone="ok">Hoàn thành</Chip> : <Chip tone="crit">Dừng do sự cố</Chip>}</td>
                     </tr>
                   ))}
                   {!data.finished.length && (
                     <tr>
-                      <td colSpan="7" className="muted">Chưa có.</td>
+                      <td colSpan="7" className="muted">Chưa có chuyến kết thúc.</td>
                     </tr>
                   )}
                 </tbody>

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { FileSpreadsheet, Mail, Upload } from 'lucide-react'
 import { useResource } from '../../../hooks/useResource'
 import { useCommand } from '../../../hooks/useCommand'
 import { Chip, PriorityChip } from '../../../components/ui/Chips'
@@ -15,13 +16,13 @@ function SplitSummary({ row }) {
   const total = row.parts.reduce((a, p) => a + p.weightKg, 0)
   return (
     <>
-      <b>{row.parts.length} nhiệm vụ</b>{' '}
+      <b>{row.parts.length} NV</b>{' '}
       <span className="muted">
-        = {row.parts.map((p) => p.quantity).join(' + ')} {row.unit}
+        ({row.parts.map((p) => p.quantity).join(' + ')} {row.unit})
       </span>
       <SplitCells parts={row.parts} cap={row.capPerSlot} unit={row.unit} />
-      <div className="muted" style={{ fontSize: 12 }}>
-        tối đa {row.capPerSlot} {row.unit}/ngăn · tổng {formatKg(total)}
+      <div className="muted" style={{ fontSize: 11.5 }}>
+        ≤ {row.capPerSlot} {row.unit}/ngăn · {formatKg(total)}
       </div>
     </>
   )
@@ -31,25 +32,20 @@ function DraftTable({ draft, onDiscard, onCommit, busy }) {
   const { rows, summary } = draft
   return (
     <div className="card">
-      <div className="trip-h" style={{ marginBottom: 8 }}>
-        <h2 style={{ margin: 0 }}>{draft.fileName}</h2>
+      <div className="trip-h" style={{ marginBottom: 10 }}>
+        <h2 style={{ margin: 0 }}>
+          <FileSpreadsheet size={16} />
+          {draft.fileName}
+        </h2>
         <span className="actions">
-          <Chip tone="ok">{summary.valid} dòng hợp lệ</Chip>
-          {summary.invalid > 0 && <Chip tone="crit">{summary.invalid} dòng lỗi</Chip>}
-          <Chip tone="accent">Sinh {summary.tasks} nhiệm vụ</Chip>
+          <Chip tone="ok">{summary.valid} hợp lệ</Chip>
+          {summary.invalid > 0 && <Chip tone="crit">{summary.invalid} lỗi</Chip>}
+          <Chip tone="accent">{summary.tasks} nhiệm vụ</Chip>
         </span>
       </div>
       {draft.warning && (
-        <div className="note warn" style={{ margin: '0 0 10px' }}>
+        <div className="note warn block" style={{ margin: '0 0 10px' }}>
           {draft.warning}
-        </div>
-      )}
-      {summary.valid > 0 && (
-        <div className="note" style={{ margin: '0 0 10px' }}>
-          <b>
-            {summary.valid} dòng → {summary.tasks} nhiệm vụ
-          </b>
-          , mỗi nhiệm vụ một ngăn. Dòng lỗi bị bỏ qua và ghi vào lịch sử import (C1).
         </div>
       )}
       <div className="tbl-wrap">
@@ -57,14 +53,14 @@ function DraftTable({ draft, onDiscard, onCommit, busy }) {
           <thead>
             <tr>
               <th>Dòng</th>
-              <th>Mã yêu cầu</th>
+              <th>Mã YC</th>
               <th>Giao tới</th>
               <th>Món hàng</th>
               <th>SL</th>
               <th>Ưu tiên</th>
               <th>Hạn</th>
               <th>Chia ngăn</th>
-              <th>Kết quả</th>
+              <th>Kiểm tra</th>
             </tr>
           </thead>
           <tbody>
@@ -74,11 +70,7 @@ function DraftTable({ draft, onDiscard, onCommit, busy }) {
                 <td className="mono nw">{r.requestCode || '(tự tạo)'}</td>
                 <td>
                   {r.departmentName} <span className="mono muted nw">{r.department}</span>
-                  {r.floor && (
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {r.floor}
-                    </div>
-                  )}
+                  {r.floor && <div className="muted" style={{ fontSize: 12 }}>{r.floor}</div>}
                 </td>
                 <td>
                   {r.itemName && <b>{r.itemName}</b>} <span className="mono muted nw">{r.itemCode}</span>
@@ -92,36 +84,26 @@ function DraftTable({ draft, onDiscard, onCommit, busy }) {
                   <SplitSummary row={r} />
                 </td>
                 <td>
-                  {r.valid ? <span style={{ color: 'var(--ok)' }}>✓ Hợp lệ</span> : <span style={{ color: 'var(--crit)' }}>✕ {r.error}</span>}
-                  {r.note && (
-                    <div className="muted" style={{ fontSize: 12 }}>
-                      {r.note}
-                    </div>
-                  )}
+                  {r.valid ? <span style={{ color: 'var(--ok)', fontWeight: 500 }}>✓ Hợp lệ</span> : <span style={{ color: 'var(--crit)' }}>✕ {r.error}</span>}
+                  {r.note && <div className="muted" style={{ fontSize: 12 }}>{r.note}</div>}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <div className="actions" style={{ justifyContent: 'space-between', marginTop: 12 }}>
-        <span className="muted" style={{ fontSize: 12.5 }}>
-          Các dòng cùng mã yêu cầu thuộc một yêu cầu. Bỏ trống mã thì hệ thống tự tạo.
-        </span>
-        <span className="actions">
-          <button type="button" className="btn" onClick={onDiscard}>
-            Chọn file khác
-          </button>
-          <button type="button" className="btn pri" onClick={onCommit} disabled={!summary.valid || busy}>
-            Tạo {summary.tasks} nhiệm vụ
-          </button>
-        </span>
+      <div className="actions" style={{ justifyContent: 'flex-end', marginTop: 12 }}>
+        <button type="button" className="btn" onClick={onDiscard}>
+          Chọn file khác
+        </button>
+        <button type="button" className="btn pri" onClick={onCommit} disabled={!summary.valid || busy}>
+          Tạo {summary.tasks} nhiệm vụ
+        </button>
       </div>
     </div>
   )
 }
 
-// Import file Excel theo mẫu: chọn file → backend kiểm tra từng dòng (lô DRAFT) → tạo nhiệm vụ
 export function ImportPanel() {
   const run = useCommand()
   const navigate = useNavigate()
@@ -172,7 +154,7 @@ export function ImportPanel() {
     <>
       <div className="steps">
         <span className={draft ? 'done' : 'on'}>1. Chọn file</span>
-        <span className={draft ? 'on' : ''}>2. Kiểm tra từng dòng</span>
+        <span className={draft ? 'on' : ''}>2. Kiểm tra dòng</span>
         <span>3. Tạo nhiệm vụ</span>
       </div>
 
@@ -190,14 +172,19 @@ export function ImportPanel() {
             pickFile(e.dataTransfer.files[0])
           }}
         >
-          <div>
-            <b>Kéo file Excel (.xlsx) vào đây hoặc chọn từ máy</b>
-            <div className="muted" style={{ fontSize: 12.5 }}>
-              Chỉ nhận file theo mẫu RMMS. Mỗi dòng một món hàng; dòng vượt sức chứa một ngăn được tự tách.
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+            <div className="drop-ic" aria-hidden="true">
+              <Upload size={19} />
+            </div>
+            <div>
+              <b>Kéo thả file Excel (.xlsx) vào đây</b>
+              <div className="muted" style={{ fontSize: 12.5 }}>
+                Theo mẫu RMMS · tự động tách ngăn nếu vượt sức chứa
+              </div>
             </div>
           </div>
           <div className="actions">
-            <button type="button" className="btn" onClick={() => fileInput.current.click()} disabled={busy}>
+            <button type="button" className="btn pri" onClick={() => fileInput.current.click()} disabled={busy}>
               Chọn file…
             </button>
             <input
@@ -212,7 +199,7 @@ export function ImportPanel() {
             />
             {USE_MOCK && (
               <button type="button" className="btn" onClick={() => open('imports.sample', undefined, 'yeu-cau-mau-khoa.xlsx')} disabled={busy}>
-                Dùng bộ dòng mẫu (10 dòng)
+                File mẫu (10 dòng)
               </button>
             )}
           </div>
@@ -220,7 +207,8 @@ export function ImportPanel() {
 
         <div className="card">
           <h2>
-            File bệnh viện gửi hôm nay <span className="muted" style={{ fontWeight: 400 }}>(email, ngoài hệ thống)</span>
+            <Mail size={15} />
+            File bệnh viện gửi hôm nay
           </h2>
           <div className="list">
             {inbox?.items.map((f) => (
@@ -232,9 +220,9 @@ export function ImportPanel() {
                   </div>
                 </div>
                 {f.imported ? (
-                  <Chip tone="ok">đã import</Chip>
+                  <Chip tone="ok">Đã import</Chip>
                 ) : draftFileId === f.id ? (
-                  <Chip tone="accent">đang kiểm tra</Chip>
+                  <Chip tone="accent">Đang kiểm tra</Chip>
                 ) : (
                   <button type="button" className="btn sm pri" onClick={() => open('imports.fromHospitalFile', { fileId: f.id }, f.fileName, f.id)} disabled={busy}>
                     Mở
@@ -242,17 +230,13 @@ export function ImportPanel() {
                 )}
               </div>
             ))}
-            {inbox && !inbox.items.length && (
-              <p className="muted" style={{ margin: 0 }}>
-                Chưa có file nào.
-              </p>
-            )}
+            {inbox && !inbox.items.length && <p className="muted" style={{ margin: 0, fontSize: 13 }}>Chưa có file nào.</p>}
           </div>
         </div>
       </div>
 
       {fatal && (
-        <div className="note crit" role="alert">
+        <div className="note crit block" role="alert">
           <b>{fatal.file}:</b> {fatal.message}
         </div>
       )}
@@ -264,14 +248,14 @@ export function ImportPanel() {
         <table>
           <thead>
             <tr>
-              <th>Lô nhập</th>
+              <th>Lô</th>
               <th>File</th>
               <th>Người nhập</th>
               <th>Giờ</th>
               <th>Dòng</th>
               <th>Hợp lệ</th>
               <th>Lỗi</th>
-              <th>Nhiệm vụ sinh ra</th>
+              <th>Nhiệm vụ</th>
             </tr>
           </thead>
           <tbody>
@@ -284,12 +268,12 @@ export function ImportPanel() {
                 <td className="num">{b.total}</td>
                 <td className="num">{b.accepted}</td>
                 <td className="num">{b.rejected}</td>
-                <td className="num">{b.tasks}</td>
+                <td className="num"><b>{b.tasks}</b></td>
               </tr>
             ))}
             {history && !history.items.length && (
               <tr>
-                <td colSpan="8" className="muted">Chưa có.</td>
+                <td colSpan="8" className="muted">Chưa có lịch sử import.</td>
               </tr>
             )}
           </tbody>

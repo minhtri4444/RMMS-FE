@@ -1,5 +1,6 @@
 import { useSelector } from 'react-redux'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, Play, Wrench, Zap } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { BatteryBar, Chip, RobotStateChips } from '../../../components/ui/Chips'
 import { Loading } from '../../../components/ui/States'
@@ -16,15 +17,19 @@ import { FloorMap } from '../../live/components/FloorMap'
 
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
-// Bảng ngăn chứa hàng: mỗi ngăn một đơn, trạng thái theo cảm biến
 function SlotsCard({ d, r }) {
   if (!d.typeSlots) return null
   const a = r.await
   return (
     <div className="card tbl-wrap">
-      <div className="trip-h" style={{ marginBottom: 8 }}>
-        <h2 style={{ margin: 0 }}>Ngăn chứa hàng</h2>
-        {a && <Chip tone="warn">Chờ khoa lấy hàng · còn {mmss(a.secondsLeft)}</Chip>}
+      <div className="trip-h" style={{ marginBottom: 10 }}>
+        <h2 style={{ margin: 0 }}>
+          Ngăn chứa hàng{' '}
+          <span className="muted" style={{ fontWeight: 400, fontSize: 12.5 }}>
+            ({d.slotDim ? `${d.slotDim} · ` : ''}≤ {d.slotKg} kg/ngăn)
+          </span>
+        </h2>
+        {a && <Chip tone="warn">Chờ lấy hàng · {mmss(a.secondsLeft)}</Chip>}
       </div>
       <table>
         <thead>
@@ -66,16 +71,10 @@ function SlotsCard({ d, r }) {
           )}
         </tbody>
       </table>
-      <p className="muted" style={{ fontSize: 12.5, margin: '8px 0 0' }}>
-        Mỗi ngăn {d.slotDim || ''}, tối đa {d.slotKg} kg, chứa một mặt hàng của một khoa. Cảm biến ngăn chỉ báo ngăn còn hàng hay đã trống. Khoa phải lấy hết hàng, cảm biến báo
-        ngăn trống thì robot gửi <span className="mono">COMPARTMENT_EMPTY</span> và đơn mới được ghi Hoàn thành. Có người bấm nút “Đã lấy hàng” thì robot đi ngay; quên bấm thì
-        robot tự đi sau 15 giây (A2). Hết thời gian chờ mà ngăn còn hàng thì báo Operator (A1).
-      </p>
     </div>
   )
 }
 
-// perfStrip() của engine: Administrator không thấy
 function PerfStrip({ t, sup }) {
   const navigate = useNavigate()
   return (
@@ -84,15 +83,15 @@ function PerfStrip({ t, sup }) {
         <h2 style={{ margin: 0 }}>Hiệu suất hôm nay</h2>
         {sup && (
           <button type="button" className="btn sm" onClick={() => navigate(SCREENS.robotPerf.path)}>
-            Xem bảng hiệu suất
+            Bảng hiệu suất →
           </button>
         )}
       </div>
       <div className="rd-grid">
-        <Mini l={t.score == null ? '—' : t.score} v="Điểm" sub={<RatingChip score={t.score} />} />
-        <Mini l={`${t.done}`} v="Nhiệm vụ xong" sub={t.failed ? `${t.failed} thất bại` : 'không thất bại'} />
-        <Mini l={pctS(t.ontime)} v="Giao đúng hạn" sub={t.dlN ? `${t.dlN - t.lateN}/${t.dlN} đơn có hạn` : 'chưa có đơn có hạn'} />
-        <Mini l={t.incidents} v="Sự cố" sub={t.incidentsOpen ? `${t.incidentsOpen} đang mở` : ''} />
+        <Mini l="Điểm" v={t.score == null ? '—' : t.score} sub={<RatingChip score={t.score} />} />
+        <Mini l="Hoàn thành" v={t.done} sub={t.failed ? `${t.failed} thất bại` : '0 thất bại'} />
+        <Mini l="Đúng hạn" v={pctS(t.ontime)} sub={t.dlN ? `${t.dlN - t.lateN}/${t.dlN} đơn` : 'chưa có hạn'} />
+        <Mini l="Sự cố" v={t.incidents} sub={t.incidentsOpen ? `${t.incidentsOpen} đang mở` : 'đã xử lý hết'} />
       </div>
     </div>
   )
@@ -139,7 +138,8 @@ export function RobotDetailPage() {
         screen="robotDetail"
         actions={
           <Link className="btn" to={SCREENS.live.path}>
-            ← Bản đồ
+            <ArrowLeft size={15} />
+            Bản đồ
           </Link>
         }
       >
@@ -147,41 +147,46 @@ export function RobotDetailPage() {
       </PageHeader>
       <div className="kpis">
         <div className="kpi">
-          <span>Robot</span>
+          <span className="kpi-lbl">Robot</span>
           <b style={{ fontSize: 22 }}>{r.id}</b>
-          <RobotStateChips robot={r} />
+          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 2 }}>
+            <RobotStateChips robot={r} />
+          </div>
         </div>
         <div className="kpi">
-          <span>Pin</span>
+          <span className="kpi-lbl">Pin</span>
           <b>{Math.round(r.battery)}%</b>
           <BatteryBar value={r.battery} threshold={lowBat} />
         </div>
         <div className="kpi">
-          <span>Tốc độ</span>
+          <span className="kpi-lbl">Tốc độ</span>
           <b>{r.isConnected && running ? (+d.speed).toFixed(1) : '0.0'} m/s</b>
-          <span>Ngăn: {r.slots || '—'}</span>
+          <span className="sb">{d.typeName} · {r.floor}</span>
         </div>
         <div className="kpi">
-          <span>Ngăn đang có hàng (cảm biến)</span>
+          <span className="kpi-lbl">Ngăn đang có hàng</span>
           <b>{d.typeSlots ? `${d.loadedSlots} / ${r.slots}` : '—'}</b>
-          <span className="sb">{d.typeSlots ? `${r.slots} ngăn × tối đa ${d.slotKg} kg` : r.type === 'WASTE_CART' ? 'thùng rác kín' : 'bình nước'}</span>
+          <span className="sb">{d.typeSlots ? `${r.slots} ngăn × ≤ ${d.slotKg} kg` : r.type === 'WASTE_CART' ? 'thùng rác kín' : 'bình nước'}</span>
         </div>
         <div className="kpi">
-          <span>Trạng thái gửi lần cuối</span>
+          <span className="kpi-lbl">Tín hiệu gần nhất</span>
           <b>{r.isConnected ? '< 1 s' : (d.lastSeenSeconds ?? '—') + ' s'}</b>
-          <span>{r.isConnected ? `MQTT rmms/v1/${r.id}/state` : `Quá ${d.timeout} s → sự cố`}</span>
+          <span className="sb">{r.isConnected ? 'Kết nối ổn định' : `Mất quá ${d.timeout} s → sự cố`}</span>
         </div>
       </div>
       {r.suspended && (
-        <div className="note warn">
-          {state === 'suspended' ? 'Robot đang tạm ngưng, không nhận việc mới. Administrator kích hoạt lại ở màn Robot.' : 'Robot sẽ tạm ngưng sau khi hoàn thành chuyến và về trạm.'}
+        <div className="note warn block">
+          {state === 'suspended' ? 'Robot đang tạm ngưng (không nhận việc mới). Admin kích hoạt lại ở mục Robot.' : 'Robot sẽ tạm ngưng sau khi hoàn thành chuyến và về trạm.'}
         </div>
       )}
       <SlotsCard d={d} r={r} />
       {state === 'charging' && d.chargingAt && (
-        <div className="note ok" style={{ margin: '12px 0' }}>
-          {r.id} đang sạc tại <b>{d.chargingAt.name}</b> ({d.chargingAt.used}/{d.chargingAt.ports} cổng)
-          {d.chargingAt.code !== r.home ? `, không phải trạm nhà (${r.homeName}) vì trạm nhà đã đầy` : ''}. <Link to={SCREENS.charging.path}>Xem trạm sạc</Link>
+        <div className="note ok">
+          <span>
+            <b>{r.id}</b> đang sạc tại <b>{d.chargingAt.name}</b> ({d.chargingAt.used}/{d.chargingAt.ports} cổng)
+            {d.chargingAt.code !== r.home ? ` · trạm thay thế (trạm nhà đầy)` : ''}.
+          </span>
+          <Link className="btn sm" to={SCREENS.charging.path}>Xem trạm sạc</Link>
         </div>
       )}
       {role !== ROLES.ADMIN && d.today && <PerfStrip t={d.today} sup={role === ROLES.SUPERVISOR} />}
@@ -190,7 +195,7 @@ export function RobotDetailPage() {
           <h2>Chuyến hiện tại</h2>
           {tr ? (
             <>
-              <div className="muted" style={{ marginBottom: 6 }}>
+              <div className="muted" style={{ marginBottom: 8, fontSize: 13 }}>
                 <span className="mono">{tr.id}</span> · {tr.kindName} · bắt đầu {tr.start || '—'}
               </div>
               <div className="seq">
@@ -202,19 +207,19 @@ export function RobotDetailPage() {
                       <b>{st.name}</b>
                       {st.taskIds.length > 0 && st.kind !== 'pickup' && <span className="mono muted"> {st.taskIds.join(', ')}</span>}
                     </span>
-                    <span className="muted num">
-                      {st.done ? st.doneAt : st.current ? (r.await ? 'chờ khoa lấy hàng ' + mmss(r.await.secondsLeft) : state === 'stopped' ? 'đang dừng' : 'đang tới') : ''}
+                    <span className="muted num" style={{ fontSize: 12 }}>
+                      {st.done ? st.doneAt : st.current ? (r.await ? 'chờ lấy ' + mmss(r.await.secondsLeft) : state === 'stopped' ? 'đang dừng' : 'đang tới') : ''}
                     </span>
                   </div>
                 ))}
               </div>
             </>
           ) : (
-            <div className="empty">Không có chuyến. Robot {state === 'idle' ? 'đang chờ ở trạm' : '—'}.</div>
+            <div className="empty">Không có chuyến đang chạy.</div>
           )}
         </div>
         <div className="card">
-          <h2>Bản đồ</h2>
+          <h2>Vị trí trên tầng {r.floor}</h2>
           <div className="map-wrap">{map.data && <FloorMap map={map.data} robots={liveRobots} humans={humans} selectedId={r.id} />}</div>
         </div>
       </div>
@@ -233,58 +238,60 @@ export function RobotDetailPage() {
               ))}
             </div>
           ) : (
-            <p className="muted">Chưa có.</p>
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>Chưa có sự kiện.</p>
           )}
         </div>
         {op ? (
           <div className="card">
-            <h2>Thao tác (UC-18)</h2>
+            <h2>Điều khiển nhanh</h2>
             <div className="actions">
               <button type="button" className="btn" onClick={() => act('robots.charge')} disabled={!r.isConnected || state === 'charging' || trip || r.suspended}>
+                <Zap size={14} />
                 Gửi đi sạc
               </button>
               <button type="button" className="btn" onClick={() => act('robots.maintenance')} disabled={trip || state === 'maintenance' || r.suspended}>
-                Gửi bảo trì
+                <Wrench size={14} />
+                Bảo trì
               </button>
-              <button type="button" className="btn" onClick={() => act('robots.backToService')} disabled={state !== 'maintenance' || !r.isConnected || r.suspended}>
-                Đưa về hoạt động
+              <button type="button" className="btn pri" onClick={() => act('robots.backToService')} disabled={state !== 'maintenance' || !r.isConnected || r.suspended}>
+                <Play size={14} />
+                Hoạt động lại
               </button>
             </div>
-            <p className="muted" style={{ fontSize: 12.5 }}>Robot đang có chuyến thì không gửi sạc/bảo trì trực tiếp — xử lý qua sự cố để không mất nhiệm vụ.</p>
+            {trip && <p className="muted" style={{ fontSize: 12.5, margin: '8px 0 0' }}>Robot đang có chuyến — chỉ thao tác được khi rảnh hoặc qua màn Sự cố.</p>}
             {USE_MOCK && (
               <>
-                <h2 style={{ marginTop: 14 }}>Giả lập (chỉ có khi chạy mô phỏng)</h2>
+                <h2 style={{ marginTop: 16 }}>Giả lập nhanh (mô phỏng)</h2>
                 <div className="actions">
                   {r.isConnected ? (
-                    <button type="button" className="btn sim" onClick={() => act('robots.simulate', { action: 'disconnect' })}>
-                      Ngắt kết nối robot
+                    <button type="button" className="btn sim sm" onClick={() => act('robots.simulate', { action: 'disconnect' })}>
+                      Ngắt kết nối
                     </button>
                   ) : (
-                    <button type="button" className="btn sim" onClick={() => act('robots.simulate', { action: 'connect' })}>
+                    <button type="button" className="btn sim sm" onClick={() => act('robots.simulate', { action: 'connect' })}>
                       Kết nối lại
                     </button>
                   )}
-                  <button type="button" className="btn sim" onClick={() => act('robots.simulate', { action: 'fault' })} disabled={!r.isConnected}>
-                    Robot báo lỗi
+                  <button type="button" className="btn sim sm" onClick={() => act('robots.simulate', { action: 'fault' })} disabled={!r.isConnected}>
+                    Báo lỗi
                   </button>
-                  <button type="button" className="btn sim" onClick={() => act('robots.simulate', { action: 'low' })} disabled={!r.isConnected}>
-                    Pin còn 15%
+                  <button type="button" className="btn sim sm" onClick={() => act('robots.simulate', { action: 'low' })} disabled={!r.isConnected}>
+                    Pin 15%
                   </button>
-                  <button type="button" className="btn sim" onClick={() => act('robots.simulate', { action: 'obstacleOk' })} disabled={!r.isConnected || !running}>
-                    Vật cản (tự vượt được)
+                  <button type="button" className="btn sim sm" onClick={() => act('robots.simulate', { action: 'obstacleOk' })} disabled={!r.isConnected || !running}>
+                    Vật cản (vượt)
                   </button>
-                  <button type="button" className="btn sim" onClick={() => act('robots.simulate', { action: 'obstacleFail' })} disabled={!r.isConnected || !running}>
-                    Vật cản (bị chặn)
+                  <button type="button" className="btn sim sm" onClick={() => act('robots.simulate', { action: 'obstacleFail' })} disabled={!r.isConnected || !running}>
+                    Vật cản (chặn)
                   </button>
                 </div>
-                <p className="muted" style={{ fontSize: 12.5 }}>Đường đông, đi sai hướng và các tổ hợp khác: dùng khung “Giả lập tình huống” ở màn Cảnh báo &amp; sự cố.</p>
               </>
             )}
           </div>
         ) : (
           <div className="card">
-            <h2>Thao tác</h2>
-            <p className="muted">Supervisor chỉ xem, không có quyền vận hành (BR-30).</p>
+            <h2>Điều khiển</h2>
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>Chế độ chỉ xem (không có quyền điều khiển robot).</p>
           </div>
         )}
       </div>

@@ -1,23 +1,33 @@
-/* Màu, font của RMMS (lấy từ prototype v8.2). Sáng/tối theo hệ điều hành, hoặc ép bằng <html data-theme="light|dark">. */
-/* Layout: bảng điều khiển vận hành — sidebar theo vai trò + vùng làm việc; bản đồ tầng là trung tâm */
+/* Màu, font của RMMS. Sáng/tối theo hệ điều hành, hoặc ép bằng <html data-theme="light|dark">. */
 :root{
-  --bg:#F2F5F5; --surface:#FFFFFF; --surface-2:#E8EEEE; --fg:#13232A; --muted:#58696F; --line:#D3DDDE;
-  --accent:#0B6E73; --accent-fg:#FFFFFF; --accent-soft:#D6EBEA;
-  --ok:#1D7A4C; --warn:#A86400; --crit:#C0392B; --ok-soft:#DCEFE4; --warn-soft:#F7E8D0; --crit-soft:#F7DEDA;
+  --bg:#F4F7F8; --surface:#FFFFFF; --surface-2:#EDF2F4; --fg:#102229; --muted:#5C6F77; --line:#DCE5E7;
+  --accent:#0B6E73; --accent-hover:#095A5E; --accent-fg:#FFFFFF; --accent-soft:#E2F2F1;
+  --ok:#16794B; --warn:#B26B00; --crit:#C63628; --ok-soft:#E3F5EC; --warn-soft:#FDF0D8; --crit-soft:#FCE7E4;
   --r-med:#2A78D6; --r-sup:#EB6834; --r-waste:#1BAF7A; --r-clean:#6250D6; --r-spec:#E87BA4;
-  --grid:#E3EAEA; --axis:#B4C2C4; --gray-mark:#C5D0D2; --st-work:#0B6E73; --st-charge:#3F8F91; --st-idle:#8FBCBE; --pause:#7A8A90;
+  --grid:#E5ECEE; --axis:#B6C4C7; --gray-mark:#C5D0D2; --st-work:#0B6E73; --st-charge:#3F8F91; --st-idle:#8FBCBE; --pause:#7A8A90;
+  --shadow-sm:0 1px 2px rgb(16 34 41 / .05), 0 1px 1px rgb(16 34 41 / .03);
+  --shadow-md:0 6px 18px rgb(16 34 41 / .08), 0 2px 6px rgb(16 34 41 / .04);
+  --shadow-lg:0 16px 38px rgb(16 34 41 / .16);
   --font-ui:"Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",sans-serif;
   --font-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#0D1619; --surface:#142126; --surface-2:#1B2B31; --fg:#E2ECEE; --muted:#93A6AC; --line:#293B41;
-  --accent:#3DB4B0; --accent-fg:#06211F; --accent-soft:#143A3A;
-  --ok:#4DC48B; --warn:#E3A33B; --crit:#F06F5D; --ok-soft:#163327; --warn-soft:#3A2D14; --crit-soft:#3E1D19;
-  --r-med:#3987E5; --r-sup:#D95926; --r-waste:#199E70; --r-clean:#9085E9; --r-spec:#D55181;
-  --grid:#22343A; --axis:#3A4F56; --gray-mark:#3A4D54; --st-work:#3DB4B0; --st-charge:#2F8C89; --st-idle:#27706D; --pause:#7F9298; color-scheme:dark}}
+  --bg:#0C1519; --surface:#132026; --surface-2:#1A2B32; --fg:#E6EFF1; --muted:#91A6AD; --line:#253840;
+  --accent:#3DB4B0; --accent-hover:#4FC4C0; --accent-fg:#051F1D; --accent-soft:#133838;
+  --ok:#4DC48B; --warn:#E3A33B; --crit:#F06F5D; --ok-soft:#153326; --warn-soft:#392B12; --crit-soft:#3E1C18;
+  --r-med:#3987E5; --r-sup:#E06230; --r-waste:#1FA879; --r-clean:#9085E9; --r-spec:#DC5E8C;
+  --grid:#1F3138; --axis:#3A4F56; --gray-mark:#3A4D54; --st-work:#3DB4B0; --st-charge:#2F8C89; --st-idle:#27706D; --pause:#7F9298;
+  --shadow-sm:0 1px 2px rgb(0 0 0 / .25);
+  --shadow-md:0 8px 22px rgb(0 0 0 / .35);
+  --shadow-lg:0 18px 42px rgb(0 0 0 / .5);
+  color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#0D1619; --surface:#142126; --surface-2:#1B2B31; --fg:#E2ECEE; --muted:#93A6AC; --line:#293B41;
-  --accent:#3DB4B0; --accent-fg:#06211F; --accent-soft:#143A3A;
-  --ok:#4DC48B; --warn:#E3A33B; --crit:#F06F5D; --ok-soft:#163327; --warn-soft:#3A2D14; --crit-soft:#3E1D19;
-  --r-med:#3987E5; --r-sup:#D95926; --r-waste:#199E70; --r-clean:#9085E9; --r-spec:#D55181;
-  --grid:#22343A; --axis:#3A4F56; --gray-mark:#3A4D54; --st-work:#3DB4B0; --st-charge:#2F8C89; --st-idle:#27706D; --pause:#7F9298; color-scheme:dark}
+  --bg:#0C1519; --surface:#132026; --surface-2:#1A2B32; --fg:#E6EFF1; --muted:#91A6AD; --line:#253840;
+  --accent:#3DB4B0; --accent-hover:#4FC4C0; --accent-fg:#051F1D; --accent-soft:#133838;
+  --ok:#4DC48B; --warn:#E3A33B; --crit:#F06F5D; --ok-soft:#153326; --warn-soft:#392B12; --crit-soft:#3E1C18;
+  --r-med:#3987E5; --r-sup:#E06230; --r-waste:#1FA879; --r-clean:#9085E9; --r-spec:#DC5E8C;
+  --grid:#1F3138; --axis:#3A4F56; --gray-mark:#3A4D54; --st-work:#3DB4B0; --st-charge:#2F8C89; --st-idle:#27706D; --pause:#7F9298;
+  --shadow-sm:0 1px 2px rgb(0 0 0 / .25);
+  --shadow-md:0 8px 22px rgb(0 0 0 / .35);
+  --shadow-lg:0 18px 42px rgb(0 0 0 / .5);
+  color-scheme:dark}

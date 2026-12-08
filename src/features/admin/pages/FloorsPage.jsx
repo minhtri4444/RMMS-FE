@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useSelector } from 'react-redux'
 import { useNavigate } from 'react-router-dom'
+import { Image, MapPin, PlusCircle } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Resource } from '../../../components/ui/States'
 import { useResource } from '../../../hooks/useResource'
@@ -14,8 +15,6 @@ import { BlockedConfirm, FloorModal } from '../components/AdminModals'
 import { MapVersionPanel } from '../components/MapVersionPanel'
 
 const denyAdmin = () => notify('Chỉ Administrator được thao tác này', 'crit')
-
-// Tầng chưa có bản đồ phát hành: khung trống như mapSVG() của engine với tầng không có vị trí
 const emptyMap = (f) => ({ floor: { code: f.code, name: f.name }, viewBox: [1000, 440], corridorY: 220, locations: [], background: null })
 
 function FloorCard({ floor, admin, onEdit, onDelete }) {
@@ -48,31 +47,33 @@ function FloorCard({ floor, admin, onEdit, onDelete }) {
         </div>
         <div className="t-act">
           <button type="button" className="btn sm" onClick={() => (admin ? onEdit(floor) : denyAdmin())}>
-            Đổi tên / sửa
+            Sửa
           </button>
         </div>
       </div>
       <div className="rd-grid" style={{ margin: '12px 0' }}>
         {[
-          [u.locations, 'vị trí'],
-          [u.robots, 'robot'],
-          [u.openTasks, 'nhiệm vụ đang mở'],
-          [u.schedules, 'lịch định kỳ'],
+          [u.locations, 'Vị trí'],
+          [u.robots, 'Robot'],
+          [u.openTasks, 'Đơn đang mở'],
+          [u.schedules, 'Lịch định kỳ'],
         ].map(([n, label]) => (
           <div key={label} className="mini">
-            <b>{n}</b>
             <span>{label}</span>
+            <b>{n}</b>
           </div>
         ))}
       </div>
       <div className="map-wrap">
         <FloorMap map={map || emptyMap(floor)} live={false} />
       </div>
-      <div className="actions" style={{ marginTop: 10 }}>
-        <button type="button" className="btn sm" onClick={() => navigate(`${SCREENS.locations.path}?floor=${floor.code}`)}>
-          Sửa vị trí →
+      <div className="actions" style={{ marginTop: 12 }}>
+        <button type="button" className="btn sm pri" onClick={() => navigate(`${SCREENS.locations.path}?floor=${floor.code}`)}>
+          <MapPin size={13} />
+          Vị trí
         </button>
         <label className="btn sm" htmlFor={`mapIn-${floor.code}`}>
+          <Image size={13} />
           {floor.hasBackground ? 'Thay ảnh nền' : 'Tải ảnh nền'}
         </label>
         <input id={`mapIn-${floor.code}`} type="file" accept="image/*" hidden onChange={uploadBackground} />
@@ -95,7 +96,6 @@ export function FloorsPage() {
   const run = useCommand()
   const admin = useSelector(selectRole) === ROLES.ADMIN
   const floors = useResource('floors')
-  // { kind: 'create' | 'edit' | 'delete', floor? }
   const [modal, setModal] = useState(null)
   const close = () => setModal(null)
   const list = floors.data?.items || []
@@ -115,11 +115,12 @@ export function FloorsPage() {
         screen="floors"
         actions={
           <button type="button" className="btn pri" onClick={() => (admin ? setModal({ kind: 'create' }) : denyAdmin())}>
+            <PlusCircle size={15} />
             Thêm tầng
           </button>
         }
       >
-        Mỗi tầng có một bản đồ riêng. Thêm tầng, đổi tên, thay hoặc gỡ ảnh nền, xoá tầng không còn dùng. Không cần sửa code (tiêu chí demo 1).
+        Quản lý tầng, ảnh nền, phiên bản bản đồ dẫn đường và chế độ bảo trì theo từng tầng.
       </PageHeader>
       <Resource state={floors}>
         {(data) => (
@@ -144,8 +145,8 @@ export function FloorsPage() {
           }}
         >
           <p style={{ margin: 0 }}>
-            Sẽ xoá bản đồ tầng và {modal.floor.usage?.locations ?? 0} vị trí
-            {modal.floor.usage?.schedules ? `, cùng ${modal.floor.usage.schedules} lịch định kỳ của tầng` : ''}. Lịch sử nhiệm vụ cũ vẫn được giữ trong báo cáo.
+            Sẽ xoá bản đồ và {modal.floor.usage?.locations ?? 0} vị trí
+            {modal.floor.usage?.schedules ? `, cùng ${modal.floor.usage.schedules} lịch định kỳ` : ''}. Lịch sử nhiệm vụ cũ vẫn được giữ.
           </p>
         </BlockedConfirm>
       )}

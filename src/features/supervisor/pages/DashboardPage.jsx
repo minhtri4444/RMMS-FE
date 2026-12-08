@@ -1,5 +1,6 @@
 import { useSelector } from 'react-redux'
 import { useNavigate } from 'react-router-dom'
+import { AlertTriangle, CheckCircle2, Clock, PlayCircle } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { BatteryBar, RobotStateChips } from '../../../components/ui/Chips'
 import { Kpi } from '../../../components/ui/Kpi'
@@ -16,7 +17,6 @@ import { selectClock, selectRobots } from '../../live/liveSlice'
 const pad = (h) => String(h).padStart(2, '0')
 const MUTED_JOB = { returning: 'Về trạm', charging: 'Đang sạc', maintenance: 'Bảo trì', suspended: 'Tạm ngưng', fault: 'Báo lỗi' }
 
-// fleetState() của engine, theo trạng thái trực tiếp của robot
 function fleetState(robots) {
   const c = { work: 0, charge: 0, idle: 0, maint: 0, fault: 0, susp: 0 }
   robots.forEach((r) => {
@@ -31,13 +31,12 @@ function fleetState(robots) {
   return c
 }
 
-// robotJob() của engine: chuyến đang chạy (từ API) hoặc trạng thái của robot
 function RobotJob({ robot: r, job }) {
   if (job) {
     if (!job.place) return job.kind
     return (
       <>
-        {job.kind} · {r.await ? 'chờ khoa lấy hàng tại' : r.displayState === 'stopped' ? 'dừng tại' : 'tới'} <b>{job.place}</b>
+        {job.kind} · {r.await ? 'chờ lấy hàng tại' : r.displayState === 'stopped' ? 'dừng tại' : 'tới'} <b>{job.place}</b>
       </>
     )
   }
@@ -45,7 +44,6 @@ function RobotJob({ robot: r, job }) {
   return <span className="muted">{MUTED_JOB[r.displayState] || 'Chờ lệnh'}</span>
 }
 
-// pgDash() của engine
 export function DashboardPage() {
   const navigate = useNavigate()
   const state = useResource('supervisor.dashboard')
@@ -56,7 +54,7 @@ export function DashboardPage() {
   return (
     <>
       <PageHeader screen="dashboard" actions={<span className="chip plain">Cập nhật {clock}</span>}>
-        Tình hình trong ngày của đội robot. Cùng nguồn số liệu với Hàng chờ, Cảnh báo & sự cố và Hiệu suất robot.
+        Tổng quan hoạt động trong ngày của toàn đội robot, đồng bộ với Hàng chờ, Sự cố và Hiệu suất robot.
       </PageHeader>
       <Resource state={state}>
         {(d) => {
@@ -76,7 +74,7 @@ export function DashboardPage() {
                         {i.robot ? ` · ${i.robot}` : ''} <span className="muted">· mở {durS(i.openSeconds)}</span>
                       </span>
                       <button type="button" className="btn sm" onClick={() => navigate(`${SCREENS.incidents.path}?id=${encodeURIComponent(i.id)}`)}>
-                        Xem sự cố
+                        Xem
                       </button>
                     </div>
                   ))}
@@ -90,48 +88,49 @@ export function DashboardPage() {
                         </span>
                       </span>
                       <button type="button" className="btn sm" onClick={() => navigate(SCREENS.queue.path)}>
-                        Xem hàng đợi
+                        Hàng chờ
                       </button>
                     </div>
                   )}
                   {lowB.length > 0 && (
                     <div className="alert-row warn">
                       <span>
-                        <b>
-                          {lowB.length} robot pin dưới {d.lowBat}%
-                        </b>{' '}
+                        <b>{lowB.length} robot pin dưới {d.lowBat}%</b>{' '}
                         <span className="muted">· {lowB.map((r) => r.id).join(', ')}</span>
                       </span>
                       <button type="button" className="btn sm" onClick={() => navigate(SCREENS.live.path)}>
-                        Xem bản đồ
+                        Bản đồ
                       </button>
                     </div>
                   )}
                 </div>
               ) : (
-                <div className="note" style={{ borderColor: 'var(--ok)', background: 'var(--ok-soft)' }}>
-                  ✓ Không có cảnh báo: không sự cố mở, không nhiệm vụ quá hạn, pin các robot đều trên ngưỡng.
+                <div className="note ok">
+                  <span>✓ Hệ thống ổn định — không sự cố, không đơn quá hạn, pin đều trên ngưỡng.</span>
                 </div>
               )}
               <div className="kpis">
-                <Kpi label="Hoàn thành" value={T.done} sub={`trên ${T.total} nhiệm vụ · ${T.failed} thất bại`} meter={T.total ? (T.done / T.total) * 100 : 0} />
+                <Kpi icon={CheckCircle2} label="Hoàn thành" value={T.done} sub={`trên ${T.total} nhiệm vụ · ${T.failed} thất bại`} meter={T.total ? (T.done / T.total) * 100 : 0} />
                 <GoalKpi
+                  icon={Clock}
                   label="Đúng hạn"
                   value={pctS(T.ontime)}
-                  sub={T.dlN ? `${T.dlN - T.lateN}/${T.dlN} đơn có hạn · mục tiêu ${pctS(GOAL.ontime)}` : 'chưa có đơn có hạn hoàn thành'}
+                  sub={T.dlN ? `${T.dlN - T.lateN}/${T.dlN} đơn · mục tiêu ${pctS(GOAL.ontime)}` : 'chưa có đơn có hạn'}
                   ratio={T.ontime}
                   goal={GOAL.ontime}
                 />
                 <Kpi
+                  icon={PlayCircle}
                   label="Đang chạy / chờ"
                   value={`${T.run} / ${T.queue}`}
-                  sub={d.overdue.length ? `${d.overdue.length} quá hạn` : 'không có đơn quá hạn'}
+                  sub={d.overdue.length ? `${d.overdue.length} quá hạn` : 'đúng tiến độ'}
                   color={d.overdue.length ? 'var(--crit)' : undefined}
                 />
                 <Kpi
+                  icon={AlertTriangle}
                   label="Sự cố đang mở"
                   value={d.incidents.length}
-                  sub={`${d.incidentsToday} sự cố trong ngày`}
+                  sub={`${d.incidentsToday} sự cố hôm nay`}
                   color={d.incidents.length ? 'var(--crit)' : undefined}
                 />
               </div>
@@ -139,13 +138,13 @@ export function DashboardPage() {
                 <section className="ch-card">
                   <div className="ch-head">
                     <div>
-                      <h2>Đội robot</h2>
+                      <h2>Đội robot ({robots.length})</h2>
                       <p>
-                        {fs.work} đang làm việc · {fs.idle} sẵn sàng · {fs.charge} đang sạc{attention ? ` · ${attention} cần chú ý` : ''}. Bấm một dòng để xem chi tiết.
+                        {fs.work} đang chạy · {fs.idle} sẵn sàng · {fs.charge} đang sạc{attention ? ` · ${attention} cần chú ý` : ''}
                       </p>
                     </div>
                     <button type="button" className="btn sm" onClick={() => navigate(SCREENS.robotPerf.path)}>
-                      Hiệu suất robot
+                      Hiệu suất →
                     </button>
                   </div>
                   <div className="tbl-wrap">
@@ -155,7 +154,7 @@ export function DashboardPage() {
                           <th>Robot</th>
                           <th>Trạng thái</th>
                           <th>Pin</th>
-                          <th>Đang làm</th>
+                          <th>Hoạt động</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -170,9 +169,8 @@ export function DashboardPage() {
                             <td>
                               <RobotStateChips robot={r} />
                             </td>
-                            <td style={{ width: 96 }}>
-                              <BatteryBar value={r.battery} threshold={d.lowBat} />
-                              <div className="muted num" style={{ fontSize: 12 }}>{Math.round(r.battery)}%</div>
+                            <td style={{ width: 112 }}>
+                              <BatteryBar value={r.battery} threshold={d.lowBat} showPct />
                             </td>
                             <td>
                               <RobotJob robot={r} job={d.jobs[r.id]} />
@@ -189,8 +187,8 @@ export function DashboardPage() {
                   </div>
                 </section>
                 <ChartCard
-                  title="Nhiệm vụ hoàn thành theo giờ"
-                  sub={`Số nhiệm vụ đóng lại trong từng khung giờ, tách theo loại. Tính từ 06:00, bây giờ là ${clock.slice(0, 5)}.`}
+                  title="Hoàn thành theo giờ"
+                  sub={`Từ 06:00 đến ${clock.slice(0, 5)}`}
                   legend={<ChartLegend items={d.series} />}
                 >
                   <ColumnChart

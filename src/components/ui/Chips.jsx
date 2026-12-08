@@ -23,7 +23,7 @@ export function RobotStateChips({ robot }) {
   return (
     <>
       <Chip tone={robot.stateTone}>{robot.stateLabel}</Chip>
-      {robot.await && <Chip tone="warn" plain>chờ khoa lấy hàng</Chip>}
+      {robot.await && <Chip tone="warn" plain>chờ khoa lấy</Chip>}
       {robot.waitingForPort && <Chip tone="warn" plain>chờ cổng sạc</Chip>}
       {robot.suspended && robot.displayState !== 'suspended' && (
         <Chip tone="pause" plain title="Sẽ tạm ngưng sau khi về trạm">sắp tạm ngưng</Chip>
@@ -34,15 +34,24 @@ export function RobotStateChips({ robot }) {
 
 // due: { late, minutes } | null — kết quả so giờ dự kiến với hạn giao
 export function DueChip({ due }) {
-  if (!due) return <span className="muted">không có hạn</span>
-  return due.late ? <Chip tone="crit" plain>trễ {due.minutes}'</Chip> : <Chip tone="ok" plain>kịp, dư {due.minutes}'</Chip>
+  if (!due) return <span className="muted">—</span>
+  return due.late ? <Chip tone="crit" plain>trễ {due.minutes}'</Chip> : <Chip tone="ok" plain>dư {due.minutes}'</Chip>
 }
 
-export function BatteryBar({ value, threshold = 20 }) {
-  return (
-    <div className="bar" title={`${Math.round(value)}%`}>
-      <i className={value < threshold ? 'low' : value < 40 ? 'mid' : ''} style={{ width: `${Math.max(2, value)}%` }} />
+export function BatteryBar({ value, threshold = 20, showPct = false }) {
+  const pct = Math.round(value)
+  const low = value < threshold
+  const bar = (
+    <div className="bar" title={`${pct}%`}>
+      <i className={low ? 'low' : value < 40 ? 'mid' : ''} style={{ width: `${Math.max(2, value)}%` }} />
       <u style={{ left: `${threshold}%` }} title={`Ngưỡng pin thấp ${threshold}%`} />
+    </div>
+  )
+  if (!showPct) return bar
+  return (
+    <div className="bat-row">
+      {bar}
+      <span className={`bat-pct${low ? ' low' : ''}`}>{pct}%</span>
     </div>
   )
 }

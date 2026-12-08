@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useSelector } from 'react-redux'
 import { Link, useNavigate } from 'react-router-dom'
+import { AlertTriangle, BatteryCharging, Clock, Cpu, PlusCircle, Sparkles } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Resource } from '../../../components/ui/States'
 import { BatteryBar, Chip, RobotStateChips, RobotTag } from '../../../components/ui/Chips'
@@ -12,15 +13,15 @@ import { ROLES } from '../../../constants/roles'
 import { SCREENS } from '../../../constants/navigation'
 
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
-const PHASE = { self: ['Robot tự xử lý', 'warn'], human: ['Operator đang giao tay', 'accent'], decide: ['Chờ Operator', 'crit'] }
+const PHASE = { self: ['Tự xử lý', 'warn'], human: ['Giao tay', 'accent'], decide: ['Chờ xử lý', 'crit'] }
 
 function EventFeed({ canOperate }) {
   const events = useResource('events').data
   if (!events) return null
   if (!events.items.length)
     return (
-      <p className="muted" style={{ margin: 0 }}>
-        Chưa có sự kiện. Phát lệnh một kế hoạch để thấy robot đi giao.
+      <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+        Chưa có sự kiện nào trong phiên.
       </p>
     )
   return (
@@ -42,8 +43,11 @@ function EventFeed({ canOperate }) {
 function AwaitingCard({ robots, onSelect }) {
   if (!robots.length) return null
   return (
-    <div className="card" style={{ padding: '10px 12px', borderColor: 'var(--warn)' }}>
-      <h2 style={{ padding: '2px 4px 6px' }}>Đang chờ khoa lấy hàng ({robots.length})</h2>
+    <div className="card" style={{ padding: '12px 14px', borderColor: 'var(--warn)' }}>
+      <h2 style={{ color: 'var(--warn)' }}>
+        <Clock size={15} />
+        Chờ khoa lấy hàng ({robots.length})
+      </h2>
       <div className="list">
         {robots.map((r) => {
           const a = r.await
@@ -54,7 +58,7 @@ function AwaitingCard({ robots, onSelect }) {
                 <div style={{ minWidth: 0 }}>
                   <b>{r.id}</b> → {a.departmentName}
                   <div className="muted" style={{ fontSize: 12 }}>
-                    {r.floor} · {a.cells.filter((c) => c.empty).length}/{a.cells.length} ngăn đã lấy
+                    {r.floor} · {a.cells.filter((c) => c.empty).length}/{a.cells.length} ngăn trống
                   </div>
                 </div>
                 <b className="num">{mmss(a.secondsLeft)}</b>
@@ -66,7 +70,7 @@ function AwaitingCard({ robots, onSelect }) {
                 {a.cells.map((c) => (
                   <div key={c.slot} className={`sl ${c.empty ? 'ok' : ''}`}>
                     <span>Ngăn {c.slot}</span>
-                    <b>{c.empty ? 'Trống' : 'Còn hàng'}</b>
+                    <b>{c.empty ? 'Đã lấy' : 'Còn hàng'}</b>
                     <em>{c.taskId}</em>
                   </div>
                 ))}
@@ -75,10 +79,6 @@ function AwaitingCard({ robots, onSelect }) {
           )
         })}
       </div>
-      <p className="muted" style={{ fontSize: 12, margin: '6px 4px 0' }}>
-        Cảm biến ngăn xác nhận khi hàng được lấy ra. Hết giờ mà ngăn còn hàng, hệ thống báo Operator chọn chờ thêm hoặc cho đi tiếp; không phản hồi trong 2 phút thì
-        robot tự đi tiếp (A1).
-      </p>
     </div>
   )
 }
@@ -87,8 +87,11 @@ function IncidentCard({ robots }) {
   const list = robots.filter((r) => r.incident)
   if (!list.length) return null
   return (
-    <div className="card" style={{ padding: '10px 12px', borderColor: 'var(--crit)' }}>
-      <h2 style={{ padding: '2px 4px 6px', color: 'var(--crit)' }}>Sự cố đang mở ({list.length})</h2>
+    <div className="card" style={{ padding: '12px 14px', borderColor: 'var(--crit)' }}>
+      <h2 style={{ color: 'var(--crit)' }}>
+        <AlertTriangle size={15} />
+        Sự cố đang mở ({list.length})
+      </h2>
       <div className="list">
         {list.map((r) => {
           const [text, tone] = PHASE[r.incident.phase] || PHASE.decide
@@ -105,16 +108,41 @@ function IncidentCard({ robots }) {
           )
         })}
       </div>
-      <p className="muted" style={{ fontSize: 12, margin: '6px 4px 0' }}>
-        Bấm vào một sự cố để mở màn xử lý.
-      </p>
+    </div>
+  )
+}
+
+function FleetStrip({ robots }) {
+  const working = robots.filter((r) => ['moving', 'stopped', 'returning'].includes(r.displayState)).length
+  const idle = robots.filter((r) => r.displayState === 'idle').length
+  const charging = robots.filter((r) => r.displayState === 'charging').length
+  const issues = robots.filter((r) => r.incident || !r.isConnected || r.displayState === 'fault').length
+  return (
+    <div className="fleet-strip">
+      <span className="stat-pill">
+        <i style={{ background: 'var(--accent)' }} />
+        Đang chạy <b>{working}</b>
+      </span>
+      <span className="stat-pill">
+        <i style={{ background: 'var(--ok)' }} />
+        Sẵn sàng <b>{idle}</b>
+      </span>
+      <span className="stat-pill">
+        <i style={{ background: 'var(--st-charge)' }} />
+        Đang sạc <b>{charging}</b>
+      </span>
+      {issues > 0 && (
+        <span className="stat-pill crit">
+          <i style={{ background: 'var(--crit)' }} />
+          Sự cố <b>{issues}</b>
+        </span>
+      )}
     </div>
   )
 }
 
 export function LiveMapPage() {
   const navigate = useNavigate()
-  // mở màn Chi tiết robot (SC-14) của robot được bấm
   const openRobot = (id) => navigate(`${SCREENS.robotDetail.path}?id=${encodeURIComponent(id)}`)
   const user = useSelector(selectUser)
   const robots = useSelector(selectRobots)
@@ -139,29 +167,43 @@ export function LiveMapPage() {
         actions={
           canOperate && (
             <>
-              <Link className="btn" to={SCREENS.taskNew.path}>Tạo nhiệm vụ</Link>
-              <Link className="btn pri" to={SCREENS.dispatch.path}>Điều phối ({queue?.pendingCount ?? 0})</Link>
+              <Link className="btn" to={SCREENS.taskNew.path}>
+                <PlusCircle size={15} />
+                Tạo nhiệm vụ
+              </Link>
+              <Link className="btn pri" to={SCREENS.dispatch.path}>
+                <Sparkles size={15} />
+                Điều phối ({queue?.pendingCount ?? 0})
+              </Link>
             </>
           )
         }
       >
-        Vị trí, pin và hành trình của từng robot, cập nhật liên tục. Vòng tròn đánh số là điểm dừng còn lại. Robot có sự cố có vòng và nhãn riêng; người được cử tới xử
-        lý hiện bên cạnh robot.{user.role === ROLES.SUPERVISOR ? ' Bạn đang xem ở chế độ chỉ xem.' : ''}
+        Vị trí, pin và hành trình của từng robot cập nhật thời gian thực. Bấm vào robot để xem chi tiết hoặc xử lý sự cố.
+        {user.role === ROLES.SUPERVISOR ? ' Bạn đang ở chế độ chỉ xem.' : ''}
       </PageHeader>
 
-      {floors.data && floors.data.items.length > 1 && (
-        <div className="tabs">
-          {floors.data.items.map((f) => (
-            <button key={f.code} type="button" className={f.code === floor ? 'on' : ''} onClick={() => setPicked(f.code)}>
-              {f.name}
-            </button>
-          ))}
-        </div>
-      )}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        {floors.data && floors.data.items.length > 1 ? (
+          <div className="tabs">
+            {floors.data.items.map((f) => (
+              <button key={f.code} type="button" className={f.code === floor ? 'on' : ''} onClick={() => setPicked(f.code)}>
+                {f.name}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <span />
+        )}
+        <FleetStrip robots={here} />
+      </div>
 
       {canOperate && plan && plan.trips.length > 0 && (
         <div className="note">
-          Có kế hoạch chờ phát lệnh ({plan.trips.length} chuyến). <Link className="btn sm pri" to={SCREENS.dispatch.path}>Mở kế hoạch</Link>
+          <span>
+            Có kế hoạch đề xuất gồm <b>{plan.trips.length} chuyến</b> đang chờ phát lệnh.
+          </span>
+          <Link className="btn sm pri" to={SCREENS.dispatch.path}>Mở kế hoạch</Link>
         </div>
       )}
 
@@ -174,7 +216,7 @@ export function LiveMapPage() {
             <MapLegend robotTypes={robotTypes?.items} />
           </div>
           <div className="card">
-            <h2>Nhật ký vận hành</h2>
+            <h2>Nhật ký trực tiếp</h2>
             <EventFeed canOperate={canOperate} />
           </div>
         </div>
@@ -182,29 +224,37 @@ export function LiveMapPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, alignSelf: 'start', minWidth: 0 }}>
           <IncidentCard robots={robots} />
           <AwaitingCard robots={robots.filter((r) => r.await)} onSelect={openRobot} />
-          <div className="card" style={{ padding: '8px 12px' }}>
-            <h2 style={{ padding: '6px 4px 0' }}>Robot {floor}</h2>
+          <div className="card" style={{ padding: '12px 14px' }}>
+            <h2>
+              <Cpu size={15} />
+              Đội robot {floor} <span className="muted num" style={{ fontWeight: 500, fontSize: 13 }}>({here.length})</span>
+            </h2>
             <div className="list">
               {here.map((r) => (
                 <div key={r.id} className="it" onClick={() => openRobot(r.id)}>
                   <div style={{ minWidth: 0 }}>
                     <RobotTag color={r.color} label={r.id} />
-                    <div className="muted" style={{ fontSize: 12 }}>{r.activity}</div>
+                    <div className="muted" style={{ fontSize: 12, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {r.activity}
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-end' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5, alignItems: 'flex-end', flex: 'none' }}>
                     <RobotStateChips robot={r} />
-                    <div style={{ width: 70 }}>
-                      <BatteryBar value={r.battery} threshold={lowBat} />
+                    <div style={{ width: 96 }}>
+                      <BatteryBar value={r.battery} threshold={lowBat} showPct />
                     </div>
                   </div>
                 </div>
               ))}
-              {!here.length && <p className="muted" style={{ padding: '0 4px' }}>Chưa nhận được trạng thái robot của tầng này.</p>}
+              {!here.length && <p className="muted" style={{ padding: '4px', margin: 0, fontSize: 13 }}>Chưa có dữ liệu robot tầng này.</p>}
             </div>
           </div>
           {map.data && (
-            <div className="card" style={{ padding: '10px 12px' }}>
-              <h2 style={{ padding: '2px 4px 6px' }}>Trạm sạc {floor}</h2>
+            <div className="card" style={{ padding: '12px 14px' }}>
+              <h2>
+                <BatteryCharging size={15} />
+                Trạm sạc {floor}
+              </h2>
               <div className="list">
                 {map.data.locations.filter((l) => l.ports).map((l) => {
                   const at = here.filter((r) => r.station === l.code)
@@ -212,7 +262,7 @@ export function LiveMapPage() {
                     <div key={l.code} className="it" style={{ cursor: 'default' }}>
                       <div style={{ minWidth: 0 }}>
                         <b style={{ fontSize: 13 }}>{l.name}</b>
-                        <div className="muted" style={{ fontSize: 12 }}>{at.length ? at.map((r) => r.id).join(', ') + ' đang sạc' : 'không có robot sạc'}</div>
+                        <div className="muted" style={{ fontSize: 12 }}>{at.length ? at.map((r) => r.id).join(', ') : 'Trống'}</div>
                       </div>
                       <Chip tone={at.length >= l.ports ? 'warn' : at.length ? 'accent' : 'ok'}>
                         {at.length}/{l.ports}

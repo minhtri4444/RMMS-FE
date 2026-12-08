@@ -15,7 +15,7 @@ const Rooms = memo(function Rooms({ map, labels }) {
     <>
       <rect x="0" y="0" width="1000" height="440" fill="var(--surface)" />
       {map.background && <image href={map.background} x="0" y="0" width="1000" height="440" preserveAspectRatio="xMidYMid slice" opacity=".35" />}
-      <rect x="16" y="200" width="968" height="40" rx="4" fill="var(--bg)" stroke="var(--line)" />
+      <rect x="16" y="200" width="968" height="40" rx="6" fill="var(--bg)" stroke="var(--line)" />
       <text x="500" y="224" textAnchor="middle" fontSize="11" fill="var(--muted)" letterSpacing="3">
         HÀNH LANG {floor.code}
       </text>
@@ -25,7 +25,7 @@ const Rooms = memo(function Rooms({ map, labels }) {
         const ty = y < 200 ? y + 22 : y + h - 28
         return (
           <g key={l.code}>
-            <rect x={x} y={y} width={w} height={h} rx="6" fill={kf ? `color-mix(in srgb, ${kf} 13%, var(--surface))` : 'var(--surface-2)'} stroke={kf || 'var(--line)'} strokeWidth={kf ? 1.5 : 1} />
+            <rect x={x} y={y} width={w} height={h} rx="8" fill={kf ? `color-mix(in srgb, ${kf} 12%, var(--surface))` : 'var(--surface-2)'} stroke={kf || 'var(--line)'} strokeWidth={kf ? 1.5 : 1} />
             <rect x={l.x - 16} y={y < 200 ? 186 : 240} width="32" height="14" fill="var(--bg)" />
             <text x={x + 10} y={ty} fontSize={l.name.length > 17 ? 11.5 : 13} fontWeight="600" fill="var(--fg)">
               {l.name}
@@ -82,7 +82,7 @@ function RobotRoute({ robot }) {
   const col = route.stuck ? 'var(--crit)' : color
   return (
     <g>
-      <polyline points={route.points.map((p) => p.join(',')).join(' ')} fill="none" stroke={col} strokeWidth="2" strokeDasharray={route.stuck ? '2 6' : '5 5'} strokeLinecap="round" opacity=".6" />
+      <polyline points={route.points.map((p) => p.join(',')).join(' ')} fill="none" stroke={col} strokeWidth="2.2" strokeDasharray={route.stuck ? '2 6' : '5 5'} strokeLinecap="round" opacity=".65" />
       {route.stops.map((s) => (
         <g key={s.n}>
           <circle cx={s.x} cy={s.y} r="8" fill="var(--surface)" stroke={col} strokeWidth="1.5" />
@@ -95,13 +95,14 @@ function RobotRoute({ robot }) {
   )
 }
 
-function RobotMarker({ robot: r, selected, onSelect }) {
+function RobotMarker({ robot: r, selected, onSelect, labelAbove = false }) {
   const off = !r.isConnected
   const sus = !off && r.displayState === 'suspended'
   const inc = r.incident
   const pc = inc ? PHASE_COLOR[inc.phase] || PHASE_COLOR.decide : null
   const label = inc ? `${inc.id} · ${PHASE_TEXT[inc.phase] || PHASE_TEXT.decide}` : ''
   const w = label.length * 5.3 + 14
+  const labelY = labelAbove && !inc ? -17 : 26
   return (
     <g
       className="robot-g"
@@ -112,10 +113,10 @@ function RobotMarker({ robot: r, selected, onSelect }) {
       aria-label={`${r.id}, ${r.stateLabel}`}
       onKeyDown={(e) => e.key === 'Enter' && onSelect?.(r.id)}
     >
-      {selected && <circle r="18" fill={r.color} opacity=".18" />}
+      {selected && <circle r="19" fill={r.color} opacity=".18" />}
       {inc ? (
         <>
-          <circle r="21" fill={pc} opacity=".13" />
+          <circle className="inc-pulse" r="22" fill={pc} opacity=".16" />
           <circle r="17" fill="none" stroke={pc} strokeWidth="2.5" strokeDasharray={inc.phase === 'self' ? '4 3' : inc.phase === 'human' ? '1 5' : undefined} strokeLinecap="round" />
         </>
       ) : off ? (
@@ -140,12 +141,12 @@ function RobotMarker({ robot: r, selected, onSelect }) {
       ) : r.displayState === 'maintenance' ? (
         <text y="3.8" textAnchor="middle" fontSize="10" fontWeight="800" fill="#fff">M</text>
       ) : null}
-      <text y="27" textAnchor="middle" fontSize="10" fontWeight="600" fill="var(--fg)" style={halo}>
+      <text y={labelY} textAnchor="middle" fontSize="10" fontWeight="600" fill="var(--fg)" style={halo}>
         {r.id}
       </text>
       {r.await ? (
         <text y="38" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="var(--warn)" style={halo}>
-          chờ lấy hàng {mmss(r.await.secondsLeft)}
+          chờ lấy {mmss(r.await.secondsLeft)}
         </text>
       ) : r.waitingForPort ? (
         <text y="38" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="var(--warn)" style={halo}>
@@ -164,7 +165,6 @@ function RobotMarker({ robot: r, selected, onSelect }) {
   )
 }
 
-// Toạ độ chỗ bấm trong hệ toạ độ của SVG (viewBox), như svg.createSVGPoint() của engine
 function svgPoint(e) {
   const svg = e.currentTarget
   const p = svg.createSVGPoint()
@@ -175,9 +175,6 @@ function svgPoint(e) {
 
 /**
  * Bản đồ một tầng (SVG 1000 × 440).
- * map: kết quả GET /floors/{code}/map · robots, humans: tin realtime · selectedId/onSelect: chọn robot
- * live=false: chỉ vẽ tầng (màn Tầng & bản đồ, Vị trí) · labels: mã ngắn của trạm sạc, điểm rác, đoạn hành lang
- * onPlace(x, y): đang đặt điểm, bấm lên bản đồ để chọn chỗ
  */
 export function FloorMap({ map, robots = [], humans = [], selectedId, onSelect, live = true, labels = false, onPlace }) {
   const code = map.floor.code
@@ -203,7 +200,10 @@ export function FloorMap({ map, robots = [], humans = [], selectedId, onSelect, 
         )
       })}
       {here.filter((r) => r.route).map((r) => <RobotRoute key={r.id} robot={r} />)}
-      {here.map((r) => <RobotMarker key={r.id} robot={r} selected={selectedId === r.id} onSelect={onSelect} />)}
+      {here.map((r, idx) => {
+        const crowded = here.some((o, j) => j < idx && Math.abs(o.x - r.x) < 48 && Math.abs(o.y - r.y) < 20)
+        return <RobotMarker key={r.id} robot={r} selected={selectedId === r.id} onSelect={onSelect} labelAbove={crowded} />
+      })}
       {live && humans.filter((h) => h.floor === code).map((h) => (
         <g key={h.incidentId} transform={`translate(${h.x + 24} ${h.y - 6})`}>
           <circle r="10" fill="var(--accent)" stroke="var(--surface)" strokeWidth="2" />
@@ -223,20 +223,36 @@ export function MapLegend({ robotTypes = [], live = true }) {
     <div className="legend">
       {robotTypes.map((t) => (
         <span key={t.code}>
-          <i style={{ width: 10, height: 10, borderRadius: '50%', background: t.color, display: 'inline-block' }} />
+          <i className="lg-dot" style={{ background: t.color }} />
           {t.name}
         </span>
       ))}
-      <span>◇ trạm sạc{live ? ' (số robot đang sạc / số cổng)' : ''}</span>
-      <span>● điểm gom rác</span>
-      <span>| đoạn hành lang lau</span>
-      <span>⏸ tạm ngưng</span>
-      <span style={{ color: 'var(--crit)' }}>× mất kết nối</span>
+      <span>
+        <i className="lg-dm" />
+        Trạm sạc
+      </span>
+      <span>
+        <i className="lg-dot" style={{ background: 'var(--r-waste)' }} />
+        Điểm rác
+      </span>
+      <span>
+        <i className="lg-ln" />
+        Đoạn lau
+      </span>
       {live && (
         <>
-          <span style={{ color: 'var(--crit)' }}>◯ ! sự cố chờ Operator</span>
-          <span style={{ color: 'var(--warn)' }}>◌ tự xử lý / chờ khoa lấy hàng</span>
-          <span style={{ color: 'var(--accent)' }}>◌ Operator đang giao tay</span>
+          <span style={{ color: 'var(--crit)' }}>
+            <i className="lg-ring" />
+            Sự cố
+          </span>
+          <span style={{ color: 'var(--warn)' }}>
+            <i className="lg-ring dash" />
+            Tự xử lý / chờ lấy hàng
+          </span>
+          <span style={{ color: 'var(--accent)' }}>
+            <i className="lg-ring dash" />
+            Đang giao tay
+          </span>
         </>
       )}
     </div>

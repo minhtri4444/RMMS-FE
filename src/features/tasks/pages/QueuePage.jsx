@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useSelector } from 'react-redux'
 import { Link } from 'react-router-dom'
+import { AlertCircle, Clock, History, PlayCircle, Sparkles, XCircle } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Resource } from '../../../components/ui/States'
 import { Chip, PriorityChip } from '../../../components/ui/Chips'
@@ -17,23 +18,23 @@ function RowActions({ task, onEdit, onCancel, onRedeliver }) {
   const can = (a) => task.actions.includes(a)
   if (can('EDIT'))
     return (
-      <>
-        <button type="button" className="btn sm" onClick={onEdit}>Sửa</button>{' '}
+      <div className="t-act">
+        <button type="button" className="btn sm" onClick={onEdit}>Sửa</button>
         <button type="button" className="btn sm danger" onClick={onCancel}>Huỷ</button>
-      </>
+      </div>
     )
   if (task.status === 'DELIVERY_FAILED') {
-    if (task.onboard) return <span className="muted" style={{ fontSize: 12 }}>Robot đang mang hàng về điểm lấy</span>
+    if (task.onboard) return <span className="muted" style={{ fontSize: 12 }}>Đang mang về điểm lấy</span>
     return (
-      <>
+      <div className="t-act">
         {task.failCount >= 2 && (
-          <Chip tone="warn" plain wrap style={{ marginBottom: 4 }}>
-            Đã thất bại 2 lần, không tự giao lại
+          <Chip tone="warn" plain title="Đã thất bại 2 lần, không tự giao lại">
+            2 lần lỗi
           </Chip>
         )}
-        <button type="button" className="btn sm pri" onClick={onRedeliver}>Giao lại</button>{' '}
+        <button type="button" className="btn sm pri" onClick={onRedeliver}>Giao lại</button>
         <button type="button" className="btn sm danger" onClick={onCancel}>Huỷ</button>
-      </>
+      </div>
     )
   }
   return <span className="muted" style={{ fontSize: 12 }}>Đã phát lệnh</span>
@@ -44,7 +45,7 @@ export function QueuePage() {
   const readOnly = role !== ROLES.OPERATOR
   const run = useCommand()
   const [filter, setFilter] = useState('all')
-  const [modal, setModal] = useState(null) // { kind: 'edit' | 'cancel', task }
+  const [modal, setModal] = useState(null)
   const queue = useResource('tasks.queue', { filter })
 
   return (
@@ -52,16 +53,23 @@ export function QueuePage() {
       <PageHeader
         screen="queue"
         actions={
-          !readOnly && (
-            <Link className="btn pri" to={SCREENS.dispatch.path}>
-              Điều phối {queue.data?.pendingCount ?? 0} nhiệm vụ
+          <>
+            <Link className="btn" to={SCREENS.taskHistory.path}>
+              <History size={15} />
+              Lịch sử
             </Link>
-          )
+            {!readOnly && (
+              <Link className="btn pri" to={SCREENS.dispatch.path}>
+                <Sparkles size={15} />
+                Điều phối ({queue.data?.pendingCount ?? 0})
+              </Link>
+            )}
+          </>
         }
       >
         {readOnly
-          ? 'Nhiệm vụ đang chờ, đang chạy và đơn giao không thành công. Bạn đang xem ở chế độ chỉ xem.'
-          : 'Sắp theo điểm ưu tiên: mức ưu tiên, hạn giao và thời gian chờ. Chỉ sửa hoặc huỷ được khi chưa phát lệnh (C4). Đơn giao không thành công: khi hàng đã về điểm lấy, chọn giao lại hoặc huỷ (A1).'}
+          ? 'Danh sách nhiệm vụ đang chờ, đang chạy và giao không thành công (chế độ chỉ xem).'
+          : 'Nhiệm vụ tự sắp xếp theo điểm ưu tiên (mức ưu tiên, hạn giao và thời gian chờ). Chỉ sửa hoặc huỷ được khi chưa phát lệnh.'}
       </PageHeader>
 
       <Resource state={queue}>
@@ -69,17 +77,18 @@ export function QueuePage() {
           <>
             {readOnly && (
               <div className="kpis">
-                <Kpi label="Đang chờ điều phối" value={q.stats.waiting} sub={q.stats.waiting ? `lâu nhất ${formatDuration(q.stats.oldestWaitSeconds)}` : 'không có đơn chờ'} />
-                <Kpi label="Đang chạy" value={q.stats.running} sub="đã giao cho robot" />
-                <Kpi label="Quá hạn" value={q.stats.overdue} sub={q.stats.overdue ? 'chưa xong mà đã quá hạn' : 'không có đơn trễ'} color={q.stats.overdue ? 'var(--crit)' : undefined} />
-                <Kpi label="Giao không thành công" value={q.stats.failedOpen} sub="chờ Operator giao lại hoặc huỷ" />
+                <Kpi icon={Clock} label="Chờ điều phối" value={q.stats.waiting} sub={q.stats.waiting ? `lâu nhất ${formatDuration(q.stats.oldestWaitSeconds)}` : 'không có đơn chờ'} />
+                <Kpi icon={PlayCircle} label="Đang chạy" value={q.stats.running} sub="đã giao cho robot" />
+                <Kpi icon={AlertCircle} label="Quá hạn" value={q.stats.overdue} sub={q.stats.overdue ? 'chưa hoàn thành' : 'đúng tiến độ'} color={q.stats.overdue ? 'var(--crit)' : undefined} />
+                <Kpi icon={XCircle} label="Giao thất bại" value={q.stats.failedOpen} sub="chờ xử lý lại" />
               </div>
             )}
 
             <div className="tabs">
               {q.filters.map((f) => (
                 <button key={f.key} type="button" className={f.key === filter ? 'on' : ''} onClick={() => setFilter(f.key)}>
-                  {f.label} <span className="muted">{f.count}</span>
+                  {f.label}
+                  <span className="tab-n">{f.count}</span>
                 </button>
               ))}
             </div>
@@ -106,11 +115,7 @@ export function QueuePage() {
                       <td className="mono nw">{t.id}</td>
                       <td className="mono muted nw">
                         {t.requestCode || '—'}
-                        {t.parts > 1 && (
-                          <div style={{ fontSize: 11 }}>
-                            phần {t.part}/{t.parts}
-                          </div>
-                        )}
+                        {t.parts > 1 && <div style={{ fontSize: 11 }}>{t.part}/{t.parts}</div>}
                       </td>
                       <td>{t.itemText}</td>
                       <td>
@@ -122,11 +127,11 @@ export function QueuePage() {
                       </td>
                       <td
                         className="num"
-                        title={t.score ? `Mức ưu tiên ${t.score.level} + hạn ${t.score.deadline} + chờ ${t.score.wait}${t.score.requeue ? ` + giao lại ${t.score.requeue}` : ''}` : undefined}
+                        title={t.score ? `Mức ${t.score.level} + hạn ${t.score.deadline} + chờ ${t.score.wait}${t.score.requeue ? ` + giao lại ${t.score.requeue}` : ''}` : undefined}
                       >
                         <b>{t.score ? t.score.total : '—'}</b>
                       </td>
-                      <td className="num">
+                      <td className="num nw">
                         {t.deadline || '—'} {t.late && <Chip tone="crit" plain>trễ</Chip>}
                       </td>
                       <td className="num muted nw">{formatDuration(t.waitedSeconds)}</td>
@@ -142,7 +147,7 @@ export function QueuePage() {
                         {t.failReason && <div className="muted" style={{ fontSize: 12 }}>{t.failReason}</div>}
                       </td>
                       {!readOnly && (
-                        <td className="nw" style={{ textAlign: 'right' }}>
+                        <td className="nw">
                           <RowActions
                             task={t}
                             onEdit={() => setModal({ kind: 'edit', task: t })}
@@ -156,17 +161,13 @@ export function QueuePage() {
                   {!q.items.length && (
                     <tr>
                       <td colSpan="10">
-                        <div className="empty">Không có nhiệm vụ nào.</div>
+                        <div className="empty">Không có nhiệm vụ nào trong mục này.</div>
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
-            <p className="muted" style={{ fontSize: 12.5 }}>
-              Nhiệm vụ đã xong hoặc đã huỷ nằm ở <Link to={SCREENS.taskHistory.path}>Lịch sử nhiệm vụ</Link>. Không có robot rảnh thì nhiệm vụ nằm chờ ở đây và điểm ưu
-              tiên tăng dần theo thời gian chờ (C5).
-            </p>
           </>
         )}
       </Resource>

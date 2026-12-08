@@ -49,6 +49,6 @@ export function CellPct({ value, goal }) {
 const goalClass = (v, goal) => (v == null ? '' : v >= goal ? '' : v >= goal - 0.15 ? 'warn' : 'crit')
 
 // Ô số có thanh mục tiêu, dùng ở các màn báo cáo
-export const GoalKpi = ({ label, value, sub, ratio, goal }) => (
-  <Kpi label={label} value={value} sub={sub} meter={ratio == null ? null : ratio * 100} meterClass={goalClass(ratio, goal)} goal={goal * 100} />
+export const GoalKpi = ({ label, value, sub, ratio, goal, icon }) => (
+  <Kpi icon={icon} label={label} value={value} sub={sub} meter={ratio == null ? null : ratio * 100} meterClass={goalClass(ratio, goal)} goal={goal * 100} />
 )

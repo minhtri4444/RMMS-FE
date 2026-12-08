@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useSelector } from 'react-redux'
 import { useSearchParams } from 'react-router-dom'
+import { MapPin } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Resource } from '../../../components/ui/States'
 import { useResource } from '../../../hooks/useResource'
@@ -58,7 +59,8 @@ export function LocationsPage() {
               </div>
             )}
             <button type="button" className={`btn ${placing ? 'pri' : ''}`} onClick={() => (admin ? setPlacing((p) => !p) : denyAdmin())}>
-              {placing ? 'Bấm lên bản đồ để đặt điểm…' : 'Thêm điểm'}
+              <MapPin size={14} />
+              {placing ? 'Chọn vị trí trên bản đồ…' : 'Thêm điểm'}
             </button>
           </>
         }

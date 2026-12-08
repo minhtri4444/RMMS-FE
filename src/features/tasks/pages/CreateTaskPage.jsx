@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Download } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { useCommand } from '../../../hooks/useCommand'
 import { saveBlob } from '../../../utils/download'
@@ -23,19 +24,19 @@ export function CreateTaskPage() {
         screen="taskNew"
         actions={
           <button type="button" className="btn" onClick={downloadTemplate}>
-            Tải file mẫu
+            <Download size={15} />
+            Tải file mẫu (.xlsx)
           </button>
         }
       >
-        Tạo đơn lẻ cho việc đột xuất, hoặc import file Excel theo mẫu do bệnh viện gửi. Số lượng vượt sức chứa một ngăn được tự tách thành nhiều nhiệm vụ cùng mã yêu
-        cầu.
+        Tạo đơn lẻ cho nhu cầu đột xuất hoặc import file Excel theo mẫu. Số lượng vượt sức chứa một ngăn sẽ tự tách thành nhiều nhiệm vụ cùng mã yêu cầu.
       </PageHeader>
       <div className="tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'single'} className={tab === 'single' ? 'on' : ''} onClick={() => setTab('single')}>
           Tạo đơn lẻ
         </button>
         <button type="button" role="tab" aria-selected={tab === 'import'} className={tab === 'import' ? 'on' : ''} onClick={() => setTab('import')}>
-          Import file Excel
+          Import Excel
         </button>
       </div>
       {tab === 'single' ? <SingleRequestForm /> : <ImportPanel />}

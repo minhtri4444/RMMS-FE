@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useSelector } from 'react-redux'
 import { Link, useNavigate } from 'react-router-dom'
+import { PlusCircle, Sparkles } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Loading } from '../../../components/ui/States'
 import { RobotTag } from '../../../components/ui/Chips'
@@ -15,7 +16,7 @@ import { PlanHistory } from '../components/PlanHistory'
 import { ReleaseModal } from '../components/ReleaseModal'
 
 const SUB =
-  'AI Scheduler ghép các đơn cùng điểm lấy vào một chuyến theo số ngăn của robot, ưu tiên kịp hạn rồi mới tới ít đường. Operator xem, chỉnh nếu cần, rồi phát lệnh một lần cho cả kế hoạch.'
+  'AI gom các đơn cùng điểm lấy vào chuyến theo số ngăn robot, ưu tiên giao đúng hạn rồi rút ngắn quãng đường. Operator xem lại, điều chỉnh nếu cần rồi phát lệnh.'
 
 // Khi chưa có kế hoạch: mỗi loại việc còn bao nhiêu đơn chờ và bao nhiêu robot rảnh
 function Overview({ waiting }) {
@@ -36,9 +37,9 @@ function Overview({ waiting }) {
               <h2 style={{ margin: 0 }}>{m.name}</h2>
               <RobotTag color={rt.color} label={rt.code} />
             </div>
-            <div className="kpis" style={{ marginTop: 10 }}>
-              <Kpi label="Nhiệm vụ chờ" value={tasks.length} sub={byFloor.map(([f, n]) => `${f}: ${n}`).join(' · ')} />
-              <Kpi label="Robot rảnh" value={idle.length} sub={`${rt.slots} ngăn mỗi robot`} />
+            <div className="kpis" style={{ marginTop: 12 }}>
+              <Kpi label="Đơn chờ" value={tasks.length} sub={byFloor.map(([f, n]) => `${f}: ${n}`).join(' · ') || 'trống'} />
+              <Kpi label="Robot rảnh" value={idle.length} sub={`${rt.slots} ngăn / xe`} />
             </div>
           </div>
         )
@@ -72,7 +73,6 @@ export function DispatchPage() {
       setConfirming(false)
       navigate(SCREENS.live.path)
     } catch (err) {
-      // PLAN_STALE: backend đã lập lại kế hoạch, ở lại màn này để Operator xem
       setConfirming(false)
       notify(err.message, 'crit')
       plan.reload()
@@ -99,7 +99,8 @@ export function DispatchPage() {
           screen="dispatch"
           actions={
             <button type="button" className="btn pri" onClick={actions.create} disabled={!pending}>
-              Lập kế hoạch ({pending} nhiệm vụ)
+              <Sparkles size={15} />
+              Lập kế hoạch ({pending})
             </button>
           }
         >
@@ -107,7 +108,11 @@ export function DispatchPage() {
         </PageHeader>
         {!pending && (
           <div className="empty">
-            Không có nhiệm vụ chờ điều phối. <Link to={SCREENS.taskNew.path}>Tạo nhiệm vụ</Link> để bắt đầu.
+            <span>Không có nhiệm vụ chờ điều phối.</span>
+            <Link className="btn sm pri" to={SCREENS.taskNew.path}>
+              <PlusCircle size={14} />
+              Tạo nhiệm vụ
+            </Link>
           </div>
         )}
         <Overview waiting={queue.data.items} />
@@ -120,9 +125,6 @@ export function DispatchPage() {
     <>
       <PageHeader screen="dispatch">{SUB}</PageHeader>
       <PlanView plan={plan.data} canEdit actions={actions} />
-      <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>
-        Sau khi phát lệnh, chuyến bị khoá; muốn đổi chỉ có thể qua xử lý sự cố (BR-14).
-      </p>
       <PlanHistory />
       {confirming && <ReleaseModal plan={plan.data} busy={busy} onClose={() => setConfirming(false)} onConfirm={release} />}
     </>
