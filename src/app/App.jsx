@@ -9,7 +9,7 @@ export default function App() {
     <Provider store={store}>
       <BrowserRouter>
         <AppRoutes />
-        <Toaster position="top-right" offset={{ top: 64, right: 16 }} visibleToasts={4} />
+        <Toaster position="bottom-right" offset={{ bottom: 16, right: 16 }} visibleToasts={4} />
       </BrowserRouter>
     </Provider>
   )

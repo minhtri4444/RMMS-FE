@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { PlusCircle, RotateCcw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ArrowRight, PlusCircle, RotateCcw } from 'lucide-react'
 import { useResource } from '../../../hooks/useResource'
 import { useCommand } from '../../../hooks/useCommand'
 import { PRIORITIES, PRIORITY_LABEL } from '../../../constants/roles'
+import { SCREENS } from '../../../constants/navigation'
 import { formatKg } from '../../../utils/format'
 import { SplitCells } from './SplitCells'
 
@@ -15,6 +17,7 @@ export function SingleRequestForm() {
   const missionTypes = useResource('missionTypes').data
   const [form, setForm] = useState(EMPTY)
   const [preview, setPreview] = useState(null)
+  const [created, setCreated] = useState(null)
   const [busy, setBusy] = useState(false)
 
   const types = useMemo(() => (missionTypes ? missionTypes.items.filter((m) => m.mode === 'BATCH' && m.enabled) : []), [missionTypes])
@@ -49,7 +52,8 @@ export function SingleRequestForm() {
   const submit = async () => {
     setBusy(true)
     try {
-      await run('requests.create', body)
+      const res = await run('requests.create', body)
+      setCreated({ count: res.tasks.length, code: res.requestCode })
       setForm((f) => ({ ...f, quantity: '10', note: '', deadline: '' }))
     } catch {
       // lỗi đã hiện ở thông báo
@@ -179,6 +183,19 @@ export function SingleRequestForm() {
             Tạo {parts.length || ''} nhiệm vụ
           </button>
         </div>
+        {created && (
+          <div className="note ok" style={{ marginTop: 12 }}>
+            <span>
+              Đã tạo <b>{created.count} nhiệm vụ</b> ({created.code}).
+            </span>
+            <span className="actions">
+              <Link className="btn sm" to={SCREENS.queue.path}>Hàng chờ</Link>
+              <Link className="btn sm pri" to={SCREENS.dispatch.path}>
+                Điều phối <ArrowRight size={13} />
+              </Link>
+            </span>
+          </div>
+        )}
       </div>
     </div>
   )

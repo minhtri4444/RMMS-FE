@@ -112,7 +112,8 @@ function TripCard({ trip, index, canEdit, actions }) {
 }
 
 function Comparison({ plan }) {
-  const distSavePct = plan.baseDistance > 0 ? Math.round(((plan.baseDistance - plan.distance) / plan.baseDistance) * 100) : 0
+  const isAi = plan.source === 'AI'
+  const distSavePct = isAi && plan.baseDistance > 0 ? Math.round(((plan.baseDistance - plan.distance) / plan.baseDistance) * 100) : 0
   const cell = (win, label, value, base, extra) => (
     <div className={win ? 'win' : ''}>
       <span className="muted" style={{ fontSize: 12 }}>{label}</span>
@@ -139,7 +140,7 @@ function Comparison({ plan }) {
         {cell(plan.lateCount < plan.baseLateCount, 'Đơn trễ hạn', plan.lateCount, plan.baseLateCount)}
         {cell(plan.late < plan.baseLate, 'Điểm trễ có trọng số', plan.late.toFixed(1), plan.baseLate.toFixed(1))}
         {cell(
-          plan.distance < plan.baseDistance - 1,
+          isAi && plan.distance < plan.baseDistance - 1,
           'Tổng quãng đường',
           `${plan.distance} m`,
           `${plan.baseDistance} m`,

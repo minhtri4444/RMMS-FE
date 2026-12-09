@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Bot } from 'lucide-react'
 import { USE_MOCK } from '../../../services/api/apiClient'
+import { BrandLogo } from '../../../components/ui/BrandLogo'
 import floorF2 from '../../../assets/login-f2.svg?raw'
 
 // Bản đồ tầng 2 với robot đang chạy, lấy từ mô phỏng
@@ -35,10 +35,13 @@ export function AuthLayout({ title, children }) {
     <div className="login">
       <div className="login-art">
         <div>
-          <span className="login-badge">
-            <Bot size={15} />
-            RMMS · Hospital Robotics
-          </span>
+          <div className="login-brand">
+            <BrandLogo size={44} />
+            <div>
+              <b>RMMS</b>
+              <span>Hospital Robotics Platform</span>
+            </div>
+          </div>
           <h1 style={{ marginTop: 18 }}>Điều phối đội robot bệnh viện</h1>
           <p>Ghép đơn tối ưu bằng AI, theo dõi hành trình thời gian thực và xử lý sự cố tập trung.</p>
         </div>

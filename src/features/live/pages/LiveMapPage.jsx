@@ -1,14 +1,16 @@
 import { useState } from 'react'
 import { useSelector } from 'react-redux'
 import { Link, useNavigate } from 'react-router-dom'
-import { AlertTriangle, BatteryCharging, Clock, Cpu, PlusCircle, Sparkles } from 'lucide-react'
+import { AlertTriangle, ArrowRight, BatteryCharging, Clock, Cpu } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Resource } from '../../../components/ui/States'
 import { BatteryBar, Chip, RobotStateChips, RobotTag } from '../../../components/ui/Chips'
 import { useResource } from '../../../hooks/useResource'
+import { usePolling } from '../../../hooks/usePolling'
 import { selectUser } from '../../auth/authSlice'
 import { selectHumans, selectRobots } from '../liveSlice'
 import { FloorMap, MapLegend } from '../components/FloorMap'
+import { TripCard } from '../../trips/components/TripCard'
 import { ROLES } from '../../../constants/roles'
 import { SCREENS } from '../../../constants/navigation'
 
@@ -150,60 +152,33 @@ export function LiveMapPage() {
   const canOperate = user.role === ROLES.OPERATOR
   const floors = useResource('floors')
   const [picked, setPicked] = useState(null)
+  const [bottomTab, setBottomTab] = useState(null) // null = tự chọn: có chuyến thì hiện Chuyến, không thì Nhật ký
   const floor = picked || user.floor || floors.data?.items[0]?.code
   const map = useResource('floors.map', { floor }, { skip: !floor })
   const robotTypes = useResource('robotTypes').data
   const config = useResource('config').data
-  const queue = useResource('tasks.queue', { filter: 'wait' }, { skip: !canOperate }).data
-  const plan = useResource('plans.current', undefined, { skip: !canOperate }).data
+  const trips = useResource('trips')
+  usePolling(trips.reload, 2000)
 
   const here = robots.filter((r) => r.floor === floor)
+  const activeTrips = (trips.data?.active || []).filter((t) => !floor || t.robot.floor === floor)
+  const activeTab = bottomTab || (activeTrips.length > 0 ? 'trips' : 'events')
   const lowBat = config?.lowBat ?? 20
 
   return (
     <>
-      <PageHeader
-        screen="live"
-        actions={
-          canOperate && (
-            <>
-              <Link className="btn" to={SCREENS.taskNew.path}>
-                <PlusCircle size={15} />
-                Tạo nhiệm vụ
-              </Link>
-              <Link className="btn pri" to={SCREENS.dispatch.path}>
-                <Sparkles size={15} />
-                Điều phối ({queue?.pendingCount ?? 0})
-              </Link>
-            </>
-          )
-        }
-      >
+      <PageHeader screen="live" actions={<FleetStrip robots={here} />}>
         Vị trí, pin và hành trình của từng robot cập nhật thời gian thực. Bấm vào robot để xem chi tiết hoặc xử lý sự cố.
         {user.role === ROLES.SUPERVISOR ? ' Bạn đang ở chế độ chỉ xem.' : ''}
       </PageHeader>
 
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        {floors.data && floors.data.items.length > 1 ? (
-          <div className="tabs">
-            {floors.data.items.map((f) => (
-              <button key={f.code} type="button" className={f.code === floor ? 'on' : ''} onClick={() => setPicked(f.code)}>
-                {f.name}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <span />
-        )}
-        <FleetStrip robots={here} />
-      </div>
-
-      {canOperate && plan && plan.trips.length > 0 && (
-        <div className="note">
-          <span>
-            Có kế hoạch đề xuất gồm <b>{plan.trips.length} chuyến</b> đang chờ phát lệnh.
-          </span>
-          <Link className="btn sm pri" to={SCREENS.dispatch.path}>Mở kế hoạch</Link>
+      {floors.data && floors.data.items.length > 1 && (
+        <div className="tabs">
+          {floors.data.items.map((f) => (
+            <button key={f.code} type="button" className={f.code === floor ? 'on' : ''} onClick={() => setPicked(f.code)}>
+              {f.name}
+            </button>
+          ))}
         </div>
       )}
 
@@ -215,9 +190,36 @@ export function LiveMapPage() {
             </div>
             <MapLegend robotTypes={robotTypes?.items} />
           </div>
+
           <div className="card">
-            <h2>Nhật ký trực tiếp</h2>
-            <EventFeed canOperate={canOperate} />
+            <div className="trip-h" style={{ marginBottom: 12 }}>
+              <div className="tabs" role="tablist">
+                <button type="button" role="tab" aria-selected={activeTab === 'trips'} className={activeTab === 'trips' ? 'on' : ''} onClick={() => setBottomTab('trips')}>
+                  Chuyến đang chạy<span className="tab-n">{activeTrips.length}</span>
+                </button>
+                <button type="button" role="tab" aria-selected={activeTab === 'events'} className={activeTab === 'events' ? 'on' : ''} onClick={() => setBottomTab('events')}>
+                  Nhật ký trực tiếp
+                </button>
+              </div>
+              {activeTab === 'trips' && (
+                <Link className="btn sm ghost" to={SCREENS.trips.path}>
+                  Toàn trang <ArrowRight size={13} />
+                </Link>
+              )}
+            </div>
+            {activeTab === 'trips' ? (
+              activeTrips.length ? (
+                <div className="grid g2">
+                  {activeTrips.map((t) => (
+                    <TripCard key={t.id} trip={t} lowBattery={lowBat} />
+                  ))}
+                </div>
+              ) : (
+                <div className="empty">Chưa có chuyến nào đang chạy trên tầng {floor}.</div>
+              )
+            ) : (
+              <EventFeed canOperate={canOperate} />
+            )}
           </div>
         </div>
 

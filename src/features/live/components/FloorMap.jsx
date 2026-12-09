@@ -192,8 +192,8 @@ export function FloorMap({ map, robots = [], humans = [], selectedId, onSelect, 
         const full = n >= l.ports
         return (
           <g key={l.code}>
-            <rect x={l.x - 17} y={l.y - 33} width="34" height="13" rx="6.5" fill={full ? 'var(--warn)' : n ? 'var(--ok-soft)' : 'var(--surface)'} stroke={full ? 'var(--warn)' : 'var(--ok)'} strokeWidth="1" />
-            <text x={l.x} y={l.y - 23} textAnchor="middle" fontSize="9" fontWeight="700" fill={full ? '#fff' : 'var(--fg)'}>
+            <rect x={l.x - 17} y={l.y - 39} width="34" height="13" rx="6.5" fill={full ? 'var(--warn)' : n ? 'var(--ok-soft)' : 'var(--surface)'} stroke={full ? 'var(--warn)' : 'var(--ok)'} strokeWidth="1" />
+            <text x={l.x} y={l.y - 29} textAnchor="middle" fontSize="9" fontWeight="700" fill={full ? '#fff' : 'var(--fg)'}>
               {n}/{l.ports}
             </text>
           </g>

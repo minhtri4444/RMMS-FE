@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   BarChart3,
   BatteryCharging,
-  Bot,
   CalendarClock,
   ClipboardList,
   Cpu,
@@ -30,6 +29,7 @@ import { ROLES, ROLE_LABEL } from '../../constants/roles'
 import { selectUser } from '../../features/auth/authSlice'
 import { useResource } from '../../hooks/useResource'
 import { selectRobots } from '../../features/live/liveSlice'
+import { BrandLogo } from '../ui/BrandLogo'
 
 const SCREEN_ICON = {
   live: MapIcon,
@@ -77,6 +77,8 @@ function useBadges(role) {
   }
 }
 
+const OP_STEP_NUM = { taskNew: 1, queue: 2, dispatch: 3, live: 4 }
+
 export function Sidebar() {
   const user = useSelector(selectUser)
   const badges = useBadges(user.role)
@@ -84,12 +86,12 @@ export function Sidebar() {
   return (
     <aside className="side">
       <div className="brand">
-        <div className="brand-mark" aria-hidden="true">
-          <Bot size={20} strokeWidth={2.2} />
-        </div>
+        <BrandLogo size={40} className="brand-logo" />
         <div className="brand-txt">
-          <b>RMMS</b>
-          <span>Điều phối robot bệnh viện</span>
+          <b>
+            RMMS<span className="brand-dot">.</span>
+          </b>
+          <span>MedBot Dispatch</span>
         </div>
       </div>
       <nav>
@@ -101,10 +103,15 @@ export function Sidebar() {
                 const sc = SCREENS[k]
                 const b = badges[k]
                 const Icon = SCREEN_ICON[k] || Activity
+                const stepNum = user.role === ROLES.OPERATOR ? OP_STEP_NUM[k] : null
                 return (
                   <NavLink key={k} to={sc.path} className={({ isActive }) => (isActive ? 'on' : '')}>
                     <span className="nav-l">
-                      <Icon size={16} strokeWidth={1.9} className="nav-ic" aria-hidden="true" />
+                      {stepNum ? (
+                        <span className="nav-step" aria-hidden="true">{stepNum}</span>
+                      ) : (
+                        <Icon size={16} strokeWidth={1.9} className="nav-ic" aria-hidden="true" />
+                      )}
                       <span>{sc.title}</span>
                     </span>
                     {b && (
