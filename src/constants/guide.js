@@ -61,8 +61,9 @@ export const TIPS = {
     'Robot đang thực hiện chuyến không thể gửi sạc/bảo trì trực tiếp để tránh mất nhiệm vụ.',
   ],
   floors: [
-    'Mã tầng gắn với vị trí và lịch sử nên không đổi được; tên hiển thị đổi tự do.',
-    'Chỉ xoá được tầng khi không còn robot hoặc nhiệm vụ đang mở.',
+    'Ảnh nền hỗ trợ PNG, JPG hoặc SVG (≤ 2 MB, khuyến nghị tỉ lệ ngang 1000×440) để làm lớp mặt bằng mờ dưới sơ đồ phòng.',
+    'Bản đồ dẫn đường dùng file JSON theo mẫu (widthM, heightM, corridorY, nodes, edges); tải JSON mẫu hoặc bản đang dùng ngay trong mục Bản đồ dẫn đường.',
+    'Mã tầng gắn với vị trí và lịch sử nên không đổi được; chỉ xoá được tầng khi không còn robot hoặc nhiệm vụ đang mở.',
   ],
   robots: [
     'Tạm ngưng: robot không nhận việc mới; nếu đang chạy sẽ tạm ngưng sau khi về trạm.',

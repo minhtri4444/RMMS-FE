@@ -1,44 +1,70 @@
 import { useState } from 'react'
+import { Check, Copy, Download, FileJson, Upload } from 'lucide-react'
 import { Chip } from '../../../components/ui/Chips'
 import { useCommand } from '../../../hooks/useCommand'
 import { useResource } from '../../../hooks/useResource'
 import { EdgeLockModal } from './AdminModals'
 
 const STATUS = { DRAFT: ['Bản nháp', 'warn'], PUBLISHED: ['Đang dùng', 'ok'], ARCHIVED: ['Đã thay', 'muted'] }
-const MODE = { NORMAL: ['Hoạt động', 'ok'], DRAINING: ['Chờ chuyến chạy xong rồi bảo trì', 'warn'], MAINTENANCE: ['Đang bảo trì', 'crit'] }
-const small = { fontSize: 12.5 }
+const MODE = { NORMAL: ['Hoạt động', 'ok'], DRAINING: ['Chờ chuyến xong rồi bảo trì', 'warn'], MAINTENANCE: ['Đang bảo trì', 'crit'] }
+const small = { fontSize: 13 }
 
-// Bản đồ đang dùng thành file JSON (mét, y hướng bắc) để sửa rồi tải lên lại
-function download(map) {
+function saveJson(filename, data) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+// Tạo file JSON mẫu đúng chuẩn MapService.ValidatePackage (upload tạo bản nháp được ngay)
+function buildSampleJson(floorCode) {
+  const f = floorCode || 'F4'
+  return {
+    widthM: 100,
+    heightM: 44,
+    corridorY: 22,
+    nodes: [
+      { code: `${f}-J1`, nodeType: 'WAYPOINT', x: 15, y: 22 },
+      { code: `${f}-J2`, nodeType: 'WAYPOINT', x: 50, y: 22 },
+      { code: `${f}-PHARM`, nodeType: 'STOP', x: 15, y: 31 },
+      { code: `${f}-WARD-A`, nodeType: 'STOP', x: 50, y: 31 },
+      { code: `${f}-CHG-1`, nodeType: 'CHARGER', x: 15, y: 36 },
+    ],
+    edges: [
+      { from: `${f}-J1`, to: `${f}-J2`, distanceMeters: 35, isBidirectional: true },
+      { from: `${f}-J1`, to: `${f}-PHARM`, distanceMeters: 9, isBidirectional: true },
+      { from: `${f}-PHARM`, to: `${f}-CHG-1`, distanceMeters: 5, isBidirectional: true },
+      { from: `${f}-J2`, to: `${f}-WARD-A`, distanceMeters: 9, isBidirectional: true },
+    ],
+  }
+}
+
+// Xuất bản đồ đang dùng thành file JSON (mét, y hướng bắc) để sửa rồi tải lên lại
+function downloadCurrent(map) {
   const [w, h] = map.sizeM
   const r2 = (v) => Math.round(v * 100) / 100
-  const pkg = {
+  saveJson(`ban-do-${map.floor.code}-v${map.version}.json`, {
     widthM: w,
     heightM: h,
     corridorY: r2(h - map.corridorY / 10),
     nodes: map.nodes.map((n) => ({ code: n.code, nodeType: n.type, x: r2(n.x / 10), y: r2(h - n.y / 10) })),
     edges: map.edges.map((e) => ({ from: e.from, to: e.to, distanceMeters: Math.max(0.1, e.length), isBidirectional: e.bidirectional })),
-  }
-  const url = URL.createObjectURL(new Blob([JSON.stringify(pkg, null, 2)], { type: 'application/json' }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `ban-do-${map.floor.code}-v${map.version}.json`
-  a.click()
-  URL.revokeObjectURL(url)
+  })
 }
 
-/**
- * Khối "Bản đồ dẫn đường" của một tầng (docs/03 D1–D4): tải file JSON thành bản nháp, phát hành,
- * khoá / mở đoạn đường, bảo trì tầng. map: GET /floors/{code}/map (null khi tầng chưa có bản đồ).
- */
 export function MapVersionPanel({ floor, map, admin, deny }) {
   const run = useCommand()
   const versions = useResource('floors.mapVersions', { floor: floor.code }, { skip: !admin }).data?.items || []
   const [result, setResult] = useState(null)
   const [lock, setLock] = useState(null)
+  const [copied, setCopied] = useState(false)
   const edges = map?.edges || []
   const locked = edges.filter((e) => e.blocked)
   const [modeLabel, modeTone] = MODE[floor.mode] || MODE.NORMAL
+  const sample = buildSampleJson(floor.code)
+  const sampleText = JSON.stringify(sample, null, 2)
 
   const upload = async (e) => {
     const file = e.target.files[0]
@@ -54,24 +80,40 @@ export function MapVersionPanel({ floor, map, admin, deny }) {
   }
   const act = (name, args) => (admin ? run(name, args).catch(() => {}) : deny())
 
+  const copySample = async () => {
+    try {
+      await navigator.clipboard.writeText(sampleText)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1800)
+    } catch {
+      // trình duyệt chặn clipboard
+    }
+  }
+
   return (
-    <details className="map-nav" style={{ marginTop: 10 }}>
+    <details className="map-nav" style={{ marginTop: 12 }}>
       <summary>
         <b>Bản đồ dẫn đường</b>{' '}
         <span className="muted" style={small}>
-          {map?.version ? `bản ${map.version} · ${map.nodes.length} điểm · ${edges.length} đoạn${locked.length ? ` · ${locked.length} đoạn đang khoá` : ''}` : 'chưa phát hành'}
+          {map?.version ? `bản ${map.version} · ${map.nodes.length} điểm · ${edges.length} đoạn${locked.length ? ` · ${locked.length} đang khoá` : ''}` : 'chưa phát hành'}
         </span>{' '}
         <Chip tone={modeTone} plain>
           {modeLabel}
         </Chip>
       </summary>
-      <div className="actions" style={{ marginTop: 8 }}>
-        <label className="btn sm" htmlFor={`navIn-${floor.code}`}>
-          Tải file bản đồ (JSON)
+      <div className="actions" style={{ marginTop: 10 }}>
+        <label className="btn sm pri" htmlFor={`navIn-${floor.code}`}>
+          <Upload size={14} />
+          Tải lên JSON
         </label>
         <input id={`navIn-${floor.code}`} type="file" accept=".json,application/json" hidden onChange={upload} />
+        <button type="button" className="btn sm" onClick={() => saveJson(`mau-ban-do-${floor.code}.json`, sample)}>
+          <FileJson size={14} />
+          Tải JSON mẫu
+        </button>
         {map?.version && (
-          <button type="button" className="btn sm" onClick={() => download(map)}>
+          <button type="button" className="btn sm" onClick={() => downloadCurrent(map)}>
+            <Download size={14} />
             Tải bản đang dùng
           </button>
         )}
@@ -84,11 +126,27 @@ export function MapVersionPanel({ floor, map, admin, deny }) {
           {floor.mode === 'NORMAL' ? 'Bảo trì tầng' : 'Tắt bảo trì'}
         </button>
       </div>
-      <p className="muted" style={{ ...small, margin: '6px 0' }}>
-        File JSON tải lên tạo bản nháp (giữ nguyên toạ độ các điểm hiện có). Bật Bảo trì tầng để tạm dừng phát chuyến mới mà không ngắt chuyến đang chạy.
-      </p>
+
+      <details style={{ marginTop: 10 }}>
+        <summary className="muted" style={small}>
+          Xem cấu trúc JSON mẫu
+        </summary>
+        <div style={{ marginTop: 8, padding: 12, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
+          <div className="trip-h" style={{ marginBottom: 8 }}>
+            <span className="muted" style={{ fontSize: 12.5 }}>
+              Đơn vị: mét (khung chuẩn 100 × 44 m) · <span className="mono">nodeType</span>: WAYPOINT | STOP | CHARGER
+            </span>
+            <button type="button" className="btn sm" onClick={copySample}>
+              {copied ? <Check size={13} /> : <Copy size={13} />}
+              {copied ? 'Đã chép' : 'Sao chép'}
+            </button>
+          </div>
+          <pre className="json" style={{ maxHeight: 220, overflow: 'auto', color: 'var(--fg)' }}>{sampleText}</pre>
+        </div>
+      </details>
+
       {result?.errors && (
-        <div className="note crit">
+        <div className="note crit block" style={{ marginTop: 10 }}>
           <b>File chưa dùng được:</b>
           <ul className="plain" style={{ margin: '6px 0 0' }}>
             {result.errors.map((x) => (
@@ -98,17 +156,17 @@ export function MapVersionPanel({ floor, map, admin, deny }) {
         </div>
       )}
       {result?.version && (
-        <div className="note">
+        <div className="note block" style={{ marginTop: 10 }}>
           Đã tạo bản nháp {result.version.version}: {result.version.nodes} điểm, {result.version.edges} đoạn.
           {result.warnings.map((w) => (
-            <div key={w} style={{ color: 'var(--warn)' }}>
+            <div key={w} style={{ color: 'var(--warn)', marginTop: 4 }}>
               {w}
             </div>
           ))}
         </div>
       )}
       {versions.length > 0 && (
-        <div className="tbl-wrap">
+        <div className="tbl-wrap" style={{ marginTop: 10 }}>
           <table>
             <thead>
               <tr>
@@ -153,12 +211,12 @@ export function MapVersionPanel({ floor, map, admin, deny }) {
         </div>
       )}
       {edges.length > 0 && (
-        <details style={{ marginTop: 8 }}>
+        <details style={{ marginTop: 10 }}>
           <summary className="muted" style={small}>
             Đoạn đường ({edges.length}
             {locked.length ? `, ${locked.length} đang khoá` : ''})
           </summary>
-          <div className="tbl-wrap" style={{ maxHeight: 260, overflow: 'auto' }}>
+          <div className="tbl-wrap" style={{ maxHeight: 260, overflow: 'auto', marginTop: 6 }}>
             <table>
               <thead>
                 <tr>

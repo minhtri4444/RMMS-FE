@@ -72,7 +72,7 @@ function FloorCard({ floor, admin, onEdit, onDelete }) {
           <MapPin size={13} />
           Vị trí
         </button>
-        <label className="btn sm" htmlFor={`mapIn-${floor.code}`}>
+        <label className="btn sm" htmlFor={`mapIn-${floor.code}`} title="Ảnh mặt bằng tầng: PNG, JPG hoặc SVG, tối đa 2 MB (khuyến nghị tỉ lệ ngang 1000×440)">
           <Image size={13} />
           {floor.hasBackground ? 'Thay ảnh nền' : 'Tải ảnh nền'}
         </label>
