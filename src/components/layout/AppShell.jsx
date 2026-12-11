@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
+import { OperatorFlowBar } from './OperatorFlowBar'
 import { ChangePasswordModal } from '../../features/auth/components/ChangePasswordModal'
 
 export function AppShell() {
@@ -11,6 +12,7 @@ export function AppShell() {
       <Sidebar />
       <main className="main">
         <Topbar onChangePassword={() => setChangingPassword(true)} />
+        <OperatorFlowBar />
         <div className="content">
           <Outlet />
         </div>

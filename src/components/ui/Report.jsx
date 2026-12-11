@@ -2,8 +2,8 @@ import { Kpi } from './Kpi'
 import { pctS } from '../../utils/format'
 
 // mini() của engine: ô số nhỏ trong các dải số liệu
-export const Mini = ({ l, v, sub }) => (
-  <div className="mini">
+export const Mini = ({ l, v, sub, tone }) => (
+  <div className={`mini${tone ? ` tone-${tone}` : ''}`}>
     <span>{l}</span>
     <b>{v}</b>
     {sub ? <span className="sb">{sub}</span> : null}
@@ -46,9 +46,19 @@ export function CellPct({ value, goal }) {
 }
 
 // mkCls() của engine: màu thanh so với mục tiêu
-const goalClass = (v, goal) => (v == null ? '' : v >= goal ? '' : v >= goal - 0.15 ? 'warn' : 'crit')
+const goalClass = (v, goal) => (v == null ? '' : v >= goal ? 'ok' : v >= goal - 0.15 ? 'warn' : 'crit')
+const goalTone = (v, goal) => (v == null ? 'accent' : v >= goal ? 'ok' : v >= goal - 0.15 ? 'warn' : 'crit')
 
 // Ô số có thanh mục tiêu, dùng ở các màn báo cáo
-export const GoalKpi = ({ label, value, sub, ratio, goal }) => (
-  <Kpi label={label} value={value} sub={sub} meter={ratio == null ? null : ratio * 100} meterClass={goalClass(ratio, goal)} goal={goal * 100} />
+export const GoalKpi = ({ label, value, sub, ratio, goal, icon }) => (
+  <Kpi
+    icon={icon}
+    label={label}
+    value={value}
+    sub={sub}
+    tone={goalTone(ratio, goal)}
+    meter={ratio == null ? null : ratio * 100}
+    meterClass={goalClass(ratio, goal)}
+    goal={goal * 100}
+  />
 )

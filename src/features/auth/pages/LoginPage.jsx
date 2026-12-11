@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { Link } from 'react-router-dom'
+import { LogIn } from 'lucide-react'
 import { authActions, selectAuth } from '../authSlice'
 import { AuthLayout } from '../components/AuthLayout'
 import { USE_MOCK } from '../../../services/api/apiClient'
@@ -11,6 +12,11 @@ const DEMO_ACCOUNTS = [
   ['Operator T2', 'Operator1', 'operator123!@'],
   ['Operator T3', 'Operator2', 'operator123!@'],
 ]
+
+// TẠM CHO DEMO: chạy với backend thật thì mật khẩu lấy từ .env.local (VITE_DEMO_PASSWORD, không commit).
+// Chỉ hiện khi chạy dev (npm run dev); bản build nộp (vite build) tự ẩn. Bỏ dòng VITE_DEMO_PASSWORD là tắt hẳn.
+const REAL_DEMO_PASSWORD = import.meta.env.DEV ? import.meta.env.VITE_DEMO_PASSWORD : undefined
+const QUICK_LOGIN = USE_MOCK || !!REAL_DEMO_PASSWORD
 
 export function LoginPage() {
   const dispatch = useDispatch()
@@ -30,38 +36,37 @@ export function LoginPage() {
       <form onSubmit={submit} style={{ display: 'contents' }}>
         <label className="f">
           Tên đăng nhập
-          <input value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus />
+          <input value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Nhập tên đăng nhập" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus />
         </label>
         <label className="f">
           Mật khẩu
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" autoComplete="current-password" />
         </label>
         {error && (
           <p className="m-err" role="alert">
             {error}
           </p>
         )}
-        <button type="submit" className="btn pri" disabled={loading}>
+        <button type="submit" className="btn pri" disabled={loading} style={{ width: '100%', padding: '9px 14px' }}>
+          <LogIn size={15} />
           {loading ? 'Đang đăng nhập…' : 'Đăng nhập'}
         </button>
       </form>
-      <Link to="/forgot-password" style={{ fontSize: 13, alignSelf: 'flex-start' }}>
-        Quên mật khẩu?
-      </Link>
-      <p className="muted" style={{ fontSize: 12.5, margin: 0 }}>
-        Hệ thống nội bộ, không có đăng ký. Chưa có tài khoản: liên hệ Administrator để được cấp.
-      </p>
-      {USE_MOCK && (
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5 }}>
+        <Link to="/forgot-password">Quên mật khẩu?</Link>
+        <span className="muted">Tài khoản nội bộ do Admin cấp</span>
+      </div>
+      {QUICK_LOGIN && (
         <>
-          <div className="muted" style={{ fontSize: 12.5, borderTop: '1px solid var(--line)', paddingTop: 12 }}>
-            Đang chạy dữ liệu mô phỏng. Bấm một dòng để điền sẵn:
+          <div className="muted" style={{ fontSize: 12, borderTop: '1px solid var(--line)', paddingTop: 12 }}>
+            {USE_MOCK ? 'Chế độ mô phỏng' : 'Demo nhanh'} — bấm một dòng để đăng nhập luôn:
           </div>
           <div className="tbl-wrap">
             <table className="demoacc">
               <thead>
                 <tr>
-                  <th>Tài khoản mẫu</th>
-                  <th>Tên đăng nhập</th>
+                  <th>Vai trò</th>
+                  <th>Tài khoản</th>
                   <th>Mật khẩu</th>
                 </tr>
               </thead>
@@ -71,13 +76,16 @@ export function LoginPage() {
                     key={u}
                     className="click"
                     onClick={() => {
+                      if (loading) return
+                      const pw = USE_MOCK ? p : REAL_DEMO_PASSWORD
                       setUsername(u)
-                      setPassword(p)
+                      setPassword(pw)
+                      dispatch(authActions.loginRequested({ username: u, password: pw }))
                     }}
                   >
                     <td>{role}</td>
                     <td className="mono">{u}</td>
-                    <td className="mono">{p}</td>
+                    <td className="mono">{USE_MOCK ? p : '••••••'}</td>
                   </tr>
                 ))}
               </tbody>

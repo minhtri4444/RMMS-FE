@@ -286,13 +286,14 @@ export const ChartLegend = ({ items }) => (
 )
 
 // chartCard()
-export const ChartCard = ({ title, sub, legend, foot, children }) => (
+export const ChartCard = ({ title, sub, right, legend, foot, children }) => (
   <section className="ch-card">
     <div className="ch-head">
       <div>
         <h2>{title}</h2>
         {sub ? <p>{sub}</p> : null}
       </div>
+      {right}
     </div>
     {legend}
     <div className="ch-plot">{children}</div>

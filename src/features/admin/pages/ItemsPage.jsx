@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { FileSpreadsheet, Package } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Kpi } from '../../../components/ui/Kpi'
 import { Loading } from '../../../components/ui/States'
@@ -19,17 +20,14 @@ export function ItemsPage() {
   return (
     <>
       <PageHeader screen="items">
-        Món hàng robot được chở và số lượng tối đa vừa một ngăn. Món không có trong danh mục thì không tạo được nhiệm vụ (C3); số lượng vượt sức chứa một ngăn được tự tách (C2, BR-34).
+        Danh mục hàng hoá được phép vận chuyển và sức chứa tối đa cho mỗi ngăn robot.
       </PageHeader>
       <div className="kpis">
-        <Kpi label="Mặt hàng" value={items.length} sub={types.map((m) => m.name + ': ' + items.filter((i) => i.missionType === m.code).length).join(' · ')} />
-        <Kpi label="File mẫu import" value={data.templateVersion} sub="sinh lại mỗi khi danh mục đổi" />
+        <Kpi icon={Package} label="Tổng mặt hàng" value={items.length} sub={types.map((m) => m.name + ': ' + items.filter((i) => i.missionType === m.code).length).join(' · ')} />
+        <Kpi icon={FileSpreadsheet} label="File mẫu Excel" value={data.templateVersion} sub="tự cập nhật khi đổi danh mục" />
       </div>
       <div className="card tbl-wrap">
-        <h2>Danh mục mặt hàng &amp; sức chứa mỗi ngăn</h2>
-        <p className="muted" style={{ fontSize: 12.5, margin: '-4px 0 10px' }}>
-          Tối đa mỗi ngăn × khối lượng một đơn vị không được vượt tải mỗi ngăn của robot. Đổi sức chứa chỉ áp dụng cho các yêu cầu tạo sau.
-        </p>
+        <h2>Danh mục &amp; sức chứa mỗi ngăn</h2>
         <table>
           <thead>
             <tr>
@@ -37,8 +35,8 @@ export function ItemsPage() {
               <th>Mặt hàng</th>
               <th>Quy cách</th>
               <th>Khối lượng</th>
-              <th>Tối đa mỗi ngăn</th>
-              <th>Một ngăn đầy</th>
+              <th>Tối đa / ngăn</th>
+              <th>1 ngăn đầy</th>
               <th>Giới hạn bởi</th>
               <th />
             </tr>
@@ -51,28 +49,20 @@ export function ItemsPage() {
                   <td colSpan="8">
                     <b>{m.name}</b>{' '}
                     <span className="muted">
-                      · {rt.name}: {rt.slots} ngăn {rt.slotSize || ''}, tối đa {rt.slotKg} kg mỗi ngăn{m.enabled ? '' : ' · loại này đang tắt'}
+                      · {rt.name}: {rt.slots} ngăn {rt.slotSize || ''}, ≤ {rt.slotKg} kg/ngăn{m.enabled ? '' : ' · đang tắt'}
                     </span>
                   </td>
                 </tr>
                 {items.filter((i) => i.missionType === m.code).map((i) => (
                   <tr key={i.code}>
                     <td className="mono nw">{i.code}</td>
-                    <td>
-                      <b>{i.name}</b>
-                    </td>
+                    <td><b>{i.name}</b></td>
                     <td className="muted" style={{ fontSize: 12.5 }}>{i.pack}</td>
-                    <td className="num nw">
-                      {formatKg(i.kg)} / {i.unit}
-                    </td>
-                    <td className="num nw">
-                      <b>{i.capPerSlot}</b> {i.unit}
-                    </td>
-                    <td className="num nw">
-                      {formatKg(i.fullSlotKg)} <span className="muted">· {i.slotLoadPct}% tải ngăn</span>
-                    </td>
+                    <td className="num nw">{formatKg(i.kg)} / {i.unit}</td>
+                    <td className="num nw"><b>{i.capPerSlot}</b> {i.unit}</td>
+                    <td className="num nw">{formatKg(i.fullSlotKg)} <span className="muted">· {i.slotLoadPct}%</span></td>
                     <td className="muted" style={{ fontSize: 12.5 }}>{i.limitedBy}</td>
-                    <td>
+                    <td style={{ textAlign: 'right' }}>
                       <button type="button" className="btn sm" onClick={() => setEdit(i.code)}>
                         Sửa
                       </button>

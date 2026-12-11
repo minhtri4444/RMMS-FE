@@ -9,23 +9,46 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 const LABELED = ['CHARGER', 'CLEAN_STATION', 'WASTE_POINT', 'CORRIDOR']
 
 // Phần tĩnh của tầng: ảnh nền, hành lang, phòng, điểm dừng. Chỉ vẽ lại khi đổi tầng hoặc bản đồ.
-const Rooms = memo(function Rooms({ map, labels }) {
+const Rooms = memo(function Rooms({ map, labels, picking }) {
   const { floor, locations, corridorY } = map
+  // Tầng vẽ bằng màn "Vẽ bản đồ": ảnh nền đã đúng tỉ lệ, không có khung phòng → không vẽ dải hành lang mặc định, vẽ đường đi.
+  const custom = !!map.background && !locations.some((l) => l.room)
+  const byCode = custom ? Object.fromEntries((map.nodes || []).map((n) => [n.code, n])) : {}
   return (
     <>
       <rect x="0" y="0" width="1000" height="440" fill="var(--surface)" />
-      {map.background && <image href={map.background} x="0" y="0" width="1000" height="440" preserveAspectRatio="xMidYMid slice" opacity=".35" />}
-      <rect x="16" y="200" width="968" height="40" rx="4" fill="var(--bg)" stroke="var(--line)" />
-      <text x="500" y="224" textAnchor="middle" fontSize="11" fill="var(--muted)" letterSpacing="3">
-        HÀNH LANG {floor.code}
-      </text>
+      {map.background && <image href={map.background} x="0" y="0" width="1000" height="440" preserveAspectRatio="xMidYMid slice" opacity={custom ? 0.8 : 0.35} />}
+      {custom ? (
+        <>
+          {(map.edges || []).map(
+            (e) =>
+              byCode[e.from] &&
+              byCode[e.to] && (
+                <line key={e.code} x1={byCode[e.from].x} y1={byCode[e.from].y} x2={byCode[e.to].x} y2={byCode[e.to].y} stroke={e.blocked ? 'var(--crit)' : 'var(--accent)'} strokeWidth="2" strokeDasharray={e.blocked ? '5 4' : undefined} opacity=".45" />
+              ),
+          )}
+          {/* Chấm điểm dừng / trạm sạc: cho admin biết bấm vào đâu để gắn khoa (backend chỉ hút điểm trong 3 m). */}
+          {(map.nodes || [])
+            .filter((n) => !picking && (n.type === 'STOP' || n.type === 'CHARGER'))
+            .map((n) => (
+              <circle key={n.code} cx={n.x} cy={n.y} r="5" fill="var(--surface)" stroke={n.type === 'CHARGER' ? 'var(--warn)' : 'var(--accent)'} strokeWidth="2" />
+            ))}
+        </>
+      ) : (
+        <>
+          <rect x="16" y="200" width="968" height="40" rx="6" fill="var(--bg)" stroke="var(--line)" />
+          <text x="500" y="224" textAnchor="middle" fontSize="11" fill="var(--muted)" letterSpacing="3">
+            HÀNH LANG {floor.code}
+          </text>
+        </>
+      )}
       {locations.filter((l) => l.room).map((l) => {
         const kf = KIND_FILL[l.kind]
         const { x, y, w, h } = l.room
         const ty = y < 200 ? y + 22 : y + h - 28
         return (
           <g key={l.code}>
-            <rect x={x} y={y} width={w} height={h} rx="6" fill={kf ? `color-mix(in srgb, ${kf} 13%, var(--surface))` : 'var(--surface-2)'} stroke={kf || 'var(--line)'} strokeWidth={kf ? 1.5 : 1} />
+            <rect x={x} y={y} width={w} height={h} rx="8" fill={kf ? `color-mix(in srgb, ${kf} 12%, var(--surface))` : 'var(--surface-2)'} stroke={kf || 'var(--line)'} strokeWidth={kf ? 1.5 : 1} />
             <rect x={l.x - 16} y={y < 200 ? 186 : 240} width="32" height="14" fill="var(--bg)" />
             <text x={x + 10} y={ty} fontSize={l.name.length > 17 ? 11.5 : 13} fontWeight="600" fill="var(--fg)">
               {l.name}
@@ -82,7 +105,7 @@ function RobotRoute({ robot }) {
   const col = route.stuck ? 'var(--crit)' : color
   return (
     <g>
-      <polyline points={route.points.map((p) => p.join(',')).join(' ')} fill="none" stroke={col} strokeWidth="2" strokeDasharray={route.stuck ? '2 6' : '5 5'} strokeLinecap="round" opacity=".6" />
+      <polyline points={route.points.map((p) => p.join(',')).join(' ')} fill="none" stroke={col} strokeWidth="2.2" strokeDasharray={route.stuck ? '2 6' : '5 5'} strokeLinecap="round" opacity=".65" />
       {route.stops.map((s) => (
         <g key={s.n}>
           <circle cx={s.x} cy={s.y} r="8" fill="var(--surface)" stroke={col} strokeWidth="1.5" />
@@ -95,13 +118,14 @@ function RobotRoute({ robot }) {
   )
 }
 
-function RobotMarker({ robot: r, selected, onSelect }) {
+function RobotMarker({ robot: r, selected, onSelect, labelAbove = false }) {
   const off = !r.isConnected
   const sus = !off && r.displayState === 'suspended'
   const inc = r.incident
   const pc = inc ? PHASE_COLOR[inc.phase] || PHASE_COLOR.decide : null
   const label = inc ? `${inc.id} · ${PHASE_TEXT[inc.phase] || PHASE_TEXT.decide}` : ''
   const w = label.length * 5.3 + 14
+  const labelY = labelAbove && !inc ? -17 : 26
   return (
     <g
       className="robot-g"
@@ -112,10 +136,10 @@ function RobotMarker({ robot: r, selected, onSelect }) {
       aria-label={`${r.id}, ${r.stateLabel}`}
       onKeyDown={(e) => e.key === 'Enter' && onSelect?.(r.id)}
     >
-      {selected && <circle r="18" fill={r.color} opacity=".18" />}
+      {selected && <circle r="19" fill={r.color} opacity=".18" />}
       {inc ? (
         <>
-          <circle r="21" fill={pc} opacity=".13" />
+          <circle className="inc-pulse" r="22" fill={pc} opacity=".16" />
           <circle r="17" fill="none" stroke={pc} strokeWidth="2.5" strokeDasharray={inc.phase === 'self' ? '4 3' : inc.phase === 'human' ? '1 5' : undefined} strokeLinecap="round" />
         </>
       ) : off ? (
@@ -140,12 +164,12 @@ function RobotMarker({ robot: r, selected, onSelect }) {
       ) : r.displayState === 'maintenance' ? (
         <text y="3.8" textAnchor="middle" fontSize="10" fontWeight="800" fill="#fff">M</text>
       ) : null}
-      <text y="27" textAnchor="middle" fontSize="10" fontWeight="600" fill="var(--fg)" style={halo}>
+      <text y={labelY} textAnchor="middle" fontSize="10" fontWeight="600" fill="var(--fg)" style={halo}>
         {r.id}
       </text>
       {r.await ? (
         <text y="38" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="var(--warn)" style={halo}>
-          chờ lấy hàng {mmss(r.await.secondsLeft)}
+          chờ lấy {mmss(r.await.secondsLeft)}
         </text>
       ) : r.waitingForPort ? (
         <text y="38" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="var(--warn)" style={halo}>
@@ -164,46 +188,69 @@ function RobotMarker({ robot: r, selected, onSelect }) {
   )
 }
 
-// Toạ độ chỗ bấm trong hệ toạ độ của SVG (viewBox), như svg.createSVGPoint() của engine
-function svgPoint(e) {
-  const svg = e.currentTarget
-  const p = svg.createSVGPoint()
-  p.x = e.clientX
-  p.y = e.clientY
-  return p.matrixTransform(svg.getScreenCTM().inverse())
+// Màn Vị trí: mỗi điểm dừng / trạm sạc của bản đồ là một nút bấm.
+// Chưa đặt tên: viền nét đứt + dấu "+". Đã đặt tên: vòng xanh quanh điểm. Không có chỗ nào khác bấm được → không đặt sai chỗ.
+function NodePicker({ pick }) {
+  return pick.nodes.map((n) => {
+    const on = pick.selected === n.code
+    const free = !n.location
+    const col = n.type === 'CHARGER' ? 'var(--warn)' : 'var(--accent)'
+    const tip = free ? `${n.code} · chưa đặt tên — bấm để đặt tên` : `${n.location.name} (${n.code}) — bấm để sửa`
+    return (
+      <g
+        key={n.code}
+        className="node-pick"
+        transform={`translate(${n.x} ${n.y})`}
+        onClick={() => pick.onPick(n)}
+        role="button"
+        tabIndex={0}
+        aria-label={tip}
+        onKeyDown={(e) => e.key === 'Enter' && pick.onPick(n)}
+      >
+        <title>{tip}</title>
+        <circle r="16" fill="transparent" />
+        {on && <circle r="15" fill="var(--accent)" opacity=".18" />}
+        {free ? (
+          <>
+            <circle className="ring" r="9" fill="var(--surface)" stroke={col} strokeWidth="2" strokeDasharray="3 2.5" />
+            <path d="M-4,0H4M0,-4V4" stroke={col} strokeWidth="2" strokeLinecap="round" />
+          </>
+        ) : (
+          <circle className="ring" r="11" fill="none" stroke="var(--accent)" strokeWidth={on ? 3 : 1.5} opacity={on ? 1 : 0.6} />
+        )}
+      </g>
+    )
+  })
 }
 
 /**
  * Bản đồ một tầng (SVG 1000 × 440).
- * map: kết quả GET /floors/{code}/map · robots, humans: tin realtime · selectedId/onSelect: chọn robot
- * live=false: chỉ vẽ tầng (màn Tầng & bản đồ, Vị trí) · labels: mã ngắn của trạm sạc, điểm rác, đoạn hành lang
- * onPlace(x, y): đang đặt điểm, bấm lên bản đồ để chọn chỗ
  */
-export function FloorMap({ map, robots = [], humans = [], selectedId, onSelect, live = true, labels = false, onPlace }) {
+export function FloorMap({ map, robots = [], humans = [], selectedId, onSelect, live = true, labels = false, pick }) {
   const code = map.floor.code
   const here = live ? robots.filter((r) => r.floor === code) : []
   const stations = live ? map.locations.filter((l) => l.ports && l.x != null) : []
-  const place = onPlace ? (e) => {
-    const q = svgPoint(e)
-    onPlace(q.x, q.y)
-  } : undefined
   return (
-    <svg viewBox={`0 0 ${map.viewBox[0]} ${map.viewBox[1]}`} role="img" aria-label={`Bản đồ ${map.floor.name}`} onClick={place} style={onPlace ? { cursor: 'crosshair' } : undefined}>
-      <Rooms map={map} labels={labels} />
+    <svg viewBox={`0 0 ${map.viewBox[0]} ${map.viewBox[1]}`} role="img" aria-label={`Bản đồ ${map.floor.name}`}>
+      <Rooms map={map} labels={labels} picking={!!pick} />
       {stations.map((l) => {
         const n = here.filter((r) => r.station === l.code).length
         const full = n >= l.ports
         return (
           <g key={l.code}>
-            <rect x={l.x - 17} y={l.y - 33} width="34" height="13" rx="6.5" fill={full ? 'var(--warn)' : n ? 'var(--ok-soft)' : 'var(--surface)'} stroke={full ? 'var(--warn)' : 'var(--ok)'} strokeWidth="1" />
-            <text x={l.x} y={l.y - 23} textAnchor="middle" fontSize="9" fontWeight="700" fill={full ? '#fff' : 'var(--fg)'}>
+            <rect x={l.x - 17} y={l.y - 39} width="34" height="13" rx="6.5" fill={full ? 'var(--warn)' : n ? 'var(--ok-soft)' : 'var(--surface)'} stroke={full ? 'var(--warn)' : 'var(--ok)'} strokeWidth="1" />
+            <text x={l.x} y={l.y - 29} textAnchor="middle" fontSize="9" fontWeight="700" fill={full ? '#fff' : 'var(--fg)'}>
               {n}/{l.ports}
             </text>
           </g>
         )
       })}
       {here.filter((r) => r.route).map((r) => <RobotRoute key={r.id} robot={r} />)}
-      {here.map((r) => <RobotMarker key={r.id} robot={r} selected={selectedId === r.id} onSelect={onSelect} />)}
+      {here.map((r, idx) => {
+        const crowded = here.some((o, j) => j < idx && Math.abs(o.x - r.x) < 48 && Math.abs(o.y - r.y) < 20)
+        return <RobotMarker key={r.id} robot={r} selected={selectedId === r.id} onSelect={onSelect} labelAbove={crowded} />
+      })}
+      {pick && <NodePicker pick={pick} />}
       {live && humans.filter((h) => h.floor === code).map((h) => (
         <g key={h.incidentId} transform={`translate(${h.x + 24} ${h.y - 6})`}>
           <circle r="10" fill="var(--accent)" stroke="var(--surface)" strokeWidth="2" />
@@ -223,20 +270,36 @@ export function MapLegend({ robotTypes = [], live = true }) {
     <div className="legend">
       {robotTypes.map((t) => (
         <span key={t.code}>
-          <i style={{ width: 10, height: 10, borderRadius: '50%', background: t.color, display: 'inline-block' }} />
+          <i className="lg-dot" style={{ background: t.color }} />
           {t.name}
         </span>
       ))}
-      <span>◇ trạm sạc{live ? ' (số robot đang sạc / số cổng)' : ''}</span>
-      <span>● điểm gom rác</span>
-      <span>| đoạn hành lang lau</span>
-      <span>⏸ tạm ngưng</span>
-      <span style={{ color: 'var(--crit)' }}>× mất kết nối</span>
+      <span>
+        <i className="lg-dm" />
+        Trạm sạc
+      </span>
+      <span>
+        <i className="lg-dot" style={{ background: 'var(--r-waste)' }} />
+        Điểm rác
+      </span>
+      <span>
+        <i className="lg-ln" />
+        Đoạn lau
+      </span>
       {live && (
         <>
-          <span style={{ color: 'var(--crit)' }}>◯ ! sự cố chờ Operator</span>
-          <span style={{ color: 'var(--warn)' }}>◌ tự xử lý / chờ khoa lấy hàng</span>
-          <span style={{ color: 'var(--accent)' }}>◌ Operator đang giao tay</span>
+          <span style={{ color: 'var(--crit)' }}>
+            <i className="lg-ring" />
+            Sự cố
+          </span>
+          <span style={{ color: 'var(--warn)' }}>
+            <i className="lg-ring dash" />
+            Tự xử lý / chờ lấy hàng
+          </span>
+          <span style={{ color: 'var(--accent)' }}>
+            <i className="lg-ring dash" />
+            Đang giao tay
+          </span>
         </>
       )}
     </div>

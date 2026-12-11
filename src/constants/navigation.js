@@ -31,8 +31,8 @@ export const SCREENS = {
 
 export const NAV = {
   [OP]: [
-    ['Vận hành', ['live', 'taskNew', 'queue', 'dispatch', 'trips', 'incidents']],
-    ['Kế hoạch', ['schedules', 'taskHistory', 'charging']],
+    ['Luồng giao việc', ['taskNew', 'queue', 'dispatch', 'live']],
+    ['Theo dõi & hỗ trợ', ['trips', 'incidents', 'schedules', 'taskHistory', 'charging']],
   ],
   [SUP]: [
     ['Giám sát', ['dashboard', 'live', 'trips', 'queue', 'incidents', 'schedules', 'charging']],

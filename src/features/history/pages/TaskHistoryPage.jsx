@@ -5,7 +5,6 @@ import { Chip } from '../../../components/ui/Chips'
 import { useResource } from '../../../hooks/useResource'
 import { TaskInfoModal } from '../components/TaskInfoModal'
 
-// pgMHist() của engine
 export function TaskHistoryPage() {
   const [tab, setTab] = useState('all')
   const [info, setInfo] = useState(null)
@@ -13,16 +12,15 @@ export function TaskHistoryPage() {
 
   return (
     <>
-      <PageHeader screen="taskHistory">
-        Nhiệm vụ đã xong, đã huỷ, giao không thành công hoặc phải giao lại trong ngày. Bấm một dòng để xem các lần đổi trạng thái.
-      </PageHeader>
+      <PageHeader screen="taskHistory">Nhiệm vụ đã hoàn thành, đã huỷ hoặc giao không thành công trong ngày. Bấm một dòng để xem chi tiết.</PageHeader>
       <Resource state={state}>
         {(data) => (
           <>
             <div className="tabs">
               {data.tabs.map((x) => (
                 <button key={x.key} type="button" className={data.tab === x.key ? 'on' : ''} onClick={() => setTab(x.key)}>
-                  {x.label} <span className="muted">{x.count}</span>
+                  {x.label}
+                  <span className="tab-n">{x.count}</span>
                 </button>
               ))}
             </div>
@@ -51,13 +49,11 @@ export function TaskHistoryPage() {
                       <td className="num">{t.createdAt}</td>
                       <td className="num">{t.doneAt || '—'}</td>
                       <td>
-                        <Chip tone={t.statusTone} title={t.status + (t.failReason ? ' · ' + t.failReason : '')}>
+                        <Chip tone={t.statusTone} title={t.failReason || undefined}>
                           {t.statusLabel}
                         </Chip>{' '}
                         {t.failCount > 0 && t.status !== 'DELIVERY_FAILED' && (
-                          <Chip tone="warn" plain>
-                            {t.failCount} lần không thành công
-                          </Chip>
+                          <Chip tone="warn" plain>{t.failCount} lần lỗi</Chip>
                         )}
                       </td>
                     </tr>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useSelector } from 'react-redux'
 import { useNavigate } from 'react-router-dom'
+import { AlertTriangle, BatteryCharging, BatteryLow, Clock, Settings2 } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Resource } from '../../../components/ui/States'
 import { BatteryBar, Chip, RobotStateChips } from '../../../components/ui/Chips'
@@ -17,7 +18,7 @@ const durS = (s) => {
   s = Math.max(0, Math.round(s))
   const h = Math.floor(s / 3600)
   const m = Math.floor((s % 3600) / 60)
-  return h ? `${h} giờ ${m} phút` : m ? `${m} phút` : `${s} giây`
+  return h ? `${h}g ${m}p` : m ? `${m} phút` : `${s} s`
 }
 const etaTo90 = (r) => Math.max(0, (90 - r.battery) / 0.05)
 
@@ -39,13 +40,13 @@ export function ChargingPage() {
         actions={
           admin && (
             <button type="button" className="btn" onClick={() => navigate(SCREENS.locations.path)}>
-              Sửa số cổng sạc
+              <Settings2 size={14} />
+              Cấu hình cổng sạc
             </button>
           )
         }
       >
-        Mỗi trạm sạc có số cổng cố định. Hệ thống ghi robot nào đang sạc ở trạm nào. Trạm nhà đầy thì robot sang trạm khác còn cổng trống cùng tầng; hết cổng thì chờ. Robot sạc
-        tới 90% rồi nhận việc lại.
+        Trạng thái cổng sạc theo tầng. Khi trạm nhà đầy, robot tự sang trạm khác cùng tầng còn trống và sạc tới 90%.
       </PageHeader>
       <Resource state={stations}>
         {(data) => {
@@ -61,14 +62,10 @@ export function ChargingPage() {
           return (
             <>
               <div className="kpis">
-                <Kpi
-                  label="Cổng sạc đang dùng"
-                  value={`${charging.length} / ${tot}`}
-                  sub={floors.length > 1 ? `${all.length} trạm trên ${floors.length} tầng` : `${all.length} trạm của ${floors[0]?.name || 'tầng'}`}
-                />
-                <Kpi label="Trạm đã đầy" value={full} sub={full ? 'robot sau phải đi trạm khác' : 'còn cổng ở mọi trạm'} color={full ? 'var(--warn)' : undefined} />
-                <Kpi label="Robot chờ cổng sạc" value={wait.length} sub={wait.length ? wait.map((r) => r.id).join(', ') : 'không có'} />
-                <Kpi label={`Pin thấp (dưới ${lowBat}%)`} value={robots.filter((r) => r.battery < lowBat).length} sub="không nhận chuyến mới" />
+                <Kpi icon={BatteryCharging} label="Cổng đang dùng" value={`${charging.length} / ${tot}`} sub={`${all.length} trạm · ${floors.length} tầng`} />
+                <Kpi icon={AlertTriangle} label="Trạm đã đầy" value={full} sub={full ? 'robot sẽ chuyển trạm' : 'tất cả còn cổng'} color={full ? 'var(--warn)' : undefined} />
+                <Kpi icon={Clock} label="Chờ cổng sạc" value={wait.length} sub={wait.length ? wait.map((r) => r.id).join(', ') : 'không có'} />
+                <Kpi icon={BatteryLow} label={`Pin thấp (< ${lowBat}%)`} value={robots.filter((r) => r.battery < lowBat).length} sub="tự về sạc" />
               </div>
               {floors.length > 1 && (
                 <div className="tabs">
@@ -91,7 +88,6 @@ export function ChargingPage() {
                           <b>{s.name}</b> <span className="mono muted">{s.code}</span>
                           <div className="muted" style={{ fontSize: 12 }}>
                             {LOCATION_KIND[s.kind]}
-                            {s.kind === 'CLEAN_STATION' ? ' · chỉ robot lau hành lang' : ' · xe thuốc, vật tư, gom rác'}
                           </div>
                         </div>
                         <Chip tone={fr <= 0 ? 'warn' : g.length ? 'accent' : 'ok'}>{fr <= 0 ? 'Đầy' : g.length ? 'Đang dùng' : 'Trống'}</Chip>
@@ -101,7 +97,7 @@ export function ChargingPage() {
                           <i key={k} className={k < g.length ? 'f' : ''} />
                         ))}
                         <span className="muted num" style={{ marginLeft: 6, fontSize: 12.5 }}>
-                          {g.length}/{s.ports} cổng đang sạc
+                          {g.length}/{s.ports} cổng
                         </span>
                       </div>
                       {g.map((r) => (
@@ -116,34 +112,35 @@ export function ChargingPage() {
                             >
                               <b>{r.id}</b>
                             </a>{' '}
-                            <span className="muted">
+                            <span className="muted" style={{ fontSize: 12.5 }}>
                               {r.typeName}
-                              {r.home !== s.code ? ' · trạm nhà: ' + (r.homeName || name(r.home)) : ''}
+                              {r.home !== s.code ? ' · từ ' + (r.homeName || name(r.home)) : ''}
                             </span>
                           </span>
                           <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                            <span style={{ width: 70 }}>
-                              <BatteryBar value={r.battery} threshold={lowBat} />
+                            <span style={{ width: 92 }}>
+                              <BatteryBar value={r.battery} threshold={lowBat} showPct />
                             </span>
-                            <span className="num muted" style={{ fontSize: 12.5 }}>
-                              {Math.round(r.battery)}% · đủ 90% sau {durS(etaTo90(r))}
+                            <span className="num muted" style={{ fontSize: 12 }}>
+                              ~{durS(etaTo90(r))}
                             </span>
                           </span>
                         </div>
                       ))}
-                      {!g.length && <div className="muted" style={{ fontSize: 12.5 }}>Không có robot nào đang sạc ở đây.</div>}
+                      {!g.length && <div className="muted" style={{ fontSize: 12.5 }}>Chưa có robot đang sạc.</div>}
                       {s.queued.length > 0 && <div className="muted" style={{ fontSize: 12.5 }}>Đang tới: {s.queued.map((q) => q.robot).join(', ')}</div>}
-                      <div className="muted" style={{ fontSize: 12 }}>
-                        Robot lấy trạm này làm nhà:{' '}
-                        {homeOf.length ? homeOf.map((r) => `${r.id} (${STATE_VN[r.displayState] || r.stateLabel})`).join(', ') : 'không có / đang sạc tại chỗ'}
-                      </div>
+                      {homeOf.length > 0 && (
+                        <div className="muted" style={{ fontSize: 12 }}>
+                          Trạm nhà của: {homeOf.map((r) => `${r.id} (${STATE_VN[r.displayState] || r.stateLabel})`).join(', ')}
+                        </div>
+                      )}
                     </div>
                   )
                 })}
-                {!L.length && <div className="empty">Tầng này chưa có trạm sạc. Administrator thêm ở màn Vị trí &amp; điểm dừng.</div>}
+                {!L.length && <div className="empty">Tầng này chưa có trạm sạc.</div>}
               </div>
               <div className="card tbl-wrap">
-                <h2>Robot và trạm sạc</h2>
+                <h2>Tình trạng pin toàn đội</h2>
                 <table>
                   <thead>
                     <tr>
@@ -172,16 +169,15 @@ export function ChargingPage() {
                                 <b>{name(r.station)}</b> {r.station !== r.home && <Chip tone="warn" plain>trạm khác</Chip>}
                               </>
                             ) : to ? (
-                              <span className="muted">đang tới {to.name}</span>
+                              <span className="muted">tới {to.name}</span>
                             ) : r.waitingForPort ? (
-                              <Chip tone="warn" plain>chờ cổng sạc</Chip>
+                              <Chip tone="warn" plain>chờ cổng</Chip>
                             ) : (
                               <span className="muted">—</span>
                             )}
                           </td>
-                          <td style={{ width: 100 }}>
-                            <BatteryBar value={r.battery} threshold={lowBat} />
-                            <div className="muted num" style={{ fontSize: 12 }}>{Math.round(r.battery)}%</div>
+                          <td style={{ width: 112 }}>
+                            <BatteryBar value={r.battery} threshold={lowBat} showPct />
                           </td>
                           <td>
                             <RobotStateChips robot={r} />
@@ -191,10 +187,6 @@ export function ChargingPage() {
                     })}
                   </tbody>
                 </table>
-              </div>
-              <div className="note">
-                Giả định: sạc 3% mỗi phút, từ {lowBat}% lên 90% mất khoảng {Math.round((90 - lowBat) / 3)} phút. Robot dưới {lowBat}% không nhận chuyến và tự về sạc. Số cổng
-                sạc do Administrator đặt ở màn Vị trí &amp; điểm dừng.
               </div>
             </>
           )

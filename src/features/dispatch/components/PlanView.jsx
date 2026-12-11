@@ -1,3 +1,4 @@
+import { Clock, Package, RotateCcw, Route, Send, Trash2, Weight } from 'lucide-react'
 import { Chip, DueChip, PriorityChip, RobotTag } from '../../../components/ui/Chips'
 import { PRIORITIES, PRIORITY_LABEL } from '../../../constants/roles'
 import { formatKg } from '../../../utils/format'
@@ -14,7 +15,6 @@ function PrioritySelect({ task, onChange }) {
   )
 }
 
-// Chọn robot khác cho một đơn. value luôn rỗng: chọn xong là gửi lệnh.
 function MoveSelect({ taskId, targets, placeholder, allowWait, onMove }) {
   return (
     <select className="btn sm" aria-label={`${placeholder} ${taskId}`} value="" onChange={(e) => e.target.value && onMove(taskId, e.target.value === '__wait' ? null : e.target.value)}>
@@ -33,10 +33,11 @@ function TripCard({ trip, index, canEdit, actions }) {
   return (
     <div className="trip">
       <div className="trip-h">
-        <div>
-          <b>Chuyến {index + 1}</b> <RobotTag color={trip.color} label={trip.robotId} />{' '}
-          <span className="muted">
-            · {trip.floor} · pin {trip.battery}%
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <b>Chuyến {index + 1}</b>
+          <RobotTag color={trip.color} label={trip.robotId} />
+          <span className="muted" style={{ fontSize: 12.5 }}>
+            {trip.floor} · {trip.battery}% pin
           </span>
         </div>
         <div className="slots" title={`${trip.tasks.length}/${trip.slots} ngăn`}>
@@ -45,14 +46,29 @@ function TripCard({ trip, index, canEdit, actions }) {
           ))}
         </div>
       </div>
-      <div className="muted" style={{ fontSize: 12.5 }}>
-        {trip.tasks.length}/{trip.slots} ngăn · {formatKg(trip.weightKg)} / {trip.payloadKg} kg · {trip.distance} m · về trạm lúc {trip.back}
+      <div className="trip-meta">
+        <span>
+          <Package size={13} />
+          {trip.tasks.length}/{trip.slots} ngăn
+        </span>
+        <span>
+          <Weight size={13} />
+          {formatKg(trip.weightKg)} / {trip.payloadKg} kg
+        </span>
+        <span>
+          <Route size={13} />
+          {trip.distance} m
+        </span>
+        <span>
+          <Clock size={13} />
+          Về lúc {trip.back}
+        </span>
       </div>
       <div className="seq">
         <div className="s">
           <span className="n">L</span>
           <span>
-            Lấy hàng tại <b>{trip.pickupName}</b>
+            Lấy hàng · <b>{trip.pickupName}</b>
           </span>
           <span />
         </div>
@@ -67,7 +83,7 @@ function TripCard({ trip, index, canEdit, actions }) {
                 {x.deadline ? ` · hạn ${x.deadline}` : ''} · dự kiến {x.eta}
               </span>
             </span>
-            <span className="actions" style={{ gridColumn: 2 }}>
+            <span className="actions" style={{ gridColumn: 2, marginTop: 4 }}>
               <DueChip due={x.due} />
               {canEdit && (
                 <>
@@ -80,13 +96,13 @@ function TripCard({ trip, index, canEdit, actions }) {
         ))}
         <div className="s">
           <span className="n">↩</span>
-          <span className="muted">Về trạm sạc {trip.homeName}</span>
+          <span className="muted">Về trạm {trip.homeName}</span>
           <span />
         </div>
       </div>
       {canEdit && (
         <div className="actions" style={{ justifyContent: 'flex-end' }}>
-          <button type="button" className="btn sm" onClick={() => actions.dropTrip(trip.robotId)}>
+          <button type="button" className="btn sm ghost" onClick={() => actions.dropTrip(trip.robotId)}>
             Bỏ chuyến này
           </button>
         </div>
@@ -96,31 +112,42 @@ function TripCard({ trip, index, canEdit, actions }) {
 }
 
 function Comparison({ plan }) {
-  const cell = (win, label, value, base) => (
+  const isAi = plan.source === 'AI'
+  const distSavePct = isAi && plan.baseDistance > 0 ? Math.round(((plan.baseDistance - plan.distance) / plan.baseDistance) * 100) : 0
+  const cell = (win, label, value, base, extra) => (
     <div className={win ? 'win' : ''}>
-      <span className="muted">{label}</span>
+      <span className="muted" style={{ fontSize: 12 }}>{label}</span>
       <b>
         {value}{' '}
         {base != null && (
-          <span className="muted" style={{ fontSize: 13 }}>
+          <span className="muted" style={{ fontSize: 12.5, fontWeight: 500 }}>
             / {base}
           </span>
         )}
       </b>
+      {extra && <span style={{ fontSize: 11.5, color: 'var(--ok)', fontWeight: 600 }}>{extra}</span>}
     </div>
   )
   return (
     <div className="card">
-      <h2>So sánh: {plan.source === 'AI' ? 'AI' : 'thuật toán dự phòng'} với xếp theo thứ tự nhập</h2>
+      <div className="trip-h" style={{ marginBottom: 10 }}>
+        <h2 style={{ margin: 0 }}>{plan.source === 'AI' ? 'Hiệu quả AI' : 'Thuật toán dự phòng'} vs xếp tuần tự</h2>
+        <Chip tone={plan.source === 'AI' ? 'accent' : 'warn'} plain>
+          {plan.source === 'AI' ? 'AI Scheduler' : 'Dự phòng'}
+        </Chip>
+      </div>
       <div className="cmp">
-        {cell(plan.lateCount < plan.baseLateCount, 'Số đơn sẽ trễ', plan.lateCount, plan.baseLateCount)}
-        {cell(plan.late < plan.baseLate, 'Phút trễ × trọng số ưu tiên', plan.late.toFixed(1), plan.baseLate.toFixed(1))}
-        {cell(plan.distance < plan.baseDistance - 1, 'Tổng quãng đường', `${plan.distance} m`, `${plan.baseDistance} m`)}
+        {cell(plan.lateCount < plan.baseLateCount, 'Đơn trễ hạn', plan.lateCount, plan.baseLateCount)}
+        {cell(plan.late < plan.baseLate, 'Điểm trễ có trọng số', plan.late.toFixed(1), plan.baseLate.toFixed(1))}
+        {cell(
+          isAi && plan.distance < plan.baseDistance - 1,
+          'Tổng quãng đường',
+          `${plan.distance} m`,
+          `${plan.baseDistance} m`,
+          distSavePct > 0 ? `Tiết kiệm ${distSavePct}%` : null,
+        )}
         {cell(false, 'Chuyến cuối về trạm', plan.finish, null)}
       </div>
-      <p className="muted" style={{ fontSize: 12.5, margin: '8px 0 0' }}>
-        Số bên trái là kế hoạch này, bên phải là xếp theo thứ tự nhập. Dừng {plan.stopSeconds} s mỗi điểm.
-      </p>
     </div>
   )
 }
@@ -128,15 +155,11 @@ function Comparison({ plan }) {
 function LateTable({ plan, canEdit, actions }) {
   if (!plan.lateCount)
     return plan.tasksCount ? (
-      <div className="note ok">Mọi đơn có hạn đều kịp với kế hoạch này.</div>
+      <div className="note ok">Tất cả đơn có hạn đều giao đúng giờ.</div>
     ) : null
   return (
     <div className="card" style={{ borderColor: 'var(--crit)' }}>
-      <h2 style={{ color: 'var(--crit)' }}>{plan.lateCount} đơn không thể kịp hạn với số robot hiện có</h2>
-      <p className="muted" style={{ margin: '0 0 8px' }}>
-        AI để đơn <b>Thường</b> chịu trễ trước, giữ đúng hạn cho đơn Khẩn và Cao. Operator có thể chấp nhận (rồi gọi báo khoa) hoặc nâng ưu tiên một đơn để AI tính
-        lại.
-      </p>
+      <h2 style={{ color: 'var(--crit)' }}>{plan.lateCount} đơn dự kiến trễ hạn</h2>
       <div className="tbl-wrap">
         <table>
           <thead>
@@ -161,7 +184,7 @@ function LateTable({ plan, canEdit, actions }) {
                 <td>
                   <Chip tone="crit" plain>{x.lateMinutes}'</Chip>
                 </td>
-                <td>{x.why}</td>
+                <td className="muted" style={{ fontSize: 12.5 }}>{x.why}</td>
               </tr>
             ))}
           </tbody>
@@ -171,37 +194,40 @@ function LateTable({ plan, canEdit, actions }) {
   )
 }
 
-/**
- * Kế hoạch đề xuất (các chuyến PLANNED). canEdit: Operator được chỉnh và phát lệnh.
- * actions: { create, discard, askRelease, moveTask, setPriority, dropTrip }
- */
 export function PlanView({ plan, canEdit, actions }) {
   return (
     <section className="planbox" aria-label="Kế hoạch đề xuất">
       <div className="planbar top">
         <div style={{ minWidth: 0 }}>
           <b>Kế hoạch đề xuất</b>{' '}
-          <span className="muted">
-            · {plan.auto ? 'hệ thống tự soạn' : 'lập'} lúc {plan.createdAt}
+          <span className="muted" style={{ fontSize: 13 }}>
+            · {plan.auto ? 'tự soạn' : 'lập'} lúc {plan.createdAt}
           </span>
           <div className="muted" style={{ fontSize: 12.5 }}>
             {plan.trips.length} chuyến · {plan.tasksCount} nhiệm vụ
-            {plan.waiting.length > 0 && ` · ${plan.waiting.length} chờ chuyến sau`}
+            {plan.waiting.length > 0 && ` · ${plan.waiting.length} chờ đợt sau`}
             {plan.lateCount > 0 && (
               <>
                 {' · '}
-                <b style={{ color: 'var(--crit)' }}>{plan.lateCount} đơn sẽ trễ</b>
+                <b style={{ color: 'var(--crit)' }}>{plan.lateCount} đơn trễ</b>
               </>
             )}
-            {plan.adjust > 0 && ` · đã chỉnh tay ${plan.adjust} lần`}
+            {plan.adjust > 0 && ` · chỉnh tay ${plan.adjust} lần`}
           </div>
         </div>
         {canEdit && (
           <div className="actions">
-            <button type="button" className="btn" onClick={actions.discard}>Bỏ kế hoạch</button>
-            <button type="button" className="btn" onClick={actions.create}>Lập lại</button>
+            <button type="button" className="btn" onClick={actions.discard}>
+              <Trash2 size={14} />
+              Bỏ
+            </button>
+            <button type="button" className="btn" onClick={actions.create}>
+              <RotateCcw size={14} />
+              Lập lại
+            </button>
             <button type="button" className="btn pri" onClick={actions.askRelease} disabled={!plan.trips.length}>
-              Phát lệnh {plan.trips.length} chuyến
+              <Send size={14} />
+              Phát lệnh ({plan.trips.length})
             </button>
           </div>
         )}
@@ -209,13 +235,16 @@ export function PlanView({ plan, canEdit, actions }) {
 
       {plan.source === 'FALLBACK' && (
         <div className="note warn">
-          <b>AI dispatcher không phản hồi</b>, kế hoạch dùng thuật toán dự phòng: mỗi chuyến chở 1 đơn, lấy đơn theo điểm ưu tiên từ cao xuống, robot rảnh gần điểm
-          lấy nhất nhận trước (BR-15). Đơn chưa có robot chờ lượt sau.
+          <span>
+            <b>Đang dùng thuật toán dự phòng</b> do AI không phản hồi — mỗi chuyến 1 đơn theo thứ tự ưu tiên.
+          </span>
         </div>
       )}
       {plan.auto && (
         <div className="note">
-          <b>Kế hoạch này do hệ thống tự soạn</b> vì {plan.why.replace('Tự soạn vì ', '')} trong khi còn đơn chờ. Robot chưa chạy cho tới khi Operator bấm Phát lệnh.
+          <span>
+            <b>Tự soạn sẵn</b> vì {plan.why.replace('Tự soạn vì ', '')}. Bấm <b>Phát lệnh</b> để cho robot chạy.
+          </span>
         </div>
       )}
 
@@ -231,20 +260,19 @@ export function PlanView({ plan, canEdit, actions }) {
         </>
       ) : (
         <div className="note warn">
-          <b>Chưa có robot rảnh</b> để nhận {plan.waiting.length} nhiệm vụ. Không cần làm gì: khi một robot về trạm, hệ thống tự soạn kế hoạch và báo Operator (C5).
+          <span>
+            <b>Chưa có robot rảnh</b> cho {plan.waiting.length} nhiệm vụ. Hệ thống sẽ tự soạn lại khi có robot về trạm.
+          </span>
         </div>
       )}
 
       {plan.waiting.length > 0 && (
         <div className="card">
-          <h2>Chờ chuyến sau ({plan.waiting.length})</h2>
-          <p className="muted" style={{ margin: '0 0 8px' }}>
-            Không còn ngăn trống trên robot đúng loại, cùng tầng, đủ pin (BR-12, BR-13). Sẽ được xếp ở lần điều phối sau.
-          </p>
+          <h2>Chờ đợt sau ({plan.waiting.length})</h2>
           {plan.waiting.map((x) => (
-            <div key={x.id} className="actions" style={{ padding: '4px 0' }}>
+            <div key={x.id} className="actions" style={{ padding: '5px 0', borderTop: '1px dashed var(--line)' }}>
               <PriorityChip priority={x.priority} /> <b>{x.departmentName}</b> <span className="mono muted">{x.id}</span>{' '}
-              <span className="muted">
+              <span className="muted" style={{ fontSize: 13 }}>
                 {x.itemText} · dự kiến {x.eta}
               </span>{' '}
               <DueChip due={x.due} />
@@ -256,13 +284,16 @@ export function PlanView({ plan, canEdit, actions }) {
 
       {plan.busy.length > 0 && (
         <div className="card">
-          <h2>Robot đang bận (không có trong kế hoạch này)</h2>
-          {plan.busy.map((r) => (
-            <div key={r.id} className="actions" style={{ padding: '3px 0' }}>
-              <RobotTag color={r.color} label={r.id} /> <Chip tone={r.stateTone}>{r.stateLabel}</Chip>{' '}
-              <span className="muted">{r.availableAt ? `dự kiến rảnh lúc ${r.availableAt}` : 'chưa dùng được'}</span>
-            </div>
-          ))}
+          <h2>Robot đang bận ({plan.busy.length})</h2>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+            {plan.busy.map((r) => (
+              <div key={r.id} className="stat-pill" style={{ borderRadius: 10 }}>
+                <RobotTag color={r.color} label={r.id} />
+                <Chip tone={r.stateTone}>{r.stateLabel}</Chip>
+                <span className="muted" style={{ fontSize: 12 }}>{r.availableAt ? `rảnh ~${r.availableAt}` : 'chưa sẵn sàng'}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </section>

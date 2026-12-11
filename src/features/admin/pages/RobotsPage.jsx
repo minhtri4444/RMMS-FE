@@ -1,16 +1,14 @@
 import { useCallback, useState } from 'react'
 import { useSelector } from 'react-redux'
-import { Link } from 'react-router-dom'
+import { Activity, AlertTriangle, Cpu, PauseCircle, PlusCircle } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { BatteryBar, RobotStateChips, RobotTag } from '../../../components/ui/Chips'
 import { Kpi } from '../../../components/ui/Kpi'
 import { useResource } from '../../../hooks/useResource'
 import { useCommand } from '../../../hooks/useCommand'
-import { SCREENS } from '../../../constants/navigation'
 import { selectRobots } from '../../live/liveSlice'
 import { BlockedConfirm, RobotModal, RtypeModal } from '../components/AdminModals'
 
-// fleetState() của engine
 function fleetState(robots) {
   const c = { work: 0, charge: 0, idle: 0, maint: 0, fault: 0 }
   robots.forEach((r) => {
@@ -31,11 +29,10 @@ function DeleteRobot({ robot, onClose }) {
   return (
     <BlockedConfirm title={`Xoá robot ${robot.id}?`} blockers={detail?.blockers} confirmLabel="Xoá robot" onClose={onClose} onConfirm={() => run('robots.remove', { id: robot.id }, { silent: true }).then(onClose)}>
       <p style={{ margin: 0 }}>
-        {robot.typeName} · {robot.floor}. Hôm nay robot đã làm {today ? today.done : '…'} nhiệm vụ.
+        {robot.typeName} · {robot.floor}. Hôm nay đã làm {today ? today.done : '…'} nhiệm vụ.
       </p>
-      <p className="muted" style={{ margin: 0 }}>
-        Robot bị gỡ khỏi đội và khỏi bản đồ. Lịch sử nhiệm vụ, chuyến và sự cố vẫn được giữ trong hàng đợi, báo cáo và nhật ký. Chỉ cần nghỉ tạm thì chọn “Tạm ngưng”, sau này kích
-        hoạt lại được.
+      <p className="muted" style={{ margin: 0, fontSize: 13 }}>
+        Gỡ khỏi đội và bản đồ; lịch sử vẫn giữ nguyên. Muốn nghỉ tạm hãy chọn “Tạm ngưng”.
       </p>
     </BlockedConfirm>
   )
@@ -65,17 +62,18 @@ export function RobotsPage() {
         screen="robots"
         actions={
           <button type="button" className="btn pri" onClick={() => setModal({ k: 'robot' })}>
+            <PlusCircle size={15} />
             Đăng ký robot
           </button>
         }
       >
-        Danh sách robot và các thao tác quản lý: sửa thông tin, tạm ngưng, kích hoạt lại, xoá. Robot mới gửi trạng thái đầu tiên thì chuyển sang Sẵn sàng.
+        Quản lý đội robot và cấu hình từng loại robot: đăng ký mới, sửa thông tin, tạm ngưng hoặc gỡ khỏi đội.
       </PageHeader>
       <div className="kpis">
-        <Kpi label="Tổng robot" value={robots.length} sub={`${floors.length} tầng · ${types.length} loại`} />
-        <Kpi label="Đang làm việc" value={fs.work} sub={`${fs.idle} sẵn sàng · ${fs.charge} đang sạc`} />
-        <Kpi label="Tạm ngưng" value={susp} sub={susp ? 'không nhận việc mới' : 'tất cả đang hoạt động'} />
-        <Kpi label="Cần chú ý" value={attn} sub={attn ? `${fs.fault} lỗi/mất kết nối · ${fs.maint} bảo trì` : 'không có'} color={fs.fault ? 'var(--crit)' : undefined} />
+        <Kpi icon={Cpu} label="Tổng robot" value={robots.length} sub={`${floors.length} tầng · ${types.length} loại`} />
+        <Kpi icon={Activity} label="Đang làm việc" value={fs.work} sub={`${fs.idle} sẵn sàng · ${fs.charge} sạc`} />
+        <Kpi icon={PauseCircle} label="Tạm ngưng" value={susp} sub={susp ? 'không nhận việc mới' : 'đang hoạt động hết'} />
+        <Kpi icon={AlertTriangle} label="Cần chú ý" value={attn} sub={attn ? `${fs.fault} lỗi · ${fs.maint} bảo trì` : 'ổn định'} color={fs.fault ? 'var(--crit)' : undefined} />
       </div>
       <div className="card tbl-wrap">
         <table>
@@ -102,12 +100,11 @@ export function RobotsPage() {
                   {r.floor}
                   <div className="muted" style={{ fontSize: 12 }}>
                     {r.homeName}
-                    {r.displayState === 'charging' && r.station ? ` · đang sạc tại ${locName(r.station)}` : ''}
+                    {r.displayState === 'charging' && r.station ? ` · sạc tại ${locName(r.station)}` : ''}
                   </div>
                 </td>
-                <td style={{ width: 100 }}>
-                  <BatteryBar value={r.battery} threshold={lowBat} />
-                  <div className="muted num" style={{ fontSize: 12 }}>{Math.round(r.battery)}%</div>
+                <td style={{ width: 112 }}>
+                  <BatteryBar value={r.battery} threshold={lowBat} showPct />
                 </td>
                 <td>
                   <RobotStateChips robot={r} />
@@ -135,16 +132,18 @@ export function RobotsPage() {
             ))}
             {!robots.length && (
               <tr>
-                <td colSpan="5" className="muted">Chưa có robot. Bấm “Đăng ký robot”.</td>
+                <td colSpan="5" className="muted">Chưa có robot nào.</td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
       {retired.length > 0 && (
-        <div className="card tbl-wrap">
-          <h2>Robot đã xoá ({retired.length})</h2>
-          <table>
+        <details className="card tbl-wrap">
+          <summary>
+            <b>Robot đã xoá ({retired.length})</b>
+          </summary>
+          <table style={{ marginTop: 10 }}>
             <thead>
               <tr>
                 <th>Robot</th>
@@ -157,12 +156,8 @@ export function RobotsPage() {
             <tbody>
               {retired.map((x) => (
                 <tr key={x.id}>
-                  <td>
-                    <b>{x.id}</b>
-                  </td>
-                  <td>
-                    <RobotTag color={color(x.type)} label={x.type} />
-                  </td>
+                  <td><b>{x.id}</b></td>
+                  <td><RobotTag color={color(x.type)} label={x.type} /></td>
                   <td>{x.floor}</td>
                   <td className="num">{x.retiredAt}</td>
                   <td>{x.by}</td>
@@ -170,8 +165,7 @@ export function RobotsPage() {
               ))}
             </tbody>
           </table>
-          <p className="muted" style={{ fontSize: 12.5, margin: '8px 0 0' }}>Lịch sử nhiệm vụ và sự cố của robot đã xoá vẫn được giữ trong hàng đợi và nhật ký.</p>
-        </div>
+        </details>
       )}
       <div className="card tbl-wrap">
         <h2>Loại robot</h2>
@@ -181,20 +175,18 @@ export function RobotsPage() {
               <th>Loại</th>
               <th>Tên</th>
               <th>Số ngăn</th>
-              <th>Tải mỗi ngăn</th>
+              <th>Tải / ngăn</th>
               <th>Tải trọng</th>
               <th>Tốc độ</th>
-              <th>Nhà / trạm sạc</th>
-              <th>Robot đang dùng</th>
+              <th>Trạm nhà</th>
+              <th>Số xe</th>
               <th />
             </tr>
           </thead>
           <tbody>
             {types.map((v) => (
               <tr key={v.code}>
-                <td>
-                  <RobotTag color={v.color} label={v.code} />
-                </td>
+                <td><RobotTag color={v.color} label={v.code} /></td>
                 <td>
                   <b>{v.name}</b>
                   <div className="muted" style={{ fontSize: 12 }}>{v.description || ''}</div>
@@ -204,12 +196,10 @@ export function RobotsPage() {
                   {v.slots ? <div className="muted" style={{ fontSize: 12 }}>{v.slotSize || ''}</div> : null}
                 </td>
                 <td className="num">{v.slots ? v.slotKg + ' kg' : '—'}</td>
-                <td className="num">
-                  {v.payload} {v.payloadUnit || 'kg'}
-                </td>
+                <td className="num">{v.payload} {v.payloadUnit || 'kg'}</td>
                 <td className="num">{v.speed} m/s</td>
                 <td>{v.homeLabel}</td>
-                <td className="num">{robots.filter((r) => r.type === v.code).length}</td>
+                <td className="num"><b>{robots.filter((r) => r.type === v.code).length}</b></td>
                 <td>
                   <div className="t-act">
                     <button type="button" className="btn sm" onClick={() => setModal({ k: 'rtype', type: v })}>
@@ -221,13 +211,6 @@ export function RobotsPage() {
             ))}
           </tbody>
         </table>
-      </div>
-      <div className="note">
-        Giả định về ngăn, tải trọng và thời gian chờ của từng loại robot ở màn <Link to={SCREENS.config.path}>Loại nhiệm vụ &amp; luật</Link>.
-      </div>
-      <div className="note">
-        <b>Tạm ngưng</b>: robot không nhận việc mới và không nằm trong kế hoạch điều phối; robot đang chạy sẽ ngưng sau khi về trạm. <b>Xoá</b>: chỉ khi robot không có chuyến và
-        không còn sự cố mở. Robot khác loại không thay nhau (BR-13). Mỗi robot gắn cố định một tầng (BR-29).
       </div>
       {(modal?.k === 'robot' || modal?.k === 'robotEdit') && (
         <RobotModal
