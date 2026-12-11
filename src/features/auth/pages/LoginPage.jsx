@@ -13,6 +13,11 @@ const DEMO_ACCOUNTS = [
   ['Operator T3', 'Operator2', 'operator123!@'],
 ]
 
+// TẠM CHO DEMO: chạy với backend thật thì mật khẩu lấy từ .env.local (VITE_DEMO_PASSWORD, không commit).
+// Chỉ hiện khi chạy dev (npm run dev); bản build nộp (vite build) tự ẩn. Bỏ dòng VITE_DEMO_PASSWORD là tắt hẳn.
+const REAL_DEMO_PASSWORD = import.meta.env.DEV ? import.meta.env.VITE_DEMO_PASSWORD : undefined
+const QUICK_LOGIN = USE_MOCK || !!REAL_DEMO_PASSWORD
+
 export function LoginPage() {
   const dispatch = useDispatch()
   const { loading, error } = useSelector(selectAuth)
@@ -51,10 +56,10 @@ export function LoginPage() {
         <Link to="/forgot-password">Quên mật khẩu?</Link>
         <span className="muted">Tài khoản nội bộ do Admin cấp</span>
       </div>
-      {USE_MOCK && (
+      {QUICK_LOGIN && (
         <>
           <div className="muted" style={{ fontSize: 12, borderTop: '1px solid var(--line)', paddingTop: 12 }}>
-            Chế độ mô phỏng — chọn nhanh tài khoản:
+            {USE_MOCK ? 'Chế độ mô phỏng' : 'Demo nhanh'} — bấm một dòng để đăng nhập luôn:
           </div>
           <div className="tbl-wrap">
             <table className="demoacc">
@@ -71,13 +76,16 @@ export function LoginPage() {
                     key={u}
                     className="click"
                     onClick={() => {
+                      if (loading) return
+                      const pw = USE_MOCK ? p : REAL_DEMO_PASSWORD
                       setUsername(u)
-                      setPassword(p)
+                      setPassword(pw)
+                      dispatch(authActions.loginRequested({ username: u, password: pw }))
                     }}
                   >
                     <td>{role}</td>
                     <td className="mono">{u}</td>
-                    <td className="mono">{p}</td>
+                    <td className="mono">{USE_MOCK ? p : '••••••'}</td>
                   </tr>
                 ))}
               </tbody>

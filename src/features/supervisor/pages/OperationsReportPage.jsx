@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckCircle2, Clock, Download, Layers, Timer } from 'lucide-react'
+import { CalendarRange, CheckCircle2, Clock, Download, Layers, Timer } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Chip } from '../../../components/ui/Chips'
 import { Kpi } from '../../../components/ui/Kpi'
@@ -47,8 +47,11 @@ export function OperationsReportPage() {
           ? 'Hiệu quả điều phối, nguyên nhân giao trễ và thời gian xử lý sự cố (hôm nay là dữ liệu mô phỏng thật, ngày trước là dữ liệu mẫu).'
           : 'Thống kê hiệu quả điều phối AI, nguyên nhân giao trễ và tốc độ xử lý sự cố.'}
       </PageHeader>
-      <div className="fbar">
-        <span className="lbl">Khoảng thời gian</span>
+      <div className="sup-toolbar">
+        <span className="sup-tb-lbl">
+          <CalendarRange size={15} aria-hidden="true" />
+          Khoảng thời gian
+        </span>
         <div className="seg-tabs" role="group" aria-label="Khoảng thời gian">
           {[7, 14, 30].map((v) => (
             <button key={v} type="button" className={n === v ? 'on' : ''} onClick={() => setN(v)}>
@@ -56,7 +59,11 @@ export function OperationsReportPage() {
             </button>
           ))}
         </div>
-        {state.data?.sampleDays > 0 && <span className="muted" style={{ fontSize: 12 }}>{state.data.sampleDays} ngày trước là dữ liệu mẫu</span>}
+        {state.data?.sampleDays > 0 && (
+          <span className="chip plain" style={{ marginLeft: 'auto' }}>
+            {state.data.sampleDays} ngày trước là dữ liệu mẫu
+          </span>
+        )}
       </div>
       <Resource state={state}>{(r) => <Report r={r} />}</Resource>
     </>
@@ -80,17 +87,17 @@ function Report({ r }) {
   return (
     <>
       <div className="kpis">
-        <Kpi icon={Layers} label="Tổng nhiệm vụ" value={fnum(A.tasks)} sub={`${fnum(A.deliv)} giao hàng · TB ${fnum(A.tasks / n, 1)}/ngày`} />
+        <Kpi icon={Layers} tone="accent" label="Tổng nhiệm vụ" value={fnum(A.tasks)} sub={`${fnum(A.deliv)} giao hàng · TB ${fnum(A.tasks / n, 1)}/ngày`} />
         <GoalKpi icon={CheckCircle2} label="Hoàn thành" value={pctS(A.completion)} sub={`mục tiêu ${pctS(GOAL.done)}`} ratio={A.completion} goal={GOAL.done} />
         <GoalKpi icon={Clock} label="Giao đúng hạn" value={pctS(A.ontime)} sub={`mục tiêu ${pctS(GOAL.ontime)}`} ratio={A.ontime} goal={GOAL.ontime} />
-        <Kpi icon={Timer} label="Thời gian giao TB" value={minS(A.avgMin == null ? null : A.avgMin * 60)} sub="từ lúc tạo đến khi giao" />
+        <Kpi icon={Timer} tone="accent" label="Thời gian giao TB" value={minS(A.avgMin == null ? null : A.avgMin * 60)} sub="từ lúc tạo đến khi giao" />
       </div>
 
       <section className="card sec">
         <SecHead n={1} title="Hiệu quả điều phối" sub="So sánh AI với xếp tuần tự theo thứ tự nhập." />
         <div className="rd-grid">
-          <Mini l="Tiết kiệm quãng đường" v={pctS(A.save)} sub={`${fnum(A.sim - A.ai)} m`} />
-          <Mini l="Dùng dự phòng" v={pctS(A.fbRate)} sub={`${A.fb}/${A.bat} lô`} />
+          <Mini l="Tiết kiệm quãng đường" v={pctS(A.save)} sub={`${fnum(A.sim - A.ai)} m`} tone={A.save > 0 ? 'ok' : undefined} />
+          <Mini l="Dùng dự phòng" v={pctS(A.fbRate)} sub={`${A.fb}/${A.bat} lô`} tone={A.fb > 0 ? 'warn' : undefined} />
           <Mini l="Lô chỉnh tay" v={pctS(A.adjRate)} sub={`${A.adjB}/${A.bat} lô`} />
           <Mini l="Lượt chỉnh tay" v={fnum(A.adj)} sub={`TB ${fnum(A.adj / Math.max(1, A.bat), 1)}/lô`} />
         </div>
@@ -120,7 +127,7 @@ function Report({ r }) {
                 .slice()
                 .reverse()
                 .map((d) => (
-                  <tr key={d.date}>
+                  <tr key={d.date} className={d.today ? 'row-today' : undefined}>
                     <td className="nw">
                       {d.dow} {d.label}{' '}
                       {d.today && <Chip tone="accent" plain>hôm nay</Chip>}
@@ -130,7 +137,9 @@ function Report({ r }) {
                     <td className="num">{d.fb ? <b style={{ color: 'var(--warn)' }}>{d.fb}</b> : 0}</td>
                     <td className="num">{d.adj}</td>
                     <td className="num">{d.ai} m</td>
-                    <td className="num"><b>{pctS(d.save)}</b></td>
+                    <td className="num">
+                      <b style={d.save > 0 ? { color: 'var(--ok)' } : undefined}>{pctS(d.save)}</b>
+                    </td>
                   </tr>
                 ))}
             </tbody>
@@ -141,7 +150,7 @@ function Report({ r }) {
       <section className="card sec">
         <SecHead n={2} title="Phân tích giao trễ" sub="Theo nguyên nhân chính và khoa nhận." />
         <div className="rd-grid">
-          <Mini l="Đơn giao trễ" v={A.late} sub={A.dl ? `${pctS(A.late / A.dl)} / ${fnum(A.dl)} đơn có hạn` : 'chưa có đơn có hạn'} />
+          <Mini l="Đơn giao trễ" v={A.late} sub={A.dl ? `${pctS(A.late / A.dl)} / ${fnum(A.dl)} đơn có hạn` : 'chưa có đơn có hạn'} tone={A.late > 0 ? 'warn' : 'ok'} />
           <Mini l="Nguyên nhân chính" v={topC ? topC.label : '—'} sub={topC ? `${topC.count} đơn (${pctS(topC.count / A.late)})` : 'không có'} />
           <Mini l="Khoa trễ nhiều nhất" v={topD ? topD.label : '—'} sub={topD ? `${topD.late} đơn${topD.rate == null ? '' : ` · ${pctS(topD.rate)}`}` : 'không có'} />
         </div>
@@ -190,9 +199,9 @@ function Report({ r }) {
       <section className="card sec">
         <SecHead n={3} title="Xử lý sự cố" sub="Tốc độ phản hồi theo Operator và loại sự cố." />
         <div className="rd-grid">
-          <Mini l="Tổng sự cố" v={fnum(A.incN)} sub={`${A.incOpen} mở · ${I.op} Operator xử lý`} />
+          <Mini l="Tổng sự cố" v={fnum(A.incN)} sub={`${A.incOpen} mở · ${I.op} Operator xử lý`} tone={A.incOpen > 0 ? 'crit' : undefined} />
           <Mini l="Thời gian xử lý TB" v={I.avgOp == null ? '—' : durF(I.avgOp)} sub={I.maxOp == null ? 'chưa có dữ liệu' : `lâu nhất ${durF(I.maxOp)}`} />
-          <Mini l="Tự đóng" v={I.auto} sub="robot kết nối lại" />
+          <Mini l="Tự đóng" v={I.auto} sub="robot kết nối lại" tone={I.auto > 0 ? 'ok' : undefined} />
         </div>
         {I.op ? (
           <div className="grid g2">

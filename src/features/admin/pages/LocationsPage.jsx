@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { useSelector } from 'react-redux'
-import { useSearchParams } from 'react-router-dom'
-import { MapPin } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Plus } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Resource } from '../../../components/ui/States'
 import { useResource } from '../../../hooks/useResource'
 import { useCommand } from '../../../hooks/useCommand'
 import { notify } from '../../../utils/notify'
 import { ROLES } from '../../../constants/roles'
+import { SCREENS } from '../../../constants/navigation'
 import { LOCATION_KIND, isStationKind } from '../../../constants/locations'
 import { selectRole } from '../../auth/authSlice'
 import { FloorMap, MapLegend } from '../../live/components/FloorMap'
@@ -24,23 +25,32 @@ export function LocationsPage() {
   const map = useResource('floors.map', { floor }, { skip: !floor })
   const locations = useResource('locations.admin')
   const robotTypes = useResource('robotTypes').data?.items || []
-  const [placing, setPlacing] = useState(false)
   // { kind: 'create' | 'edit' | 'delete', location?, place? }
   const [modal, setModal] = useState(null)
+  const [selected, setSelected] = useState(null)
   const close = () => setModal(null)
   const all = locations.data?.items || []
+  const L = all.filter((l) => l.floor === floor)
 
-  // Mã gợi ý như locModal() của engine: <tầng>-P<n> chưa ai dùng
-  const nextCode = () => {
-    let n = all.length
-    let code
-    do code = `${floor}-P${n++}`
-    while (all.some((l) => l.code === code))
+  // Điểm đặt tên được = điểm dừng + trạm sạc của bản đồ đang dùng (điểm rẽ WAYPOINT thì không).
+  // Vị trí luôn nằm đúng toạ độ node (backend gắn vị trí vào node) → ghép node ↔ vị trí bằng toạ độ.
+  const nodes = (map.data?.nodes || [])
+    .filter((n) => n.type === 'STOP' || n.type === 'CHARGER')
+    .map((n) => ({ ...n, location: L.find((l) => l.x != null && Math.hypot(l.x - n.x, l.y - n.y) < 1) }))
+  const named = nodes.filter((n) => n.location).length
+  const orphans = L.filter((l) => !nodes.some((n) => n.location === l))
+
+  // Mã gợi ý = mã node (VD F4-S01); trùng thì thêm hậu tố.
+  const codeFor = (node) => {
+    let code = node.code
+    for (let i = 2; all.some((l) => l.code === code); i++) code = `${node.code}-${i}`
     return code
   }
-  const place = (x, y) => {
-    if (!placing) return
-    setModal({ kind: 'create', place: { floor, x, y, code: nextCode() } })
+  const pickNode = (n) => {
+    setSelected(n.code)
+    if (!admin) return denyAdmin()
+    if (n.location) setModal({ kind: 'edit', location: n.location })
+    else setModal({ kind: 'create', place: { floor, node: n, code: codeFor(n) } })
   }
 
   return (
@@ -58,45 +68,90 @@ export function LocationsPage() {
                 ))}
               </div>
             )}
-            <button type="button" className={`btn ${placing ? 'pri' : ''}`} onClick={() => (admin ? setPlacing((p) => !p) : denyAdmin())}>
-              <MapPin size={14} />
-              {placing ? 'Chọn vị trí trên bản đồ…' : 'Thêm điểm'}
-            </button>
           </>
         }
       >
-        Đặt các điểm lên bản đồ: phòng thuốc, kho, khoa nhận, trạm rác, điểm gom rác, trạm sạc, đoạn hành lang. Sửa tên, loại, toạ độ hoặc xoá điểm không còn dùng.
+        Các điểm dừng và trạm sạc đã có sẵn trong file bản đồ. Bấm vào một điểm để đặt tên và chọn loại (phòng thuốc, khoa nhận, trạm sạc…).
       </PageHeader>
+      {floor && !map.loading && !nodes.length && (
+        <div className="note warn" style={{ marginBottom: 12 }}>
+          Tầng này chưa có bản đồ đang dùng. Sang <Link to={SCREENS.floors.path}>Tầng & bản đồ</Link> để tải file bản đồ (JSON) và phát hành trước.
+        </div>
+      )}
+      {nodes.length > 0 && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, fontSize: 13 }}>
+            <span>
+              {named < nodes.length ? (
+                <>
+                  Còn <b>{nodes.length - named}</b> điểm chưa đặt tên — bấm vào chấm có dấu <b>+</b> trên bản đồ.
+                </>
+              ) : (
+                <b>Đã đặt tên đủ các điểm của tầng.</b>
+              )}
+            </span>
+            <span className="mono muted">
+              {named}/{nodes.length}
+            </span>
+          </div>
+          <div className="progress" style={{ marginTop: 8 }}>
+            <i style={{ width: `${(100 * named) / nodes.length}%` }} />
+          </div>
+        </div>
+      )}
       {map.data && (
         <>
           <div className="map-wrap">
-            <FloorMap map={map.data} live={false} labels onPlace={placing ? place : undefined} />
+            <FloorMap map={map.data} live={false} labels pick={nodes.length ? { nodes, selected, onPick: pickNode } : undefined} />
           </div>
           <MapLegend robotTypes={robotTypes} live={false} />
         </>
       )}
       <Resource state={locations}>
-        {(data) => {
-          const L = data.items.filter((l) => l.floor === floor)
+        {() => {
           return (
             <div className="card tbl-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th>Mã</th>
+                    <th>Điểm</th>
                     <th>Tên</th>
                     <th>Loại</th>
-                    <th>Toạ độ</th>
                     <th>Đang được dùng</th>
                     <th />
                   </tr>
                 </thead>
                 <tbody>
-                  {L.map((l) => {
+                  {nodes
+                    .filter((n) => !n.location)
+                    .map((n) => (
+                      <tr key={n.code} className={selected === n.code ? 'sel' : undefined} onMouseEnter={() => setSelected(n.code)}>
+                        <td className="mono">{n.code}</td>
+                        <td className="muted">Chưa đặt tên</td>
+                        <td className="muted">{n.type === 'CHARGER' ? 'Điểm trạm sạc' : 'Điểm dừng'}</td>
+                        <td className="muted">—</td>
+                        <td>
+                          <div className="t-act">
+                            <button type="button" className="btn sm pri" onClick={() => pickNode(n)}>
+                              <Plus size={13} />
+                              Đặt tên
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  {[...nodes.filter((n) => n.location).map((n) => [n.code, n.location]), ...orphans.map((l) => [null, l])].map(([node, l]) => {
                     const use = l.usedBy || []
                     return (
-                      <tr key={l.code}>
-                        <td className="mono">{l.code}</td>
+                      <tr key={l.code} className={selected === node ? 'sel' : undefined} onMouseEnter={() => node && setSelected(node)}>
+                        <td className="mono">
+                          {node || '—'}
+                          {l.code !== node && (
+                            <div className="muted" style={{ fontSize: 11 }}>
+                              mã {l.code}
+                            </div>
+                          )}
+                        </td>
                         <td>{l.name}</td>
                         <td>
                           {LOCATION_KIND[l.kind] || l.kindName}
@@ -106,7 +161,6 @@ export function LocationsPage() {
                             </div>
                           )}
                         </td>
-                        <td className="num muted">{l.x != null ? `${Math.round(l.x)}, ${Math.round(l.y)}` : '—'}</td>
                         <td className="muted" style={{ fontSize: 12.5 }}>
                           {use.length ? use.map((x) => <div key={x}>{x}</div>) : '—'}
                         </td>
@@ -123,10 +177,10 @@ export function LocationsPage() {
                       </tr>
                     )
                   })}
-                  {!L.length && (
+                  {!L.length && !nodes.length && (
                     <tr>
-                      <td colSpan="6" className="muted">
-                        Tầng này chưa có vị trí nào. Bấm “Thêm điểm” rồi chọn trên bản đồ.
+                      <td colSpan="5" className="muted">
+                        Chưa có điểm nào. Tải file bản đồ ở màn Tầng & bản đồ trước.
                       </td>
                     </tr>
                   )}
@@ -137,7 +191,7 @@ export function LocationsPage() {
         }}
       </Resource>
 
-      {modal?.kind === 'create' && <LocationModal place={modal.place} onClose={close} onDone={() => setPlacing(false)} />}
+      {modal?.kind === 'create' && <LocationModal place={modal.place} onClose={close} />}
       {modal?.kind === 'edit' && <LocationModal location={modal.location} onClose={close} />}
       {modal?.kind === 'delete' && (
         <BlockedConfirm

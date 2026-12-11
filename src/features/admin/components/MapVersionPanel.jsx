@@ -91,7 +91,10 @@ export function MapVersionPanel({ floor, map, admin, deny }) {
   }
 
   return (
-    <details className="map-nav" style={{ marginTop: 12 }}>
+    <>
+      <input id={`navIn-${floor.code}`} type="file" accept=".json,application/json" hidden onChange={upload} />
+      {/* Mặc định gọn lại vì khung Thiết lập tầng đã có nút chính; tự mở khi có lỗi file hoặc người dùng bấm xem. */}
+      <details className="map-nav" style={{ marginTop: 14 }} open={result?.errors ? true : undefined}>
       <summary>
         <b>Bản đồ dẫn đường</b>{' '}
         <span className="muted" style={small}>
@@ -106,7 +109,6 @@ export function MapVersionPanel({ floor, map, admin, deny }) {
           <Upload size={14} />
           Tải lên JSON
         </label>
-        <input id={`navIn-${floor.code}`} type="file" accept=".json,application/json" hidden onChange={upload} />
         <button type="button" className="btn sm" onClick={() => saveJson(`mau-ban-do-${floor.code}.json`, sample)}>
           <FileJson size={14} />
           Tải JSON mẫu
@@ -253,6 +255,7 @@ export function MapVersionPanel({ floor, map, admin, deny }) {
         </details>
       )}
       {lock && <EdgeLockModal floor={floor.code} edge={lock} onClose={() => setLock(null)} />}
-    </details>
+      </details>
+    </>
   )
 }

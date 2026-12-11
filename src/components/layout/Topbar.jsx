@@ -1,19 +1,20 @@
 import { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { useNavigate } from 'react-router-dom'
-import { FlaskConical, KeyRound, LogOut, Moon, Pause, Play, Sun } from 'lucide-react'
+import { FastForward, FlaskConical, KeyRound, LogOut, Moon, Pause, Play, Sun } from 'lucide-react'
 import { authActions, selectUser } from '../../features/auth/authSlice'
 import { selectClock } from '../../features/live/liveSlice'
-import { ROLES } from '../../constants/roles'
+import { ROLE_LABEL, ROLES } from '../../constants/roles'
 import { USE_MOCK } from '../../services/api/apiClient'
 import { useResource } from '../../hooks/useResource'
 import { useCommand } from '../../hooks/useCommand'
 import { Chip } from '../ui/Chips'
 import { Drawer } from '../ui/Drawer'
+import { Modal, ModalFooter } from '../ui/Modal'
 import { SCREENS } from '../../constants/navigation'
 import { ScenarioPanel } from '../../features/incidents/components/ScenarioPanel'
 
-const SPEEDS = [1, 5, 10, 30, 60]
+const SPEEDS = [1, 5, 10, 30]
 
 function initialTheme() {
   const saved = typeof localStorage !== 'undefined' ? localStorage.getItem('rmms-theme') : null
@@ -58,15 +59,23 @@ function MockControls({ canOperate }) {
         {dev.frozen ? <Play size={13} /> : <Pause size={13} />}
         {dev.frozen ? 'Chạy tiếp' : 'Tạm dừng'}
       </button>
-      <label className="muted" style={{ fontSize: 12.5, display: 'flex', gap: 5, alignItems: 'center' }}>
-        <select className="btn sm" aria-label="Tốc độ mô phỏng" value={dev.speed} onChange={(e) => set({ speed: +e.target.value })}>
-          {SPEEDS.map((s) => (
-            <option key={s} value={s}>
-              ×{s}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="speed-group" role="group" aria-label="Tốc độ mô phỏng" title="Tăng tốc thời gian mô phỏng">
+        <span className="speed-ic" aria-hidden="true">
+          <FastForward size={13} />
+        </span>
+        {SPEEDS.map((s) => (
+          <button
+            key={s}
+            type="button"
+            className={dev.speed === s ? 'on' : ''}
+            onClick={() => set({ speed: s })}
+            aria-pressed={dev.speed === s}
+            title={`Tốc độ ×${s}`}
+          >
+            ×{s}
+          </button>
+        ))}
+      </div>
       {canOperate && (
         <>
           <label className="muted" style={{ fontSize: 12.5, display: 'flex', gap: 5, alignItems: 'center' }} title="Lập kế hoạch sẽ dùng thuật toán dự phòng">
@@ -115,7 +124,13 @@ export function Topbar({ onChangePassword }) {
   const dispatch = useDispatch()
   const user = useSelector(selectUser)
   const clock = useSelector(selectClock)
+  const [confirmLogout, setConfirmLogout] = useState(false)
   const canDemo = user.role === ROLES.OPERATOR && (USE_MOCK || import.meta.env.DEV)
+
+  const doLogout = () => {
+    setConfirmLogout(false)
+    dispatch(authActions.logoutRequested())
+  }
 
   return (
     <div className="topbar">
@@ -132,11 +147,31 @@ export function Topbar({ onChangePassword }) {
         <button type="button" className="btn sm icon-only ghost" onClick={onChangePassword} title="Đổi mật khẩu" aria-label="Đổi mật khẩu">
           <KeyRound size={15} />
         </button>
-        <button type="button" className="btn sm ghost" onClick={() => dispatch(authActions.logoutRequested())} title="Đăng xuất">
+        <button type="button" className="btn sm ghost" onClick={() => setConfirmLogout(true)} title="Đăng xuất">
           <LogOut size={14} />
           Đăng xuất
         </button>
       </span>
+      {confirmLogout && (
+        <Modal title="Xác nhận đăng xuất" onClose={() => setConfirmLogout(false)}>
+          <div className="logout-confirm-box">
+            <span className="logout-confirm-ic" aria-hidden="true">
+              <LogOut size={18} />
+            </span>
+            <div>
+              <b>{user.fullName}</b>
+              <div className="muted" style={{ fontSize: 13 }}>
+                {ROLE_LABEL[user.role]}
+                {user.floorName ? ` · ${user.floorName}` : ''}
+              </div>
+            </div>
+          </div>
+          <p className="muted" style={{ margin: 0, fontSize: 14 }}>
+            Bạn có chắc muốn đăng xuất khỏi phiên làm việc hiện tại?
+          </p>
+          <ModalFooter closeLabel="Ở lại" submitLabel="Đăng xuất" danger onClose={() => setConfirmLogout(false)} onSubmit={doLogout} />
+        </Modal>
+      )}
     </div>
   )
 }
