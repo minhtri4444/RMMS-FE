@@ -9,7 +9,12 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 
 const LABELED = ['CHARGER', 'CLEAN_STATION', 'WASTE_POINT', 'CORRIDOR']
 
+// Màu giống world Webots: sàn tầng xám nhạt, hành lang sáng, phòng trắng; mọi phòng cùng một kiểu tường đậm.
+const FLOOR_FILL = 'color-mix(in srgb, var(--muted) 16%, var(--surface))'
+const WALL = 'color-mix(in srgb, var(--fg) 55%, var(--surface))'
+
 // Phòng: nền màu theo loại, tường có chừa lỗ cửa (giống world Webots), tên đặt phía trong, xa cửa.
+// Chấm nhỏ giữa phòng = điểm dừng: robot vào tới đó đứng chờ khoa lấy hàng.
 function Room({ room: l }) {
   const kf = KIND_FILL[l.kind]
   const [x0, y0, x1, y1] = l.rect
@@ -19,10 +24,11 @@ function Room({ room: l }) {
   const fs = Math.max(9, Math.min(l.name.length > 17 ? 11.5 : 13, (x1 - x0 - 16) / (l.name.length * 0.56)))
   return (
     <g>
-      <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill={kf ? `color-mix(in srgb, ${kf} 12%, var(--surface))` : 'var(--surface-2)'} />
+      <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill={kf ? `color-mix(in srgb, ${kf} 14%, var(--surface))` : 'var(--surface)'} />
       {l.walls.map(([ax, ay, bx, by], i) => (
-        <line key={i} x1={ax} y1={ay} x2={bx} y2={by} stroke={kf || 'var(--muted)'} strokeWidth={kf ? 2.4 : 2} strokeLinecap="square" />
+        <line key={i} x1={ax} y1={ay} x2={bx} y2={by} stroke={WALL} strokeWidth="2.4" strokeLinecap="square" />
       ))}
+      {l.x != null && (l.y < ty - 18 || l.y > ty + 22) && <circle cx={l.x} cy={l.y} r="3.5" fill="none" stroke={kf || 'var(--muted)'} strokeWidth="1.5" opacity=".7" />}
       <text x={x0 + 10} y={ty} fontSize={fs} fontWeight="600" fill="var(--fg)">
         {l.name}
       </text>
@@ -45,7 +51,7 @@ const Rooms = memo(function Rooms({ map, labels, picking }) {
   const onVertical = (l) => layout?.corridors.some((c) => c.axis === 'V' && Math.abs(c.c - l.x) < 1 && l.y >= c.from && l.y <= c.to)
   return (
     <>
-      <rect x="0" y="0" width={W} height={H} fill={custom ? 'var(--surface)' : 'color-mix(in srgb, var(--muted) 28%, var(--surface))'} />
+      <rect x="0" y="0" width={W} height={H} fill={custom ? 'var(--surface)' : FLOOR_FILL} />
       {map.background && <image href={map.background} x="0" y="0" width={W} height={H} preserveAspectRatio="xMidYMid slice" opacity={custom ? 0.8 : 0.35} />}
       {custom ? (
         <>
@@ -67,7 +73,7 @@ const Rooms = memo(function Rooms({ map, labels, picking }) {
         <>
           {layout.corridors.map((c) => {
             const [x0, y0, x1, y1] = c.rect
-            return <rect key={`${c.axis}${c.c}-${c.from}`} x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill="var(--surface)" />
+            return <rect key={`${c.axis}${c.c}-${c.from}`} x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill="color-mix(in srgb, var(--muted) 5%, var(--surface))" />
           })}
           {layout.corridors[0] && (
             <text
@@ -85,7 +91,7 @@ const Rooms = memo(function Rooms({ map, labels, picking }) {
           {layout.rooms.map((l) => (
             <Room key={l.code} room={l} />
           ))}
-          <rect x="1" y="1" width={W - 2} height={H - 2} fill="none" stroke="var(--muted)" strokeWidth="2" opacity=".5" />
+          <rect x="1" y="1" width={W - 2} height={H - 2} fill="none" stroke={WALL} strokeWidth="2.4" />
         </>
       )}
       {locations.filter((l) => !l.room && l.x != null).map((l) => {
@@ -109,6 +115,8 @@ const Rooms = memo(function Rooms({ map, labels, picking }) {
               {label}
             </g>
           )
+        // Mốc chia đoạn lau: chỉ hiện ở màn quản trị (labels). Màn vận hành đã thấy đường robot lau đang chạy.
+        if (l.kind === 'CORRIDOR' && !labels) return null
         if (l.kind === 'CORRIDOR')
           return (
             <g key={l.code}>
@@ -151,14 +159,16 @@ function RobotRoute({ robot }) {
   )
 }
 
-function RobotMarker({ robot: r, selected, onSelect, labelAbove = false }) {
+function RobotMarker({ robot: r, selected, onSelect, stack = 0, anchor = null }) {
   const off = !r.isConnected
   const sus = !off && r.displayState === 'suspended'
   const inc = r.incident
   const pc = inc ? PHASE_COLOR[inc.phase] || PHASE_COLOR.decide : null
   const label = inc ? `${inc.id} · ${PHASE_TEXT[inc.phase] || PHASE_TEXT.decide}` : ''
   const w = label.length * 5.3 + 14
-  const labelY = labelAbove && !inc ? -17 : 26
+  // robot đứng chồng nhau (cùng trạm sạc): tên xếp thành hàng bên dưới, không đè lên ô số cổng sạc phía trên
+  const dx = anchor ? anchor.x - r.x : 0
+  const labelY = (anchor ? anchor.y - r.y : 0) + 26 + 12 * stack
   return (
     <g
       className="robot-g"
@@ -197,7 +207,7 @@ function RobotMarker({ robot: r, selected, onSelect, labelAbove = false }) {
       ) : r.displayState === 'maintenance' ? (
         <text y="3.8" textAnchor="middle" fontSize="10" fontWeight="800" fill="#fff">M</text>
       ) : null}
-      <text y={labelY} textAnchor="middle" fontSize="10" fontWeight="600" fill="var(--fg)" style={halo}>
+      <text x={dx} y={labelY} textAnchor="middle" fontSize="10" fontWeight="600" fill="var(--fg)" style={halo}>
         {r.id}
       </text>
       {r.await ? (
@@ -283,8 +293,8 @@ export function FloorMap({ map, robots = [], humans = [], selectedId, onSelect, 
       })}
       {here.filter((r) => r.route).map((r) => <RobotRoute key={r.id} robot={r} />)}
       {here.map((r, idx) => {
-        const crowded = here.some((o, j) => j < idx && Math.abs(o.x - r.x) < 48 && Math.abs(o.y - r.y) < 20)
-        return <RobotMarker key={r.id} robot={r} selected={selectedId === r.id} onSelect={onSelect} labelAbove={crowded} />
+        const near = here.filter((o, j) => j < idx && Math.abs(o.x - r.x) < 48 && Math.abs(o.y - r.y) < 20)
+        return <RobotMarker key={r.id} robot={r} selected={selectedId === r.id} onSelect={onSelect} stack={near.length} anchor={near[0] || null} />
       })}
       {pick && <NodePicker pick={pick} />}
       {live && humans.filter((h) => h.floor === code).map((h) => (
@@ -319,8 +329,8 @@ export function MapLegend({ robotTypes = [], live = true }) {
         Điểm rác
       </span>
       <span>
-        <i className="lg-ln" />
-        Đoạn lau
+        <i className="lg-dot" style={{ background: 'none', border: '1.5px solid var(--muted)' }} />
+        Điểm dừng trong phòng
       </span>
       {live && (
         <>
