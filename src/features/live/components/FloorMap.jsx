@@ -162,16 +162,19 @@ function RobotRoute({ robot }) {
   )
 }
 
-function RobotMarker({ robot: r, selected, onSelect, stack = 0, anchor = null }) {
+function RobotMarker({ robot: r, selected, onSelect, stack = 0, anchor = null, mapWidth = 1000 }) {
   const off = !r.isConnected
   const sus = !off && r.displayState === 'suspended'
   const inc = r.incident
   const pc = inc ? PHASE_COLOR[inc.phase] || PHASE_COLOR.decide : null
   const label = inc ? `${inc.id} · ${PHASE_TEXT[inc.phase] || PHASE_TEXT.decide}` : ''
   const w = label.length * 5.3 + 14
-  // robot đứng chồng nhau (cùng trạm sạc): tên xếp thành hàng bên dưới, không đè lên ô số cổng sạc phía trên
+  // Giữ badge sự cố luôn nằm gọn bên trong chiều ngang bản đồ, không bị cắt mép phải/trái
+  const pillDx = inc ? Math.max(w / 2 + 6 - r.x, Math.min(mapWidth - w / 2 - 6 - r.x, 0)) : 0
+  // robot đứng gần nhau (cùng trạm/phòng): tên xếp thành hàng gọn bên dưới, không đè lên nhau hay ô cổng sạc
   const dx = anchor ? anchor.x - r.x : 0
-  const labelY = (anchor ? anchor.y - r.y : 0) + 26 + 12 * stack
+  const labelY = (anchor ? anchor.y - r.y : 0) + 25 + 13 * stack
+  const subY = labelY + 12
   return (
     <g
       className="robot-g"
@@ -214,16 +217,16 @@ function RobotMarker({ robot: r, selected, onSelect, stack = 0, anchor = null })
         {r.id}
       </text>
       {r.await ? (
-        <text y="38" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="var(--warn)" style={halo}>
+        <text x={dx} y={subY} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="var(--warn)" style={halo}>
           chờ lấy {mmss(r.await.secondsLeft)}
         </text>
       ) : r.waitingForPort ? (
-        <text y="38" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="var(--warn)" style={halo}>
+        <text x={dx} y={subY} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="var(--warn)" style={halo}>
           chờ cổng sạc
         </text>
       ) : null}
       {inc && (
-        <g transform="translate(0 -30)">
+        <g transform={`translate(${pillDx} -30)`}>
           <rect x={-w / 2} y="-8" width={w} height="16" rx="8" fill={pc} />
           <text y="3.6" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#fff">
             {label}
@@ -287,8 +290,8 @@ export function FloorMap({ map, robots = [], humans = [], selectedId, onSelect, 
         const full = n >= l.ports
         return (
           <g key={l.code}>
-            <rect x={l.x - 17} y={l.y - 39} width="34" height="13" rx="6.5" fill={full ? 'var(--warn)' : n ? 'var(--ok-soft)' : 'var(--surface)'} stroke={full ? 'var(--warn)' : 'var(--ok)'} strokeWidth="1" />
-            <text x={l.x} y={l.y - 29} textAnchor="middle" fontSize="9" fontWeight="700" fill={full ? '#fff' : 'var(--fg)'}>
+            <rect x={l.x - 17} y={l.y - 42} width="34" height="13" rx="6.5" fill={full ? 'var(--warn)' : n ? 'var(--ok-soft)' : 'var(--surface)'} stroke={full ? 'var(--warn)' : 'var(--ok)'} strokeWidth="1" />
+            <text x={l.x} y={l.y - 32} textAnchor="middle" fontSize="9" fontWeight="700" fill={full ? '#fff' : 'var(--fg)'}>
               {n}/{l.ports}
             </text>
           </g>
@@ -296,8 +299,8 @@ export function FloorMap({ map, robots = [], humans = [], selectedId, onSelect, 
       })}
       {here.filter((r) => r.route).map((r) => <RobotRoute key={r.id} robot={r} />)}
       {here.map((r, idx) => {
-        const near = here.filter((o, j) => j < idx && Math.abs(o.x - r.x) < 48 && Math.abs(o.y - r.y) < 20)
-        return <RobotMarker key={r.id} robot={r} selected={selectedId === r.id} onSelect={onSelect} stack={near.length} anchor={near[0] || null} />
+        const near = here.filter((o, j) => j < idx && Math.abs(o.x - r.x) < 58 && Math.abs(o.y - r.y) < 34)
+        return <RobotMarker key={r.id} robot={r} selected={selectedId === r.id} onSelect={onSelect} stack={near.length} anchor={near[0] || null} mapWidth={W} />
       })}
       {pick && <NodePicker pick={pick} />}
       {live && humans.filter((h) => h.floor === code).map((h) => (

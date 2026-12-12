@@ -57,7 +57,16 @@ h1,h2,h3{text-wrap:balance;margin:0;line-height:1.28}
 .card h2{font-size:16.5px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px}
 .grid{display:grid;gap:16px}
 .g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
-.g-map{grid-template-columns:minmax(0,1fr) 354px}
+.g-map{grid-template-columns:minmax(0,1fr) 332px}
+@media (max-width:1260px){
+  .content{padding:18px 18px 80px}
+  .g-map{grid-template-columns:minmax(0,1fr) 288px}
+  .card.tbl-wrap{padding:14px 12px}
+  th,td{padding:8px 8px}
+  table{font-size:13.5px}
+  .t-act{gap:4px}
+  .t-act .btn.sm{padding:5px 9px;font-size:13px}
+}
 
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--line);background:var(--surface);padding:8px 14px;border-radius:8px;cursor:pointer;font-weight:500;font-size:14.5px;line-height:1.25;white-space:nowrap;text-decoration:none;color:var(--fg);vertical-align:middle;transition:border-color .14s ease,background .14s ease,color .14s ease,box-shadow .14s ease}
 .btn:hover:not(:disabled){border-color:color-mix(in srgb,var(--accent) 65%,var(--line));background:var(--surface-2)}
@@ -133,6 +142,8 @@ td .t-act{flex-wrap:nowrap}
 .tabs button.on{background:var(--surface);color:var(--fg);font-weight:600;box-shadow:var(--shadow-sm)}
 .tabs button .tab-n{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;font-size:12px;background:var(--surface-2);color:var(--muted);font-variant-numeric:tabular-nums}
 .tabs button.on .tab-n{background:var(--accent-soft);color:var(--accent)}
+.tabs.compact{flex-wrap:nowrap}
+.tabs.compact button{padding:5px 10px;font-size:13px;white-space:nowrap}
 
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;align-items:end}
 label.f{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--muted);font-weight:500}
@@ -216,11 +227,11 @@ input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px;cursor:po
 .cmp b{display:block;font-size:19px;font-variant-numeric:tabular-nums;line-height:1.25}
 
 /* ===== Map & Legend ===== */
-.map-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:var(--shadow-sm)}
-.map-wrap svg{display:block;width:100%;min-width:540px;height:auto}
+.map-wrap{overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--surface);box-shadow:var(--shadow-sm)}
+.map-wrap svg{display:block;width:100%;min-width:0;height:auto}
 .g2 .map-wrap svg{min-width:0}
 svg text{font-family:var(--font-ui)}
-.legend{display:flex;gap:8px 14px;flex-wrap:wrap;font-size:13px;color:var(--muted);padding:10px 4px 0;align-items:center}
+.legend{display:flex;gap:6px 12px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);padding:8px 4px 0;align-items:center}
 .legend span{display:inline-flex;align-items:center;gap:5px}
 .lg-dot{width:9px;height:9px;border-radius:50%;display:inline-block}
 .lg-dm{width:9px;height:9px;border:1.5px solid var(--ok);transform:rotate(45deg);border-radius:2px;display:inline-block}
@@ -412,7 +423,8 @@ details.hist>summary{cursor:pointer}
 
 .planbox{border:1.5px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:14px;background:color-mix(in srgb,var(--accent) 3.5%,var(--bg))}
 .planbar{display:flex;justify-content:space-between;align-items:center;gap:10px 16px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:12px 16px;box-shadow:var(--shadow-sm)}
-.planbar.top{position:sticky;top:60px;z-index:4;box-shadow:var(--shadow-md)}
+.planbar.top{position:sticky;top:64px;z-index:6;box-shadow:var(--shadow-md)}
+@media (max-width:1360px){.planbar.top{position:static;box-shadow:var(--shadow-sm)}}
 .planbar.bot{border-color:var(--accent)}
 
 .drop{border:1.5px dashed var(--line);border-radius:12px;padding:18px;display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--surface);transition:border-color .15s ease,background .15s ease}

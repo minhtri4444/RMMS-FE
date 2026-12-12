@@ -13,14 +13,30 @@ import { FloorMap, MapLegend } from '../components/FloorMap'
 import { TripCard } from '../../trips/components/TripCard'
 import { ROLES } from '../../../constants/roles'
 import { SCREENS } from '../../../constants/navigation'
+import { cleanUiText } from '../../../utils/format'
+import { USE_MOCK } from '../../../services/api/apiClient'
 
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const PHASE = { self: ['Tự xử lý', 'warn'], human: ['Giao tay', 'accent'], decide: ['Chờ xử lý', 'crit'] }
 
-function EventFeed({ canOperate }) {
+const ROBOT_ID_RE = /\b(?:MED|SUP|WASTE|CLEAN|SPEC)-\d+\b/g
+
+// Backend thật đã chỉ trả sự kiện đúng tầng của Operator; mock trả mọi tầng nên mới phải lọc theo chữ ở đây.
+function EventFeed({ canOperate, floor, hereRobotIds, otherFloorTokens = [] }) {
   const events = useResource('events').data
   if (!events) return null
-  if (!events.items.length)
+  const items = floor
+    ? events.items.filter((e) => {
+        const txt = e.text || ''
+        if (otherFloorTokens.some((tok) => txt.includes(tok))) return false
+        if (hereRobotIds && hereRobotIds.size > 0) {
+          const mentioned = txt.match(ROBOT_ID_RE)
+          if (mentioned && mentioned.some((id) => !hereRobotIds.has(id))) return false
+        }
+        return true
+      })
+    : events.items
+  if (!items.length)
     return (
       <p className="muted" style={{ margin: 0, fontSize: 13 }}>
         Chưa có sự kiện nào trong phiên.
@@ -28,11 +44,11 @@ function EventFeed({ canOperate }) {
     )
   return (
     <div className="feed">
-      {events.items.map((e) => (
+      {items.map((e) => (
         <div key={e.id} className={`e ${e.kind}`}>
           <span className="mono muted">{e.time}</span>
           <span>
-            {e.text}{' '}
+            {cleanUiText(e.text)}{' '}
             {canOperate && e.kind === 'draft' && <Link className="btn sm" to={SCREENS.dispatch.path}>Mở kế hoạch</Link>}
             {canOperate && e.kind === 'file' && <Link className="btn sm" to={SCREENS.taskNew.path}>Mở</Link>}
           </span>
@@ -161,6 +177,18 @@ export function LiveMapPage() {
   usePolling(trips.reload, 2000)
 
   const here = robots.filter((r) => r.floor === floor)
+  const hereRobotIds = new Set(here.map((r) => r.id))
+  const otherFloorTokens = floor
+    ? [
+        ...robots.filter((r) => r.floor && r.floor !== floor).map((r) => r.id),
+        ...(floors.data?.items || [])
+          .filter((f) => f.code !== floor)
+          .flatMap((f) => {
+            const num = f.code.replace(/^F/i, '')
+            return [f.code, `tang-${num}`, `Tầng ${num}`, `tầng ${num}`]
+          }),
+      ]
+    : []
   const activeTrips = (trips.data?.active || []).filter((t) => !floor || t.robot.floor === floor)
   const activeTab = bottomTab || (activeTrips.length > 0 ? 'trips' : 'events')
   const lowBat = config?.lowBat ?? 20
@@ -192,8 +220,8 @@ export function LiveMapPage() {
           </div>
 
           <div className="card">
-            <div className="trip-h" style={{ marginBottom: 12 }}>
-              <div className="tabs" role="tablist">
+            <div className="trip-h" style={{ marginBottom: 12, flexWrap: 'nowrap', gap: 8 }}>
+              <div className="tabs compact" role="tablist">
                 <button type="button" role="tab" aria-selected={activeTab === 'trips'} className={activeTab === 'trips' ? 'on' : ''} onClick={() => setBottomTab('trips')}>
                   Chuyến đang chạy<span className="tab-n">{activeTrips.length}</span>
                 </button>
@@ -202,7 +230,7 @@ export function LiveMapPage() {
                 </button>
               </div>
               {activeTab === 'trips' && (
-                <Link className="btn sm ghost" to={SCREENS.trips.path}>
+                <Link className="btn sm ghost nw" style={{ padding: '5px 8px', fontSize: 13 }} to={SCREENS.trips.path}>
                   Toàn trang <ArrowRight size={13} />
                 </Link>
               )}
@@ -218,14 +246,14 @@ export function LiveMapPage() {
                 <div className="empty">Chưa có chuyến nào đang chạy trên tầng {floor}.</div>
               )
             ) : (
-              <EventFeed canOperate={canOperate} />
+              <EventFeed canOperate={canOperate} floor={canOperate && USE_MOCK ? floor : null} hereRobotIds={hereRobotIds} otherFloorTokens={otherFloorTokens} />
             )}
           </div>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14, alignSelf: 'start', minWidth: 0 }}>
-          <IncidentCard robots={robots} />
-          <AwaitingCard robots={robots.filter((r) => r.await)} onSelect={openRobot} />
+          <IncidentCard robots={canOperate ? here : robots} />
+          <AwaitingCard robots={(canOperate ? here : robots).filter((r) => r.await)} onSelect={openRobot} />
           <div className="card" style={{ padding: '12px 14px' }}>
             <h2>
               <Cpu size={15} />
