@@ -7,10 +7,18 @@ const REC = [
   ['Hằng tuần · T2, T4, T6', [1, 3, 5]],
 ]
 
-// modal 'sched' của engine; clock là giờ gợi ý ("HH:MM"), hint chỉ có khi chạy giả lập
-export function ScheduleModal({ types, floors, clock, hint, onClose }) {
+const sameDays = (a, b) => a.length === b.length && a.every((d) => b.includes(d))
+
+// modal 'sched' của engine; clock là giờ gợi ý ("HH:MM"), hint chỉ có khi chạy giả lập.
+// Có schedule = sửa lịch đó: giữ nguyên điểm dừng, ngày lặp lạ thì thêm lựa chọn "giữ như cũ".
+export function ScheduleModal({ types, floors, clock, hint, schedule, onClose }) {
   const run = useCommand()
-  const [form, setForm] = useState({ type: types[0]?.code || '', floor: floors[0]?.code || '', time: clock, rec: 0 })
+  const recs = schedule && !REC.some(([, days]) => sameDays(days, schedule.days)) ? [...REC, [`Giữ như cũ · ${schedule.rec}`, schedule.days]] : REC
+  const [form, setForm] = useState(
+    schedule
+      ? { type: schedule.type, floor: schedule.floor, time: schedule.time, rec: recs.findIndex(([, days]) => sameDays(days, schedule.days)) }
+      : { type: types[0]?.code || '', floor: floors[0]?.code || '', time: clock, rec: 0 },
+  )
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
@@ -19,7 +27,9 @@ export function ScheduleModal({ types, floors, clock, hint, onClose }) {
     setBusy(true)
     setError('')
     try {
-      await run('schedules.create', { missionType: form.type, floor: form.floor, time: form.time, recurrence: REC[form.rec][1] }, { silent: true })
+      const body = { missionType: form.type, floor: form.floor, time: form.time, recurrence: recs[form.rec][1] }
+      if (schedule) await run('schedules.update', { id: schedule.id, ...body, stops: schedule.stops })
+      else await run('schedules.create', body, { silent: true })
       onClose()
     } catch (err) {
       setError(err.message)
@@ -28,13 +38,13 @@ export function ScheduleModal({ types, floors, clock, hint, onClose }) {
   }
 
   return (
-    <Modal title="Tạo lịch định kỳ" onClose={onClose}>
+    <Modal title={schedule ? `Sửa lịch ${schedule.id}` : 'Tạo lịch định kỳ'} onClose={onClose}>
       {types.length ? (
         <>
           <div className="form">
             <label className="f">
               Loại
-              <select value={form.type} onChange={set('type')}>
+              <select value={form.type} onChange={set('type')} disabled={!!schedule}>
                 {types.map((m) => (
                   <option key={m.code} value={m.code}>
                     {m.name}
@@ -44,7 +54,7 @@ export function ScheduleModal({ types, floors, clock, hint, onClose }) {
             </label>
             <label className="f">
               Tầng
-              <select value={form.floor} onChange={set('floor')}>
+              <select value={form.floor} onChange={set('floor')} disabled={!!schedule}>
                 {floors.map((f) => (
                   <option key={f.code} value={f.code}>
                     {f.name}
@@ -59,7 +69,7 @@ export function ScheduleModal({ types, floors, clock, hint, onClose }) {
             <label className="f">
               Lặp lại
               <select value={form.rec} onChange={set('rec')}>
-                {REC.map(([label], i) => (
+                {recs.map(([label], i) => (
                   <option key={label} value={i}>
                     {label}
                   </option>
@@ -72,7 +82,7 @@ export function ScheduleModal({ types, floors, clock, hint, onClose }) {
       ) : (
         <div className="note warn">Các loại nhiệm vụ chạy theo lịch đều đang tắt. Nhờ Administrator bật lại ở màn Loại nhiệm vụ &amp; luật.</div>
       )}
-      <ModalFooter error={error} onClose={onClose} onSubmit={submit} submitLabel="Tạo lịch" busy={busy} disabled={!types.length} />
+      <ModalFooter error={error} onClose={onClose} onSubmit={submit} submitLabel={schedule ? 'Lưu' : 'Tạo lịch'} busy={busy} disabled={!types.length} />
     </Modal>
   )
 }

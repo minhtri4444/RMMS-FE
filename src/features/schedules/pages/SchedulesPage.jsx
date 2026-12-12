@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSelector } from 'react-redux'
-import { Play, PlusCircle } from 'lucide-react'
+import { Pencil, Play, PlusCircle } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Resource } from '../../../components/ui/States'
 import { Chip, RobotTag } from '../../../components/ui/Chips'
@@ -27,6 +27,7 @@ export function SchedulesPage() {
   const floors = useResource('floors').data?.items || []
   const run = useCommand()
   const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState(null)
   const color = (code) => (robotTypes.find((t) => t.code === code) || {}).color
 
   return (
@@ -85,7 +86,11 @@ export function SchedulesPage() {
                       )}
                     </td>
                     {op && (
-                      <td style={{ textAlign: 'right' }}>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <button type="button" className="btn sm" onClick={() => setEditing(s)} style={{ marginRight: 6 }}>
+                          <Pencil size={12} />
+                          Sửa
+                        </button>
                         <button type="button" className="btn sm sim" onClick={() => run('schedules.run', { id: s.id })}>
                           <Play size={12} />
                           Chạy ngay
@@ -99,6 +104,9 @@ export function SchedulesPage() {
           </div>
         )}
       </Resource>
+      {editing && (
+        <ScheduleModal types={types} floors={floors} schedule={editing} onClose={() => setEditing(null)} />
+      )}
       {open && (
         <ScheduleModal
           types={types.filter((m) => m.mode === 'SCHEDULE' && m.enabled)}
