@@ -1,4 +1,5 @@
-import { memo } from 'react'
+import { memo, useMemo } from 'react'
+import { floorLayout, mapSize } from '../mapGeometry'
 
 const KIND_FILL = { PHARMACY: 'var(--r-med)', STORAGE: 'var(--r-sup)', SPECIMEN: 'var(--r-spec)', WASTE_STATION: 'var(--r-waste)' }
 const PHASE_COLOR = { self: 'var(--warn)', human: 'var(--accent)', decide: 'var(--crit)' }
@@ -8,16 +9,44 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 
 const LABELED = ['CHARGER', 'CLEAN_STATION', 'WASTE_POINT', 'CORRIDOR']
 
+// Phòng: nền màu theo loại, tường có chừa lỗ cửa (giống world Webots), tên đặt phía trong, xa cửa.
+function Room({ room: l }) {
+  const kf = KIND_FILL[l.kind]
+  const [x0, y0, x1, y1] = l.rect
+  const nameAtBottom = l.labelAt === 'bottom'
+  const ty = nameAtBottom ? y1 - 26 : y0 + 20
+  // chữ tự thu nhỏ cho vừa phòng hẹp (≈ 0.56 × cỡ chữ cho mỗi ký tự)
+  const fs = Math.max(9, Math.min(l.name.length > 17 ? 11.5 : 13, (x1 - x0 - 16) / (l.name.length * 0.56)))
+  return (
+    <g>
+      <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill={kf ? `color-mix(in srgb, ${kf} 12%, var(--surface))` : 'var(--surface-2)'} />
+      {l.walls.map(([ax, ay, bx, by], i) => (
+        <line key={i} x1={ax} y1={ay} x2={bx} y2={by} stroke={kf || 'var(--muted)'} strokeWidth={kf ? 2.4 : 2} strokeLinecap="square" />
+      ))}
+      <text x={x0 + 10} y={ty} fontSize={fs} fontWeight="600" fill="var(--fg)">
+        {l.name}
+      </text>
+      <text x={x0 + 10} y={ty + 15} fontSize="10" fill="var(--muted)" fontFamily="var(--font-mono)">
+        {l.code}
+      </text>
+    </g>
+  )
+}
+
 // Phần tĩnh của tầng: ảnh nền, hành lang, phòng, điểm dừng. Chỉ vẽ lại khi đổi tầng hoặc bản đồ.
 const Rooms = memo(function Rooms({ map, labels, picking }) {
-  const { floor, locations, corridorY } = map
-  // Tầng vẽ bằng màn "Vẽ bản đồ": ảnh nền đã đúng tỉ lệ, không có khung phòng → không vẽ dải hành lang mặc định, vẽ đường đi.
+  const { floor, locations } = map
+  // Tầng vẽ bằng màn "Vẽ bản đồ": ảnh nền đã đúng tỉ lệ, không có khung phòng → không vẽ hành lang, vẽ đường đi.
   const custom = !!map.background && !locations.some((l) => l.room)
   const byCode = custom ? Object.fromEntries((map.nodes || []).map((n) => [n.code, n])) : {}
+  // Tầng có khung phòng: hành lang + cửa tính từ đồ thị đường đi, cùng cách với world Webots (sync_map.py)
+  const layout = useMemo(() => (custom ? null : floorLayout(map)), [custom, map])
+  const [W, H] = custom ? map.viewBox : layout.size
+  const onVertical = (l) => layout?.corridors.some((c) => c.axis === 'V' && Math.abs(c.c - l.x) < 1 && l.y >= c.from && l.y <= c.to)
   return (
     <>
-      <rect x="0" y="0" width="1000" height="440" fill="var(--surface)" />
-      {map.background && <image href={map.background} x="0" y="0" width="1000" height="440" preserveAspectRatio="xMidYMid slice" opacity={custom ? 0.8 : 0.35} />}
+      <rect x="0" y="0" width={W} height={H} fill={custom ? 'var(--surface)' : 'color-mix(in srgb, var(--muted) 28%, var(--surface))'} />
+      {map.background && <image href={map.background} x="0" y="0" width={W} height={H} preserveAspectRatio="xMidYMid slice" opacity={custom ? 0.8 : 0.35} />}
       {custom ? (
         <>
           {(map.edges || []).map(
@@ -36,31 +65,31 @@ const Rooms = memo(function Rooms({ map, labels, picking }) {
         </>
       ) : (
         <>
-          <rect x="16" y="200" width="968" height="40" rx="6" fill="var(--bg)" stroke="var(--line)" />
-          <text x="500" y="224" textAnchor="middle" fontSize="11" fill="var(--muted)" letterSpacing="3">
-            HÀNH LANG {floor.code}
-          </text>
+          {layout.corridors.map((c) => {
+            const [x0, y0, x1, y1] = c.rect
+            return <rect key={`${c.axis}${c.c}-${c.from}`} x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill="var(--surface)" />
+          })}
+          {layout.corridors[0] && (
+            <text
+              x={(layout.corridors[0].rect[0] + layout.corridors[0].rect[2]) / 2}
+              y={(layout.corridors[0].rect[1] + layout.corridors[0].rect[3]) / 2 + 4}
+              textAnchor="middle"
+              fontSize="11"
+              fill="var(--muted)"
+              letterSpacing="3"
+              transform={layout.corridors[0].axis === 'V' ? `rotate(-90 ${(layout.corridors[0].rect[0] + layout.corridors[0].rect[2]) / 2} ${(layout.corridors[0].rect[1] + layout.corridors[0].rect[3]) / 2})` : undefined}
+            >
+              HÀNH LANG {floor.code}
+            </text>
+          )}
+          {layout.rooms.map((l) => (
+            <Room key={l.code} room={l} />
+          ))}
+          <rect x="1" y="1" width={W - 2} height={H - 2} fill="none" stroke="var(--muted)" strokeWidth="2" opacity=".5" />
         </>
       )}
-      {locations.filter((l) => l.room).map((l) => {
-        const kf = KIND_FILL[l.kind]
-        const { x, y, w, h } = l.room
-        const ty = y < 200 ? y + 22 : y + h - 28
-        return (
-          <g key={l.code}>
-            <rect x={x} y={y} width={w} height={h} rx="8" fill={kf ? `color-mix(in srgb, ${kf} 12%, var(--surface))` : 'var(--surface-2)'} stroke={kf || 'var(--line)'} strokeWidth={kf ? 1.5 : 1} />
-            <rect x={l.x - 16} y={y < 200 ? 186 : 240} width="32" height="14" fill="var(--bg)" />
-            <text x={x + 10} y={ty} fontSize={l.name.length > 17 ? 11.5 : 13} fontWeight="600" fill="var(--fg)">
-              {l.name}
-            </text>
-            <text x={x + 10} y={ty + 15} fontSize="10" fill="var(--muted)" fontFamily="var(--font-mono)">
-              {l.code}
-            </text>
-          </g>
-        )
-      })}
       {locations.filter((l) => !l.room && l.x != null).map((l) => {
-        const edge = l.x > 930
+        const edge = l.x > W - 70
         const label = labels && LABELED.includes(l.kind) && (
           <text x={edge ? l.x - 10 : l.x + 8} y={l.y - 8} textAnchor={edge ? 'end' : undefined} fontSize="9" fill="var(--muted)" fontFamily="var(--font-mono)">
             {l.code.replace(floor.code + '-', '')}
@@ -83,7 +112,11 @@ const Rooms = memo(function Rooms({ map, labels, picking }) {
         if (l.kind === 'CORRIDOR')
           return (
             <g key={l.code}>
-              <line x1={l.x} y1={corridorY - 12} x2={l.x} y2={corridorY + 12} stroke="var(--r-clean)" strokeWidth="2" opacity=".6" />
+              {onVertical(l) ? (
+                <line x1={l.x - 12} y1={l.y} x2={l.x + 12} y2={l.y} stroke="var(--r-clean)" strokeWidth="2" opacity=".6" />
+              ) : (
+                <line x1={l.x} y1={l.y - 12} x2={l.x} y2={l.y + 12} stroke="var(--r-clean)" strokeWidth="2" opacity=".6" />
+              )}
               {label}
             </g>
           )
@@ -224,14 +257,17 @@ function NodePicker({ pick }) {
 }
 
 /**
- * Bản đồ một tầng (SVG 1000 × 440).
+ * Bản đồ một tầng (SVG, 10 px = 1 m; tầng 102 m × 44 m → 1020 × 440).
  */
 export function FloorMap({ map, robots = [], humans = [], selectedId, onSelect, live = true, labels = false, pick }) {
   const code = map.floor.code
   const here = live ? robots.filter((r) => r.floor === code) : []
   const stations = live ? map.locations.filter((l) => l.ports && l.x != null) : []
+  const custom = !!map.background && !map.locations.some((l) => l.room)
+  const [W, H] = custom ? map.viewBox : mapSize(map)
   return (
-    <svg viewBox={`0 0 ${map.viewBox[0]} ${map.viewBox[1]}`} role="img" aria-label={`Bản đồ ${map.floor.name}`}>
+    // tầng có khung phòng: chừa lề 4 px để tường sát mép tầng không bị cắt nửa nét
+    <svg viewBox={custom ? `0 0 ${W} ${H}` : `-4 -4 ${W + 8} ${H + 8}`} role="img" aria-label={`Bản đồ ${map.floor.name}`}>
       <Rooms map={map} labels={labels} picking={!!pick} />
       {stations.map((l) => {
         const n = here.filter((r) => r.station === l.code).length
