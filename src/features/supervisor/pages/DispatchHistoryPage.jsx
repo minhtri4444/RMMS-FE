@@ -1,5 +1,5 @@
-import { Fragment, useState } from 'react'
-import { ChevronDown, ChevronRight, Cpu, Route, Send } from 'lucide-react'
+import { useState } from 'react'
+import { ChevronLeft, ChevronRight, Cpu, Route, Send } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Chip, PriorityChip } from '../../../components/ui/Chips'
 import { Kpi } from '../../../components/ui/Kpi'
@@ -37,9 +37,14 @@ function BatchTasks({ id }) {
   )
 }
 
+const PAGE = 12
+
 // planHistory() / pgHist() của engine. Backend thật có lô của các ngày trước: lô không thuộc hôm nay ghi thêm ngày.
+// Nhiều lô: danh sách gọn có phân trang bên trái, chi tiết lô đang chọn ở khung bên phải (góp ý review 1:1).
 export function DispatchHistoryPage() {
   const [open, setOpen] = useState(null)
+  const [page, setPage] = useState(0)
+  const [source, setSource] = useState('ALL')
   const state = useResource('plans.history', { pageSize: 100 })
   usePolling(state.reload, 3000)
   const now = today()
@@ -57,6 +62,10 @@ export function DispatchHistoryPage() {
           const savedM = Math.max(0, totalBase - totalDist)
           const savedRatio = totalBase > 0 ? savedM / totalBase : null
           const aiRatio = totalBatches > 0 ? aiCount / totalBatches : null
+          const filtered = source === 'ALL' ? items : items.filter((b) => (source === 'AI') === (b.source === 'AI'))
+          const pages = Math.max(1, Math.ceil(filtered.length / PAGE))
+          const shown = filtered.slice(Math.min(page, pages - 1) * PAGE, (Math.min(page, pages - 1) + 1) * PAGE)
+          const sel = items.find((b) => b.id === open) || shown[0] || null
 
           return (
             <>
@@ -86,71 +95,83 @@ export function DispatchHistoryPage() {
                 />
               </div>
 
-              <section className="card">
-                <div className="ch-head" style={{ marginBottom: 12 }}>
-                  <div>
-                    <h2>Danh sách lô điều phối ({totalBatches})</h2>
-                    <p>Bấm vào từng dòng để xem chi tiết các nhiệm vụ trong lô.</p>
+              <div className="hist-split">
+                <section className="card hist-list">
+                  <div className="ch-head" style={{ marginBottom: 10 }}>
+                    <div>
+                      <h2>Danh sách lô ({filtered.length}{items.length >= 100 ? ', 100 lô gần nhất' : ''})</h2>
+                      <p>Bấm một lô để xem chi tiết ở khung bên phải.</p>
+                    </div>
+                    <div className="hist-seg" role="group" aria-label="Lọc theo nguồn">
+                      {[['ALL', 'Tất cả'], ['AI', 'AI'], ['FALLBACK', 'Dự phòng']].map(([k, label]) => (
+                        <button key={k} type="button" className={`btn sm${source === k ? ' pri' : ''}`} onClick={() => { setSource(k); setPage(0) }}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
-                <div className="tbl-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th style={{ width: 28 }} aria-label="Mở rộng" />
-                        <th>Lô</th>
-                        <th>Phát lệnh</th>
-                        <th>Bởi</th>
-                        <th>Nhiệm vụ</th>
-                        <th>Chuyến</th>
-                        <th>Nguồn</th>
-                        <th>Chỉnh tay</th>
-                        <th>Quãng đường</th>
-                        <th>Kết quả</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {items.map((b) => {
-                        const isOpen = open === b.id
-                        const pctSave = b.baseDistance > 0 && b.baseDistance > b.distance ? Math.round(((b.baseDistance - b.distance) / b.baseDistance) * 100) : 0
-                        return (
-                          <Fragment key={b.id}>
-                            <tr className={`click${isOpen ? ' sel' : ''}`} onClick={() => setOpen(isOpen ? null : b.id)}>
-                              <td className="row-chev">{isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</td>
-                              <td className="mono nw">
-                                <b>{b.id}</b>
-                              </td>
-                              <td className="num nw">{!USE_MOCK && b.date && b.date !== now ? `${b.date} ${b.time}` : b.time}</td>
-                              <td className="nw">{b.by}</td>
-                              <td className="num">{b.tasks}</td>
-                              <td className="num">{b.trips}</td>
-                              <td>{b.source === 'AI' ? <Chip tone="accent">AI</Chip> : <Chip tone="warn">Dự phòng</Chip>}</td>
-                              <td className="num">{b.adjust}</td>
-                              <td className="num nw">
-                                <b>{b.distance} m</b> <span className="muted">/ {b.baseDistance}</span>{' '}
-                                {pctSave > 0 && <Chip tone="ok" plain>-{pctSave}%</Chip>}
-                              </td>
-                              <td>{b.result}</td>
-                            </tr>
-                            {isOpen && (
-                              <tr>
-                                <td colSpan="10" style={{ padding: '10px 14px', background: 'color-mix(in srgb, var(--surface-2) 60%, var(--surface))' }}>
-                                  <BatchTasks id={b.id} />
-                                </td>
-                              </tr>
-                            )}
-                          </Fragment>
-                        )
-                      })}
-                      {!items.length && (
+                  <div className="tbl-wrap">
+                    <table className="compact">
+                      <thead>
                         <tr>
-                          <td colSpan="10" className="muted">Chưa có lô điều phối nào.</td>
+                          <th>Lô</th>
+                          <th>Phát lệnh</th>
+                          <th>NV · chuyến</th>
+                          <th>Nguồn</th>
+                          <th>Kết quả</th>
                         </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
+                      </thead>
+                      <tbody>
+                        {shown.map((b) => (
+                          <tr key={b.id} className={`click${sel?.id === b.id ? ' sel' : ''}`} onClick={() => setOpen(b.id)}>
+                            <td className="mono nw"><b>{b.id}</b></td>
+                            <td className="num nw">{!USE_MOCK && b.date && b.date !== now ? `${b.date} ${b.time}` : b.time}</td>
+                            <td className="num nw">{b.tasks} · {b.trips}</td>
+                            <td>{b.source === 'AI' ? <Chip tone="accent">AI</Chip> : <Chip tone="warn">Dự phòng</Chip>}</td>
+                            <td className="ellipsis" title={b.result}>{b.result}</td>
+                          </tr>
+                        ))}
+                        {!filtered.length && (
+                          <tr>
+                            <td colSpan="5" className="muted">Chưa có lô điều phối nào.</td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  {pages > 1 && (
+                    <div className="pager">
+                      <button type="button" className="btn sm" disabled={page === 0} onClick={() => setPage(page - 1)} aria-label="Trang trước">
+                        <ChevronLeft size={14} />
+                      </button>
+                      <span className="muted">Trang {page + 1}/{pages}</span>
+                      <button type="button" className="btn sm" disabled={page >= pages - 1} onClick={() => setPage(page + 1)} aria-label="Trang sau">
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+                  )}
+                </section>
+
+                <aside className="card hist-detail">
+                  {sel ? (
+                    <>
+                      <h2 className="mono">{sel.id}</h2>
+                      <dl className="hist-kv">
+                        <dt>Phát lệnh</dt><dd>{sel.date && sel.date !== now ? `${sel.date} ${sel.time}` : sel.time} · {sel.by}</dd>
+                        <dt>Nguồn</dt><dd>{sel.source === 'AI' ? 'AI Scheduler' : 'Dự phòng (luật cố định)'}</dd>
+                        <dt>Nhiệm vụ / chuyến</dt><dd>{sel.tasks} nhiệm vụ · {sel.trips} chuyến</dd>
+                        <dt>Chỉnh tay</dt><dd>{sel.adjust}</dd>
+                        <dt>Quãng đường</dt><dd><b>{sel.distance} m</b> <span className="muted">/ xếp tuần tự {sel.baseDistance} m</span></dd>
+                        <dt>Kết quả</dt><dd>{sel.result}</dd>
+                      </dl>
+                      <h3 style={{ margin: '14px 0 8px', fontSize: 13 }}>Nhiệm vụ trong lô</h3>
+                      <BatchTasks id={sel.id} />
+                    </>
+                  ) : (
+                    <p className="muted">Chọn một lô để xem chi tiết.</p>
+                  )}
+                </aside>
+              </div>
             </>
           )
         }}

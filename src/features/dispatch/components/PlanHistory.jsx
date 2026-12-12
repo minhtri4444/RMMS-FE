@@ -1,13 +1,18 @@
 import { useResource } from '../../../hooks/useResource'
 import { Chip } from '../../../components/ui/Chips'
 
+const today = () => new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit' })
+
+// Backend trả các lô gần nhất, có cả hôm trước: lô không thuộc hôm nay ghi thêm ngày để khỏi hiểu nhầm.
 export function PlanHistory({ open = false }) {
   const history = useResource('plans.history').data
   const items = history?.items || []
+  const now = today()
+  const todayCount = items.filter((b) => !b.date || b.date === now).length
   return (
     <details className="card hist" open={open}>
       <summary>
-        <b>Lịch sử phát lệnh hôm nay ({items.length})</b>
+        <b>Lịch sử phát lệnh gần đây</b> <span className="muted">· hôm nay {todayCount} lô{items.length > todayCount ? `, trước đó ${items.length - todayCount}` : ''}</span>
       </summary>
       <div className="tbl-wrap" style={{ marginTop: 10 }}>
         <table>
@@ -27,7 +32,7 @@ export function PlanHistory({ open = false }) {
             {items.map((b) => (
               <tr key={b.id}>
                 <td className="mono">{b.id}</td>
-                <td className="num">{b.time}</td>
+                <td className="num nw">{b.date && b.date !== now ? `${b.date} ${b.time}` : b.time}</td>
                 <td>
                   {b.source === 'AI' ? <Chip tone="accent" plain>AI</Chip> : <Chip tone="warn" plain>Dự phòng</Chip>}
                   {b.adjust > 0 && (

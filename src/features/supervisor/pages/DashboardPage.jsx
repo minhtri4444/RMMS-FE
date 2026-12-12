@@ -172,7 +172,7 @@ export function DashboardPage() {
                   icon={Clock}
                   label="Đúng hạn"
                   value={pctS(T.ontime)}
-                  sub={T.dlN ? `${T.dlN - T.lateN}/${T.dlN} đơn · mục tiêu ${pctS(GOAL.ontime)}` : 'chưa có đơn có hạn'}
+                  sub={T.dlN ? `${T.dlN - T.lateN}/${T.dlN} đơn · mục tiêu ${pctS(GOAL.ontime)}` : 'chưa có đơn có hạn nào giao xong'}
                   ratio={T.ontime}
                   goal={GOAL.ontime}
                 />
