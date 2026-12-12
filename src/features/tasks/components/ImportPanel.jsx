@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { FileSpreadsheet, Mail, Upload } from 'lucide-react'
 import { useResource } from '../../../hooks/useResource'
@@ -10,6 +10,7 @@ import { USE_MOCK } from '../../../services/api/apiClient'
 import { formatKg } from '../../../utils/format'
 import { SplitCells } from './SplitCells'
 import { ItemCatalog } from './ItemCatalog'
+import { taskService } from '../taskService'
 
 function SplitSummary({ row }) {
   if (!row.valid || !row.parts) return <span className="muted">—</span>
@@ -115,6 +116,19 @@ export function ImportPanel() {
   const [fatal, setFatal] = useState(null)
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
+
+  // Bản nháp nằm ở BE: tải lại trang hay sang màn khác rồi quay về vẫn thấy lại, không phải mở file lần nữa
+  useEffect(() => {
+    let alive = true
+    taskService.currentImport().then((r) => {
+      if (!alive || !r?.draft) return
+      setDraft((d) => d ?? r.draft)
+      setDraftFileId((f) => f ?? r.draft.fileId ?? null)
+    }).catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
 
   const open = async (command, args, label, fileId = null) => {
     setBusy(true)

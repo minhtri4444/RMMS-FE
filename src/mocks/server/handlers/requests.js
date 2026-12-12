@@ -81,6 +81,7 @@ function draftDto(d) {
   const ok = rows.filter((r) => r.valid)
   return {
     id: d.id,
+    fileId: d.fileRef ?? null,
     status: 'DRAFT',
     fileName: d.file,
     warning: d.warn || '',
@@ -189,6 +190,13 @@ const getDraft = (id) => {
   if (!d) throw new ApiError(404, 'IMPORT_NOT_FOUND', 'Lô import này không còn (đã tạo nhiệm vụ hoặc đã bỏ)')
   return d
 }
+
+// Bản nháp Operator bỏ dở (tải lại trang, sang màn khác)
+route('GET', '/imports/current', () => {
+  const d = [...drafts.values()].pop()
+  if (d) d.rows.forEach((r) => (r.err = sim.validate(r)))
+  return { draft: d ? draftDto(d) : null }
+}, { roles: ['OPERATOR'] })
 
 route('GET', '/imports/:id', ({ params }) => {
   const d = getDraft(params.id)

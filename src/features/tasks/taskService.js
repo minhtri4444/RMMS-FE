@@ -26,6 +26,7 @@ export const taskService = {
   commitImport: (id) => api.post(`/imports/${id}/commit`),
   discardImport: (id) => api.delete(`/imports/${id}`),
   imports: () => api.get('/imports'),
+  currentImport: () => api.get('/imports/current'),
   hospitalFiles: () => api.get('/hospital-files'),
   template: () => api.download('/imports/template'),
 }
