@@ -1,14 +1,36 @@
+import { useState } from 'react'
+import { useSelector } from 'react-redux'
+import { RotateCcw } from 'lucide-react'
 import { Modal } from '../../../components/ui/Modal'
 import { Chip, PriorityChip } from '../../../components/ui/Chips'
 import { useResource } from '../../../hooks/useResource'
+import { useCommand } from '../../../hooks/useCommand'
+import { selectRole } from '../../auth/authSlice'
+import { ROLES } from '../../../constants/roles'
+import { cleanUiText } from '../../../utils/format'
 
 // mInfoModal() của engine
 export function TaskInfoModal({ task: t, onClose }) {
+  const role = useSelector(selectRole)
+  const run = useCommand()
+  const [busy, setBusy] = useState(false)
   const timeline = useResource('tasks.timeline', { id: t.id }).data?.items || []
+  const canRedeliver = role === ROLES.OPERATOR && t.status === 'DELIVERY_FAILED' && !t.onboard
+
+  const redeliver = async () => {
+    setBusy(true)
+    try {
+      await run('tasks.redeliver', { id: t.id })
+      onClose()
+    } catch {
+      setBusy(false)
+    }
+  }
+
   return (
     <Modal title={`${t.id} · ${t.itemText}`} onClose={onClose}>
       <div className="actions">
-        <Chip tone={t.statusTone} title={t.status + (t.failReason ? ' · ' + t.failReason : '')}>
+        <Chip tone={t.statusTone} title={t.failReason || undefined}>
           {t.statusLabel}
         </Chip>
         <PriorityChip priority={t.priority} />
@@ -54,13 +76,13 @@ export function TaskInfoModal({ task: t, onClose }) {
             {t.failReason && (
               <tr>
                 <td className="muted">Lý do giao không thành công</td>
-                <td>{t.failReason}</td>
+                <td>{cleanUiText(t.failReason)}</td>
               </tr>
             )}
             {t.cancelReason && (
               <tr>
                 <td className="muted">Lý do huỷ</td>
-                <td>{t.cancelReason}</td>
+                <td>{cleanUiText(t.cancelReason)}</td>
               </tr>
             )}
           </tbody>
@@ -72,13 +94,19 @@ export function TaskInfoModal({ task: t, onClose }) {
           <div key={i} className="s tl">
             <span className="mono muted">{e.t}</span>
             <span>
-              <b>{e.text}</b>
-              {e.detail && <span className="muted"> · {e.detail}</span>}
+              <b>{cleanUiText(e.text)}</b>
+              {e.detail && <span className="muted"> · {cleanUiText(e.detail)}</span>}
             </span>
           </div>
         ))}
       </div>
       <div className="actions" style={{ justifyContent: 'flex-end' }}>
+        {canRedeliver && (
+          <button type="button" className="btn pri" disabled={busy} onClick={redeliver}>
+            <RotateCcw size={14} />
+            {busy ? 'Đang đưa lại hàng chờ…' : 'Giao lại'}
+          </button>
+        )}
         <button type="button" className="btn" onClick={onClose}>
           Đóng
         </button>

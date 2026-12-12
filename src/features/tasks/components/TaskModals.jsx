@@ -26,7 +26,7 @@ export function EditTaskModal({ task, onClose }) {
   return (
     <Modal title={`Sửa ${task.id}`} onClose={onClose}>
       <p className="muted" style={{ margin: '-6px 0 0' }}>
-        {task.itemText} → {task.departmentName} · chỉ sửa được khi chưa phát lệnh (C4)
+        {task.itemText} → {task.departmentName} · chỉ sửa được khi chưa phát lệnh cho robot.
       </p>
       <div className="form">
         {task.capPerSlot != null && (
@@ -81,7 +81,7 @@ export function CancelTaskModal({ task, onClose }) {
     <Modal title={`Huỷ ${task.id}?`} onClose={onClose}>
       <p className="muted" style={{ margin: '-6px 0 0' }}>
         {task.itemText} → {task.departmentName}.{' '}
-        {failed ? 'Hàng đã về điểm lấy; huỷ khi khoa báo không cần nữa (A1).' : 'Chỉ huỷ được khi chưa phát lệnh cho robot (C4).'}
+        {failed ? 'Hàng đã về điểm lấy; huỷ khi khoa báo không cần nữa.' : 'Chỉ huỷ được khi chưa phát lệnh cho robot.'}
       </p>
       <label className="f">
         Lý do

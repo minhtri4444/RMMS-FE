@@ -29,25 +29,27 @@ export function TaskHistoryPage() {
                 <thead>
                   <tr>
                     <th>Nhiệm vụ</th>
-                    <th>Loại</th>
-                    <th>Nội dung</th>
-                    <th>Giao tới</th>
+                    <th>Nội dung &amp; Khoa nhận</th>
                     <th>Robot</th>
-                    <th>Tạo lúc</th>
-                    <th>Xong lúc</th>
+                    <th>Thời gian</th>
                     <th>Trạng thái</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.items.map((t) => (
                     <tr key={t.id} className="click" onClick={() => setInfo(t)}>
-                      <td className="mono nw">{t.id}</td>
-                      <td>{t.typeName}</td>
-                      <td>{t.itemText}</td>
-                      <td>{t.departmentName || t.department}</td>
-                      <td>{t.robotId || '—'}</td>
-                      <td className="num">{t.createdAt}</td>
-                      <td className="num">{t.doneAt || '—'}</td>
+                      <td className="nw">
+                        <b className="mono">{t.id}</b>
+                        <div className="muted" style={{ fontSize: 12 }}>{t.typeName}</div>
+                      </td>
+                      <td>
+                        <div><b>{t.itemText}</b></div>
+                        <div className="muted" style={{ fontSize: 12.5 }}>→ {t.departmentName || t.department}</div>
+                      </td>
+                      <td className="nw">{t.robotId ? <span className="mono">{t.robotId}</span> : '—'}</td>
+                      <td className="num nw">
+                        <div>{t.createdAt} → {t.doneAt || '—'}</div>
+                      </td>
                       <td>
                         <Chip tone={t.statusTone} title={t.failReason || undefined}>
                           {t.statusLabel}
@@ -60,7 +62,7 @@ export function TaskHistoryPage() {
                   ))}
                   {!data.items.length && (
                     <tr>
-                      <td colSpan="8">
+                      <td colSpan="5">
                         <div className="empty">Không có nhiệm vụ nào.</div>
                       </td>
                     </tr>

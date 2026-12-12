@@ -53,30 +53,28 @@ export function SchedulesPage() {
             <table>
               <thead>
                 <tr>
-                  <th>Mã</th>
-                  <th>Loại</th>
-                  <th>Tầng</th>
+                  <th>Lịch</th>
+                  <th>Loại &amp; Tầng</th>
                   <th>Robot</th>
                   <th>Giờ chạy</th>
-                  <th>Lặp lại</th>
-                  <th>Lần gần nhất</th>
                   <th>Trạng thái</th>
-                  {op && <th />}
+                  {op && <th style={{ textAlign: 'right' }}>Thao tác</th>}
                 </tr>
               </thead>
               <tbody>
                 {data.items.map((s) => (
                   <tr key={s.id}>
-                    <td className="mono">{s.id}</td>
+                    <td className="mono nw"><b>{s.id}</b></td>
                     <td>
                       <RobotTag color={color(s.robotType)} label={s.typeName} /> {!s.typeEnabled && <Chip tone="warn" plain>loại tắt</Chip>}
+                      <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{s.floor}</div>
                     </td>
-                    <td>{s.floor}</td>
-                    <td>{s.robot || <Chip tone="warn" plain>chưa có robot</Chip>}</td>
-                    <td className="num"><b>{s.time}</b></td>
-                    <td>{s.rec}</td>
-                    <td className="muted">{s.last}</td>
+                    <td className="nw">{s.robot ? <span className="mono">{s.robot}</span> : <Chip tone="warn" plain>chưa có robot</Chip>}</td>
                     <td>
+                      <b className="num nw">{s.time}</b> <span className="muted" style={{ fontSize: 12 }}>· {s.rec}</span>
+                      <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>Gần nhất: {s.last}</div>
+                    </td>
+                    <td className="nw">
                       {op ? (
                         <button type="button" className="btn sm" onClick={() => run('schedules.toggle', { id: s.id, active: !s.on })}>
                           <Chip tone={s.on ? 'ok' : 'muted'}>{s.on ? 'Đang bật' : 'Đã tắt'}</Chip>
@@ -86,15 +84,17 @@ export function SchedulesPage() {
                       )}
                     </td>
                     {op && (
-                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                        <button type="button" className="btn sm" onClick={() => setEditing(s)} style={{ marginRight: 6 }}>
-                          <Pencil size={12} />
-                          Sửa
-                        </button>
-                        <button type="button" className="btn sm sim" onClick={() => run('schedules.run', { id: s.id })}>
-                          <Play size={12} />
-                          Chạy ngay
-                        </button>
+                      <td className="nw">
+                        <div className="t-act">
+                          <button type="button" className="btn sm" onClick={() => setEditing(s)}>
+                            <Pencil size={12} />
+                            Sửa
+                          </button>
+                          <button type="button" className="btn sm sim" onClick={() => run('schedules.run', { id: s.id })}>
+                            <Play size={12} />
+                            Chạy ngay
+                          </button>
+                        </div>
                       </td>
                     )}
                   </tr>

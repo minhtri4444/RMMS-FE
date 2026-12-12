@@ -98,53 +98,59 @@ export function QueuePage() {
                 <thead>
                   <tr>
                     <th>Nhiệm vụ</th>
-                    <th>Yêu cầu</th>
-                    <th>Món hàng</th>
-                    <th>Giao tới</th>
-                    <th>Ưu tiên</th>
-                    <th>Điểm</th>
-                    <th>Hạn</th>
-                    <th>Đã chờ</th>
+                    <th>Nội dung &amp; Khoa nhận</th>
+                    <th title="Điểm ưu tiên tự tính từ mức ưu tiên, hạn giao, thời gian chờ và số lần giao lại">Ưu tiên</th>
+                    <th>Hạn / Đã chờ</th>
                     <th>Trạng thái</th>
-                    {!readOnly && <th />}
+                    {!readOnly && <th style={{ textAlign: 'right' }}>Thao tác</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {q.items.map((t) => (
                     <tr key={t.id}>
-                      <td className="mono nw">{t.id}</td>
-                      <td className="mono muted nw">
-                        {t.requestCode || '—'}
-                        {t.parts > 1 && <div style={{ fontSize: 11 }}>{t.part}/{t.parts}</div>}
-                      </td>
-                      <td>{t.itemText}</td>
-                      <td>
-                        {t.departmentName}
-                        <div className="muted" style={{ fontSize: 12 }}>{t.floor}</div>
+                      <td className="nw">
+                        <b className="mono">{t.id}</b>
+                        <div className="mono muted" style={{ fontSize: 11.5 }}>
+                          {t.requestCode || '—'}
+                          {t.parts > 1 ? ` · ${t.part}/${t.parts}` : ''}
+                        </div>
                       </td>
                       <td>
-                        <PriorityChip priority={t.priority} />
+                        <div><b>{t.itemText}</b></div>
+                        <div className="muted" style={{ fontSize: 12.5 }}>
+                          → {t.departmentName} · {t.floor}
+                        </div>
                       </td>
                       <td
-                        className="num"
-                        title={t.score ? `Mức ${t.score.level} + hạn ${t.score.deadline} + chờ ${t.score.wait}${t.score.requeue ? ` + giao lại ${t.score.requeue}` : ''}` : undefined}
+                        className="nw"
+                        title={t.score ? `Điểm ưu tiên ${t.score.total}: Mức ${t.score.level} + hạn ${t.score.deadline} + chờ ${t.score.wait}${t.score.requeue ? ` + giao lại ${t.score.requeue}` : ''}` : 'Chưa xếp điểm ưu tiên'}
                       >
-                        <b>{t.score ? t.score.total : '—'}</b>
+                        <PriorityChip priority={t.priority} />
+                        {t.score && (
+                          <div className="muted num" style={{ fontSize: 12, marginTop: 3 }}>
+                            Điểm: <b style={{ color: 'var(--fg)' }}>{t.score.total}</b>
+                          </div>
+                        )}
                       </td>
                       <td className="num nw">
-                        {t.deadline || '—'} {t.late && <Chip tone="crit" plain>trễ</Chip>}
+                        <div>
+                          {t.deadline || '—'} {t.late && <Chip tone="crit" plain>trễ</Chip>}
+                        </div>
+                        {t.status !== 'DELIVERY_FAILED' && (
+                          <div className="muted" style={{ fontSize: 12 }}>
+                            chờ {formatDuration(t.waitedSeconds)}
+                          </div>
+                        )}
                       </td>
-                      <td className="num muted nw">{formatDuration(t.waitedSeconds)}</td>
                       <td>
                         <Chip tone={t.statusTone}>{t.statusLabel}</Chip>
                         {t.robotId && (
-                          <span className="muted" style={{ fontSize: 12 }}>
-                            {' '}
+                          <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
                             {t.robotId}
                             {t.slot ? ` · ngăn ${t.slot}` : ''}
-                          </span>
+                          </div>
                         )}
-                        {t.failReason && <div className="muted" style={{ fontSize: 12 }}>{t.failReason}</div>}
+                        {t.failReason && <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>{t.failReason}</div>}
                       </td>
                       {!readOnly && (
                         <td className="nw">

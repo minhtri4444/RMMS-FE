@@ -29,3 +29,27 @@ export function durF(seconds) {
   const r = s % 60
   return m + ' phút' + (r ? ' ' + r + ' giây' : '')
 }
+
+const STATUS_VI = {
+  PENDING: 'Chờ điều phối',
+  ASSIGNED: 'Đã giao cho robot',
+  IN_PROGRESS: 'Đang thực hiện',
+  COMPLETED: 'Hoàn thành',
+  DELIVERY_FAILED: 'Giao không thành công',
+  CANCELLED: 'Đã huỷ',
+}
+
+// Làm sạch mã quy tắc nội bộ (BR-xx, C1..C5, A1..A5, B1..B7) và mã trạng thái tiếng Anh trước khi hiển thị cho Operator.
+export function cleanUiText(text) {
+  if (!text || typeof text !== 'string') return text
+  const out = text
+    .replace(/\s*\((?:BR-\d+|C\d+|A\d+|B\d+|E\d+)\)/g, '')
+    .replace(/^(?:BR-\d+|A\d+|B\d+|C\d+|E\d+):\s*/i, '')
+    .replace(/\b(PENDING|ASSIGNED|IN_PROGRESS|COMPLETED|DELIVERY_FAILED|CANCELLED)\b/g, (m) => STATUS_VI[m] || m)
+    .replace(/\bPolicy đề xuất\b/g, 'Hệ thống đề xuất')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+  return out && out[0] === out[0].toLowerCase() && /^(?:BR-\d+|A\d+|B\d+|C\d+|E\d+):/i.test(text)
+    ? out[0].toUpperCase() + out.slice(1)
+    : out
+}

@@ -1,5 +1,15 @@
 import { Modal, ModalFooter } from '../../../components/ui/Modal'
 
+function summarizeStops(tasks) {
+  const groups = []
+  tasks.forEach((x) => {
+    const last = groups[groups.length - 1]
+    if (last && last.name === x.departmentName) last.count++
+    else groups.push({ name: x.departmentName, count: 1 })
+  })
+  return groups.map((g) => (g.count > 1 ? `${g.name} (${g.count} đơn)` : g.name)).join(' → ')
+}
+
 export function ReleaseModal({ plan, busy, onClose, onConfirm }) {
   return (
     <Modal title={`Phát lệnh ${plan.trips.length} chuyến?`} onClose={onClose}>
@@ -8,7 +18,7 @@ export function ReleaseModal({ plan, busy, onClose, onConfirm }) {
           <div key={t.robotId} className="s">
             <span className="n">{t.tasks.length}</span>
             <span>
-              <b>{t.robotId}</b> · lấy ở {t.pickupName} → {t.tasks.map((x) => x.departmentName).join(' → ')}
+              <b>{t.robotId}</b> · lấy ở {t.pickupName} → {summarizeStops(t.tasks)}
             </span>
             <span />
           </div>
@@ -16,8 +26,7 @@ export function ReleaseModal({ plan, busy, onClose, onConfirm }) {
       </div>
       {plan.lateCount > 0 && <div className="note warn">{plan.lateCount} đơn sẽ trễ hạn. Phát lệnh nghĩa là Operator chấp nhận việc này.</div>}
       <p className="muted" style={{ margin: 0 }}>
-        Mỗi robot nhận một lệnh MQTT <span className="mono">rmms/v1/&lt;robot&gt;/order</span>. Hệ thống kiểm tra lại robot ngay lúc phát. Sau khi phát lệnh, kế hoạch
-        chỉ đổi được qua xử lý sự cố (BR-14).
+        Hệ thống sẽ kiểm tra lại trạng thái robot và gửi lệnh trực tiếp tới từng robot đã chọn. Sau khi phát lệnh, chuyến sẽ khoá để robot thực hiện.
       </p>
       <ModalFooter onClose={onClose} onSubmit={onConfirm} submitLabel="Phát lệnh" closeLabel="Quay lại" busy={busy} />
     </Modal>

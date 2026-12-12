@@ -24,22 +24,29 @@ function Overview({ waiting }) {
   const missionTypes = useResource('missionTypes').data
   const robotTypes = useResource('robotTypes').data
   if (!missionTypes || !robotTypes) return null
+  const batchTypes = missionTypes.items.filter((m) => m.mode === 'BATCH')
+  const robotTypeUseCount = batchTypes.reduce((acc, m) => ({ ...acc, [m.robotType]: (acc[m.robotType] || 0) + 1 }), {})
   return (
     <div className="grid g3">
-      {missionTypes.items.filter((m) => m.mode === 'BATCH').map((m) => {
+      {batchTypes.map((m) => {
         const rt = robotTypes.items.find((t) => t.code === m.robotType)
         const tasks = waiting.filter((t) => t.type === m.code)
         const idle = robots.filter((r) => r.type === m.robotType && r.status === 'AVAILABLE' && r.isConnected && !r.lowBattery)
         const byFloor = Object.entries(tasks.reduce((a, t) => ({ ...a, [t.floor]: (a[t.floor] || 0) + 1 }), {}))
+        const shared = (robotTypeUseCount[m.robotType] || 0) > 1
         return (
           <div key={m.code} className="card">
             <div className="trip-h">
               <h2 style={{ margin: 0 }}>{m.name}</h2>
-              <RobotTag color={rt.color} label={rt.code} />
+              <RobotTag color={rt.color} label={rt.name} />
             </div>
             <div className="kpis" style={{ marginTop: 12 }}>
               <Kpi label="Đơn chờ" value={tasks.length} sub={byFloor.map(([f, n]) => `${f}: ${n}`).join(' · ') || 'trống'} />
-              <Kpi label="Robot rảnh" value={idle.length} sub={`${rt.slots} ngăn / xe`} />
+              <Kpi
+                label="Robot rảnh"
+                value={idle.length}
+                sub={shared ? `${rt.slots} ngăn/xe · dùng chung ${rt.name}` : `${rt.slots} ngăn / xe`}
+              />
             </div>
           </div>
         )

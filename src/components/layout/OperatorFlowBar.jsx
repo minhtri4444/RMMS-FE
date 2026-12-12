@@ -22,6 +22,7 @@ export function OperatorFlowBar() {
 
   const newFiles = files ? files.items.filter((f) => !f.imported).length : 0
   const pending = queue?.pendingCount ?? 0
+  const failedCount = queue?.filters?.find((f) => f.key === 'fail')?.count ?? 0
   const planTrips = plan?.trips?.length ?? 0
   const activeRobots = robots.filter((r) => (!user.floor || r.floor === user.floor) && (r.tripId || ['moving', 'stopped', 'returning'].includes(r.displayState))).length
   const incidentRobots = robots.filter((r) => (!user.floor || r.floor === user.floor) && r.incident)
@@ -41,6 +42,9 @@ export function OperatorFlowBar() {
   } else if (pending > 0) {
     nextStep = 'dispatch'
     cta = { label: `Điều phối (${pending})`, to: SCREENS.dispatch.path, tone: 'pri' }
+  } else if (failedCount > 0) {
+    nextStep = 'queue'
+    cta = { label: `Xử lý ${failedCount} đơn giao lỗi`, to: SCREENS.queue.path, tone: 'warn' }
   } else if (newFiles > 0) {
     nextStep = 'taskNew'
     cta = { label: `Mở ${newFiles} file mới`, to: SCREENS.taskNew.path, tone: 'pri' }
@@ -48,6 +52,9 @@ export function OperatorFlowBar() {
     nextStep = 'live'
     cta = { label: `Theo dõi (${activeRobots})`, to: SCREENS.live.path, tone: 'pri' }
   }
+
+  const queueMeta = [pending > 0 ? `${pending} chờ` : null, failedCount > 0 ? `${failedCount} giao lỗi` : null].filter(Boolean).join(' · ') || 'Trống'
+  const onMonitorPage = pathname === SCREENS.live.path || pathname === SCREENS.trips.path || pathname === SCREENS.robotDetail.path
 
   const steps = [
     {
@@ -61,8 +68,9 @@ export function OperatorFlowBar() {
       key: 'queue',
       num: 2,
       title: 'Hàng chờ',
-      meta: pending > 0 ? `${pending} đơn chờ` : 'Trống',
-      hasWork: pending > 0,
+      meta: queueMeta,
+      hasWork: pending > 0 || failedCount > 0,
+      warn: failedCount > 0,
     },
     {
       key: 'dispatch',
@@ -77,6 +85,7 @@ export function OperatorFlowBar() {
       title: 'Bản đồ & Chuyến',
       meta: activeRobots > 0 ? `${activeRobots} đang chạy` : 'Sẵn sàng',
       hasWork: activeRobots > 0,
+      active: onMonitorPage,
     },
   ]
 
@@ -87,20 +96,21 @@ export function OperatorFlowBar() {
       <div className="flow-steps">
         {steps.map((s, idx) => {
           const sc = SCREENS[s.key]
-          const isNext = nextStep === s.key && pathname !== sc.path
+          const isCurrent = s.active ?? pathname === sc.path
+          const isNext = nextStep === s.key && !isCurrent
           return (
             <div key={s.key} className="flow-item">
               {idx > 0 && <ChevronRight size={14} className="flow-arr" aria-hidden="true" />}
               <NavLink
                 to={sc.path}
-                className={({ isActive }) =>
-                  ['flow-step', isActive && 'on', isNext && 'next', s.hasWork && 'has'].filter(Boolean).join(' ')
+                className={() =>
+                  ['flow-step', isCurrent && 'on', isNext && 'next', s.hasWork && 'has', s.warn && 'warn'].filter(Boolean).join(' ')
                 }
               >
                 <span className="flow-num">{s.num}</span>
                 <span className="flow-txt">
                   <b>{s.title}</b>
-                  <small>{s.meta}</small>
+                  <small style={s.warn ? { color: 'var(--warn)', fontWeight: 600 } : undefined}>{s.meta}</small>
                 </span>
               </NavLink>
             </div>

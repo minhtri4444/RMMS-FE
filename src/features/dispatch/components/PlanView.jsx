@@ -15,21 +15,26 @@ function PrioritySelect({ task, onChange }) {
   )
 }
 
-function MoveSelect({ taskId, targets, placeholder, allowWait, onMove }) {
+function MoveSelect({ taskId, targets, fullByRobot, placeholder, allowWait, onMove }) {
   return (
     <select className="btn sm" aria-label={`${placeholder} ${taskId}`} value="" onChange={(e) => e.target.value && onMove(taskId, e.target.value === '__wait' ? null : e.target.value)}>
       <option value="">{placeholder}</option>
-      {targets.map((id) => (
-        <option key={id} value={id}>
-          → {id}
-        </option>
-      ))}
+      {targets.map((id) => {
+        const cap = fullByRobot?.[id]
+        const full = cap && cap.used >= cap.slots
+        return (
+          <option key={id} value={id} disabled={!!full}>
+            → {id}
+            {full ? ` (đầy ${cap.used}/${cap.slots})` : ''}
+          </option>
+        )
+      })}
       {allowWait && <option value="__wait">→ Để chờ</option>}
     </select>
   )
 }
 
-function TripCard({ trip, index, canEdit, actions }) {
+function TripCard({ trip, index, canEdit, fullByRobot, actions }) {
   return (
     <div className="trip">
       <div className="trip-h">
@@ -88,7 +93,7 @@ function TripCard({ trip, index, canEdit, actions }) {
               {canEdit && (
                 <>
                   <PrioritySelect task={x} onChange={actions.setPriority} />
-                  <MoveSelect taskId={x.id} targets={trip.moveTargets} placeholder="Chuyển…" allowWait onMove={actions.moveTask} />
+                  <MoveSelect taskId={x.id} targets={trip.moveTargets} fullByRobot={fullByRobot} placeholder="Chuyển…" allowWait onMove={actions.moveTask} />
                 </>
               )}
             </span>
@@ -133,12 +138,12 @@ function Comparison({ plan }) {
       <div className="trip-h" style={{ marginBottom: 10 }}>
         <h2 style={{ margin: 0 }}>{plan.source === 'AI' ? 'Hiệu quả AI' : 'Thuật toán dự phòng'} vs xếp tuần tự</h2>
         <Chip tone={plan.source === 'AI' ? 'accent' : 'warn'} plain>
-          {plan.source === 'AI' ? 'AI Scheduler' : 'Dự phòng'}
+          {plan.source === 'AI' ? 'Tối ưu AI' : 'Dự phòng'}
         </Chip>
       </div>
       <div className="cmp">
         {cell(plan.lateCount < plan.baseLateCount, 'Đơn trễ hạn', plan.lateCount, plan.baseLateCount)}
-        {cell(plan.late < plan.baseLate, 'Điểm trễ có trọng số', plan.late.toFixed(1), plan.baseLate.toFixed(1))}
+        {cell(plan.late < plan.baseLate, 'Mức độ trễ ưu tiên', plan.late.toFixed(1), plan.baseLate.toFixed(1))}
         {cell(
           isAi && plan.distance < plan.baseDistance - 1,
           'Tổng quãng đường',
@@ -195,6 +200,7 @@ function LateTable({ plan, canEdit, actions }) {
 }
 
 export function PlanView({ plan, canEdit, actions }) {
+  const fullByRobot = Object.fromEntries(plan.trips.map((t) => [t.robotId, { used: t.tasks.length, slots: t.slots }]))
   return (
     <section className="planbox" aria-label="Kế hoạch đề xuất">
       <div className="planbar top">
@@ -254,7 +260,7 @@ export function PlanView({ plan, canEdit, actions }) {
           <LateTable plan={plan} canEdit={canEdit} actions={actions} />
           <div className="grid gtrip">
             {plan.trips.map((t, i) => (
-              <TripCard key={t.robotId} trip={t} index={i} canEdit={canEdit} actions={actions} />
+              <TripCard key={t.robotId} trip={t} index={i} canEdit={canEdit} fullByRobot={fullByRobot} actions={actions} />
             ))}
           </div>
         </>
@@ -276,7 +282,7 @@ export function PlanView({ plan, canEdit, actions }) {
                 {x.itemText} · dự kiến {x.eta}
               </span>{' '}
               <DueChip due={x.due} />
-              {canEdit && <MoveSelect taskId={x.id} targets={x.targets} placeholder="Giao cho…" onMove={actions.moveTask} />}
+              {canEdit && <MoveSelect taskId={x.id} targets={x.targets} fullByRobot={fullByRobot} placeholder="Giao cho…" onMove={actions.moveTask} />}
             </div>
           ))}
         </div>

@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { Download } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ArrowRight, CalendarClock, Download } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { useCommand } from '../../../hooks/useCommand'
 import { saveBlob } from '../../../utils/download'
+import { SCREENS } from '../../../constants/navigation'
 import { SingleRequestForm } from '../components/SingleRequestForm'
 import { ImportPanel } from '../components/ImportPanel'
 
@@ -31,13 +33,20 @@ export function CreateTaskPage() {
       >
         Tạo đơn lẻ cho nhu cầu đột xuất hoặc import file Excel theo mẫu. Số lượng vượt sức chứa một ngăn sẽ tự tách thành nhiều nhiệm vụ cùng mã yêu cầu.
       </PageHeader>
-      <div className="tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === 'single'} className={tab === 'single' ? 'on' : ''} onClick={() => setTab('single')}>
-          Tạo đơn lẻ
-        </button>
-        <button type="button" role="tab" aria-selected={tab === 'import'} className={tab === 'import' ? 'on' : ''} onClick={() => setTab('import')}>
-          Import Excel
-        </button>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <div className="tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={tab === 'single'} className={tab === 'single' ? 'on' : ''} onClick={() => setTab('single')}>
+            Tạo đơn lẻ
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'import'} className={tab === 'import' ? 'on' : ''} onClick={() => setTab('import')}>
+            Import Excel
+          </button>
+        </div>
+        <Link to={SCREENS.schedules.path} className="btn sm ghost" title="Lau hành lang và gom rác chạy theo lịch định kỳ hoặc bấm Chạy ngay">
+          <CalendarClock size={14} />
+          Lau hành lang / Gom rác ở Lịch định kỳ
+          <ArrowRight size={13} />
+        </Link>
       </div>
       {tab === 'single' ? <SingleRequestForm /> : <ImportPanel />}
     </>

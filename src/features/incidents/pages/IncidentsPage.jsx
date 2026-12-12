@@ -87,7 +87,7 @@ export function IncidentsPage() {
                 {data.items.map((i) => (
                   <div key={i.id} className="it" onClick={() => select(i.id)} style={(picked || data.defaultId) === i.id ? { background: 'var(--accent-soft)' } : undefined}>
                     <div style={{ minWidth: 0 }}>
-                      <b>{i.id}</b> · {i.robotId} <span className="mono muted" style={{ fontSize: 11 }}>{i.doc.code}</span>
+                      <b>{i.id}</b> · {i.robotId}
                       <div className="muted" style={{ fontSize: 12 }}>
                         {i.typeName} · {i.time}
                       </div>

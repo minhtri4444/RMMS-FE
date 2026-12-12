@@ -3,7 +3,9 @@ import { Check } from 'lucide-react'
 import { Chip, PriorityChip } from '../../../components/ui/Chips'
 import { Rich } from '../../../components/ui/Rich'
 import { Modal, ModalFooter } from '../../../components/ui/Modal'
-import { formatDuration } from '../../../utils/format'
+import { cleanUiText, formatDuration } from '../../../utils/format'
+
+const cleanIncidentLine = (text) => cleanUiText(text)?.replace(/^([^·]+?)\s+cử\s+\1\s+/u, '$1 tự nhận ')
 
 function Timeline({ items }) {
   if (!items.length) return null
@@ -15,7 +17,7 @@ function Timeline({ items }) {
           <div key={i} className="s tl">
             <span className="mono muted">{x.time}</span>
             <span>
-              {x.text}
+              {cleanIncidentLine(x.text)}
               {x.who && <span className="muted"> · {x.who}</span>}
             </span>
           </div>
@@ -115,7 +117,6 @@ export function IncidentDetail({ incident: i, canOperate, onAct }) {
           {i.selfFailed ? ' (tự xử lý thất bại)' : ''}
         </h2>
         <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-          <span className="chip plain mono">{i.doc.code}</span>
           {i.status === 'OPEN' && <Chip tone={i.severity.tone}>{i.severity.label}</Chip>}
           <Chip tone={i.phase.tone}>{i.phase.label}</Chip>
         </span>
@@ -213,7 +214,7 @@ export function IncidentDetail({ incident: i, canOperate, onAct }) {
         )}
         {d.proposal.note && ` — ${d.proposal.note}`}
       </div>
-      {d.why && <p className="muted" style={{ fontSize: 12.5, margin: '6px 0' }}>{d.why}</p>}
+      {d.why && <p className="muted" style={{ fontSize: 12.5, margin: '6px 0' }}>{cleanUiText(d.why)}</p>}
       {canOperate ? (
         <div className="actions" style={{ marginTop: 10 }}>
           <button type="button" className="btn pri" onClick={accept}>

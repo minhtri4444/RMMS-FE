@@ -7,7 +7,7 @@ import { Chip, PriorityChip } from '../../../components/ui/Chips'
 import { PRIORITY_LABEL } from '../../../constants/roles'
 import { SCREENS } from '../../../constants/navigation'
 import { USE_MOCK } from '../../../services/api/apiClient'
-import { formatKg } from '../../../utils/format'
+import { cleanUiText, formatKg } from '../../../utils/format'
 import { SplitCells } from './SplitCells'
 import { ItemCatalog } from './ItemCatalog'
 import { taskService } from '../taskService'
@@ -54,12 +54,9 @@ function DraftTable({ draft, onDiscard, onCommit, busy }) {
           <thead>
             <tr>
               <th>Dòng</th>
-              <th>Mã YC</th>
               <th>Giao tới</th>
               <th>Món hàng</th>
-              <th>SL</th>
               <th>Ưu tiên</th>
-              <th>Hạn</th>
               <th>Chia ngăn</th>
               <th>Kiểm tra</th>
             </tr>
@@ -67,25 +64,37 @@ function DraftTable({ draft, onDiscard, onCommit, busy }) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.row} className={r.valid ? '' : 'bad'}>
-                <td className="num">{r.row}</td>
-                <td className="mono nw">{r.requestCode || '(tự tạo)'}</td>
-                <td>
-                  {r.departmentName} <span className="mono muted nw">{r.department}</span>
-                  {r.floor && <div className="muted" style={{ fontSize: 12 }}>{r.floor}</div>}
-                </td>
-                <td>
-                  {r.itemName && <b>{r.itemName}</b>} <span className="mono muted nw">{r.itemCode}</span>
-                </td>
                 <td className="num nw">
-                  {r.quantity} {r.unit || ''}
+                  <b>#{r.row}</b>
+                  <div className="mono muted" style={{ fontSize: 11.5 }}>{r.requestCode || '(tự tạo)'}</div>
                 </td>
-                <td>{PRIORITY_LABEL[r.priority] ? <PriorityChip priority={r.priority} /> : r.priority}</td>
-                <td className="num">{r.deadline || '—'}</td>
-                <td style={{ minWidth: 150 }}>
+                <td>
+                  <div>{r.departmentName || r.department}</div>
+                  <div className="muted" style={{ fontSize: 12 }}>
+                    <span className="mono">{r.department}</span>
+                    {r.floor ? ` · ${r.floor}` : ''}
+                  </div>
+                </td>
+                <td>
+                  <div>
+                    {r.itemName ? <b>{r.itemName}</b> : <span className="mono">{r.itemCode}</span>}{' '}
+                    <span className="num nw">· {r.quantity} {r.unit || ''}</span>
+                  </div>
+                  <div className="muted" style={{ fontSize: 12 }}>
+                    <span className="mono">{r.itemCode}</span>
+                    {r.deadline ? ` · hạn ${r.deadline}` : ''}
+                  </div>
+                </td>
+                <td className="nw">{PRIORITY_LABEL[r.priority] ? <PriorityChip priority={r.priority} /> : r.priority}</td>
+                <td style={{ minWidth: 130 }}>
                   <SplitSummary row={r} />
                 </td>
-                <td>
-                  {r.valid ? <span style={{ color: 'var(--ok)', fontWeight: 500 }}>✓ Hợp lệ</span> : <span style={{ color: 'var(--crit)' }}>✕ {r.error}</span>}
+                <td style={{ minWidth: 150 }}>
+                  {r.valid ? (
+                    <span style={{ color: 'var(--ok)', fontWeight: 600 }}>✓ Hợp lệ</span>
+                  ) : (
+                    <span style={{ color: 'var(--crit)', fontWeight: 500 }}>✕ {cleanUiText(r.error)}</span>
+                  )}
                   {r.note && <div className="muted" style={{ fontSize: 12 }}>{r.note}</div>}
                 </td>
               </tr>
