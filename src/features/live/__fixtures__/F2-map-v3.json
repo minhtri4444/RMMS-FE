@@ -1,0 +1,786 @@
+{
+ "floor": {
+  "code": "F2",
+  "name": "Tầng 2 — Khối Nội"
+ },
+ "viewBox": [
+  1000,
+  440
+ ],
+ "sizeM": [
+  102,
+  44
+ ],
+ "version": 3,
+ "background": null,
+ "locations": [
+  {
+   "code": "F2-PHARM",
+   "name": "Phòng thuốc",
+   "kind": "PHARMACY",
+   "x": 140,
+   "y": 120,
+   "room": {
+    "x": 50,
+    "y": 50,
+    "w": 180,
+    "h": 140
+   }
+  },
+  {
+   "code": "F2-WARD-A",
+   "name": "Khoa Nội A",
+   "kind": "DEPT",
+   "x": 360,
+   "y": 120,
+   "room": {
+    "x": 280,
+    "y": 50,
+    "w": 160,
+    "h": 140
+   }
+  },
+  {
+   "code": "F2-WARD-B",
+   "name": "Khoa Nội B",
+   "kind": "DEPT",
+   "x": 570,
+   "y": 120,
+   "room": {
+    "x": 490,
+    "y": 50,
+    "w": 160,
+    "h": 140
+   }
+  },
+  {
+   "code": "F2-PEDS",
+   "name": "Khoa Nhi",
+   "kind": "DEPT",
+   "x": 780,
+   "y": 120,
+   "room": {
+    "x": 700,
+    "y": 50,
+    "w": 160,
+    "h": 140
+   }
+  },
+  {
+   "code": "F2-ICU",
+   "name": "Hồi sức tích cực",
+   "kind": "DEPT",
+   "x": 135,
+   "y": 310,
+   "room": {
+    "x": 50,
+    "y": 230,
+    "w": 170,
+    "h": 160
+   }
+  },
+  {
+   "code": "F2-CARD",
+   "name": "Khoa Tim mạch",
+   "kind": "DEPT",
+   "x": 360,
+   "y": 310,
+   "room": {
+    "x": 280,
+    "y": 230,
+    "w": 160,
+    "h": 160
+   }
+  },
+  {
+   "code": "F2-STORE",
+   "name": "Kho vật tư",
+   "kind": "STORAGE",
+   "x": 960,
+   "y": 120,
+   "room": {
+    "x": 900,
+    "y": 50,
+    "w": 120,
+    "h": 140
+   }
+  },
+  {
+   "code": "F2-BLOOD",
+   "name": "Phòng lấy máu",
+   "kind": "SPECIMEN",
+   "x": 560,
+   "y": 280,
+   "room": {
+    "x": 490,
+    "y": 230,
+    "w": 140,
+    "h": 100
+   }
+  },
+  {
+   "code": "F2-LAB",
+   "name": "Phòng xét nghiệm",
+   "kind": "DEPT",
+   "x": 740,
+   "y": 280,
+   "room": {
+    "x": 660,
+    "y": 230,
+    "w": 160,
+    "h": 100
+   }
+  },
+  {
+   "code": "F2-SURG",
+   "name": "Khoa Ngoại tổng hợp",
+   "kind": "DEPT",
+   "x": 525,
+   "y": 390,
+   "room": {
+    "x": 450,
+    "y": 350,
+    "w": 150,
+    "h": 80
+   }
+  },
+  {
+   "code": "F2-RESP",
+   "name": "Khoa Hô hấp",
+   "kind": "DEPT",
+   "x": 705,
+   "y": 390,
+   "room": {
+    "x": 630,
+    "y": 350,
+    "w": 150,
+    "h": 80
+   }
+  },
+  {
+   "code": "F2-WASTE",
+   "name": "Trạm rác",
+   "kind": "WASTE_STATION",
+   "x": 945,
+   "y": 330,
+   "room": {
+    "x": 870,
+    "y": 230,
+    "w": 150,
+    "h": 200
+   }
+  },
+  {
+   "code": "F2-CS-PH",
+   "name": "Sạc · Phòng thuốc",
+   "kind": "CHARGER",
+   "x": 80,
+   "y": 80,
+   "room": null,
+   "ports": 2
+  },
+  {
+   "code": "F2-CS-ST",
+   "name": "Sạc · Kho vật tư",
+   "kind": "CHARGER",
+   "x": 990,
+   "y": 80,
+   "room": null,
+   "ports": 1
+  },
+  {
+   "code": "F2-CS-WS",
+   "name": "Sạc · Trạm rác",
+   "kind": "CHARGER",
+   "x": 990,
+   "y": 400,
+   "room": null,
+   "ports": 1
+  },
+  {
+   "code": "F2-CLEAN",
+   "name": "Trạm CLEAN cuối hành lang",
+   "kind": "CLEAN_STATION",
+   "x": 985,
+   "y": 222,
+   "room": null,
+   "ports": 1
+  },
+  {
+   "code": "F2-WP-1",
+   "name": "Rác · Nội A",
+   "kind": "WASTE_POINT",
+   "x": 400,
+   "y": 198,
+   "room": null
+  },
+  {
+   "code": "F2-WP-2",
+   "name": "Rác · Nội B",
+   "kind": "WASTE_POINT",
+   "x": 610,
+   "y": 198,
+   "room": null
+  },
+  {
+   "code": "F2-WP-3",
+   "name": "Rác · Nhi",
+   "kind": "WASTE_POINT",
+   "x": 820,
+   "y": 198,
+   "room": null
+  },
+  {
+   "code": "F2-WP-4",
+   "name": "Rác · Hồi sức",
+   "kind": "WASTE_POINT",
+   "x": 200,
+   "y": 222,
+   "room": null
+  },
+  {
+   "code": "F2-WP-5",
+   "name": "Rác · Ngoại",
+   "kind": "WASTE_POINT",
+   "x": 580,
+   "y": 345,
+   "room": null
+  },
+  {
+   "code": "F2-COR-1",
+   "name": "Hành lang đoạn 1",
+   "kind": "CORRIDOR",
+   "x": 30,
+   "y": 210,
+   "room": null
+  },
+  {
+   "code": "F2-COR-2",
+   "name": "Hành lang đoạn 2",
+   "kind": "CORRIDOR",
+   "x": 465,
+   "y": 210,
+   "room": null
+  },
+  {
+   "code": "F2-COR-3",
+   "name": "Hành lang đoạn 3",
+   "kind": "CORRIDOR",
+   "x": 845,
+   "y": 210,
+   "room": null
+  },
+  {
+   "code": "F2-COR-4",
+   "name": "Hành lang đoạn 4",
+   "kind": "CORRIDOR",
+   "x": 1000,
+   "y": 210,
+   "room": null
+  },
+  {
+   "code": "F2-COR-5",
+   "name": "Hành lang đoạn 5",
+   "kind": "CORRIDOR",
+   "x": 465,
+   "y": 340,
+   "room": null
+  },
+  {
+   "code": "F2-COR-6",
+   "name": "Hành lang đoạn 6",
+   "kind": "CORRIDOR",
+   "x": 845,
+   "y": 340,
+   "room": null
+  }
+ ],
+ "nodes": [
+  {
+   "code": "F2-BLOOD",
+   "type": "STOP",
+   "x": 560,
+   "y": 280
+  },
+  {
+   "code": "F2-CARD",
+   "type": "STOP",
+   "x": 360,
+   "y": 310
+  },
+  {
+   "code": "F2-CLEAN",
+   "type": "CHARGER",
+   "x": 985,
+   "y": 222
+  },
+  {
+   "code": "F2-COR-1",
+   "type": "WAYPOINT",
+   "x": 30,
+   "y": 210
+  },
+  {
+   "code": "F2-COR-2",
+   "type": "WAYPOINT",
+   "x": 465,
+   "y": 210
+  },
+  {
+   "code": "F2-COR-3",
+   "type": "WAYPOINT",
+   "x": 845,
+   "y": 210
+  },
+  {
+   "code": "F2-COR-4",
+   "type": "WAYPOINT",
+   "x": 1000,
+   "y": 210
+  },
+  {
+   "code": "F2-COR-5",
+   "type": "WAYPOINT",
+   "x": 465,
+   "y": 340
+  },
+  {
+   "code": "F2-COR-6",
+   "type": "WAYPOINT",
+   "x": 845,
+   "y": 340
+  },
+  {
+   "code": "F2-CS-PH",
+   "type": "CHARGER",
+   "x": 80,
+   "y": 80
+  },
+  {
+   "code": "F2-CS-ST",
+   "type": "CHARGER",
+   "x": 990,
+   "y": 80
+  },
+  {
+   "code": "F2-CS-WS",
+   "type": "CHARGER",
+   "x": 990,
+   "y": 400
+  },
+  {
+   "code": "F2-ICU",
+   "type": "STOP",
+   "x": 135,
+   "y": 310
+  },
+  {
+   "code": "F2-LAB",
+   "type": "STOP",
+   "x": 740,
+   "y": 280
+  },
+  {
+   "code": "F2-PEDS",
+   "type": "STOP",
+   "x": 780,
+   "y": 120
+  },
+  {
+   "code": "F2-PHARM",
+   "type": "STOP",
+   "x": 140,
+   "y": 120
+  },
+  {
+   "code": "F2-RESP",
+   "type": "STOP",
+   "x": 705,
+   "y": 390
+  },
+  {
+   "code": "F2-STORE",
+   "type": "STOP",
+   "x": 960,
+   "y": 120
+  },
+  {
+   "code": "F2-SURG",
+   "type": "STOP",
+   "x": 525,
+   "y": 390
+  },
+  {
+   "code": "F2-WARD-A",
+   "type": "STOP",
+   "x": 360,
+   "y": 120
+  },
+  {
+   "code": "F2-WARD-B",
+   "type": "STOP",
+   "x": 570,
+   "y": 120
+  },
+  {
+   "code": "F2-WASTE",
+   "type": "STOP",
+   "x": 945,
+   "y": 330
+  },
+  {
+   "code": "F2-WP-1",
+   "type": "STOP",
+   "x": 400,
+   "y": 198
+  },
+  {
+   "code": "F2-WP-2",
+   "type": "STOP",
+   "x": 610,
+   "y": 198
+  },
+  {
+   "code": "F2-WP-3",
+   "type": "STOP",
+   "x": 820,
+   "y": 198
+  },
+  {
+   "code": "F2-WP-4",
+   "type": "STOP",
+   "x": 200,
+   "y": 222
+  },
+  {
+   "code": "F2-WP-5",
+   "type": "STOP",
+   "x": 580,
+   "y": 345
+  },
+  {
+   "code": "J:F2-BLOOD",
+   "type": "WAYPOINT",
+   "x": 560,
+   "y": 340
+  },
+  {
+   "code": "J:F2-CLEAN",
+   "type": "WAYPOINT",
+   "x": 985,
+   "y": 210
+  },
+  {
+   "code": "J:F2-ICU",
+   "type": "WAYPOINT",
+   "x": 135,
+   "y": 210
+  },
+  {
+   "code": "J:F2-LAB",
+   "type": "WAYPOINT",
+   "x": 740,
+   "y": 340
+  },
+  {
+   "code": "J:F2-PEDS",
+   "type": "WAYPOINT",
+   "x": 780,
+   "y": 210
+  },
+  {
+   "code": "J:F2-PHARM",
+   "type": "WAYPOINT",
+   "x": 140,
+   "y": 210
+  },
+  {
+   "code": "J:F2-RESP",
+   "type": "WAYPOINT",
+   "x": 705,
+   "y": 340
+  },
+  {
+   "code": "J:F2-STORE",
+   "type": "WAYPOINT",
+   "x": 960,
+   "y": 210
+  },
+  {
+   "code": "J:F2-SURG",
+   "type": "WAYPOINT",
+   "x": 525,
+   "y": 340
+  },
+  {
+   "code": "J:F2-WARD-A",
+   "type": "WAYPOINT",
+   "x": 360,
+   "y": 210
+  },
+  {
+   "code": "J:F2-WARD-B",
+   "type": "WAYPOINT",
+   "x": 570,
+   "y": 210
+  },
+  {
+   "code": "J:F2-WASTE",
+   "type": "WAYPOINT",
+   "x": 845,
+   "y": 330
+  },
+  {
+   "code": "J:F2-WP-1",
+   "type": "WAYPOINT",
+   "x": 400,
+   "y": 210
+  },
+  {
+   "code": "J:F2-WP-2",
+   "type": "WAYPOINT",
+   "x": 610,
+   "y": 210
+  },
+  {
+   "code": "J:F2-WP-3",
+   "type": "WAYPOINT",
+   "x": 820,
+   "y": 210
+  },
+  {
+   "code": "J:F2-WP-4",
+   "type": "WAYPOINT",
+   "x": 200,
+   "y": 210
+  },
+  {
+   "code": "J:F2-WP-5",
+   "type": "WAYPOINT",
+   "x": 580,
+   "y": 340
+  }
+ ],
+ "edges": [
+  {
+   "code": "F2-BLOOD~J:F2-BLOOD",
+   "from": "F2-BLOOD",
+   "to": "J:F2-BLOOD"
+  },
+  {
+   "code": "F2-CARD~J:F2-WARD-A",
+   "from": "F2-CARD",
+   "to": "J:F2-WARD-A"
+  },
+  {
+   "code": "F2-CLEAN~J:F2-CLEAN",
+   "from": "F2-CLEAN",
+   "to": "J:F2-CLEAN"
+  },
+  {
+   "code": "F2-COR-1~J:F2-ICU",
+   "from": "F2-COR-1",
+   "to": "J:F2-ICU"
+  },
+  {
+   "code": "F2-COR-2~F2-COR-5",
+   "from": "F2-COR-2",
+   "to": "F2-COR-5"
+  },
+  {
+   "code": "F2-COR-2~J:F2-WARD-B",
+   "from": "F2-COR-2",
+   "to": "J:F2-WARD-B"
+  },
+  {
+   "code": "F2-COR-3~J:F2-STORE",
+   "from": "F2-COR-3",
+   "to": "J:F2-STORE"
+  },
+  {
+   "code": "F2-COR-5~J:F2-SURG",
+   "from": "F2-COR-5",
+   "to": "J:F2-SURG"
+  },
+  {
+   "code": "F2-COR-6~J:F2-WASTE",
+   "from": "F2-COR-6",
+   "to": "J:F2-WASTE"
+  },
+  {
+   "code": "F2-CS-PH~F2-PHARM",
+   "from": "F2-CS-PH",
+   "to": "F2-PHARM"
+  },
+  {
+   "code": "F2-CS-ST~F2-STORE",
+   "from": "F2-CS-ST",
+   "to": "F2-STORE"
+  },
+  {
+   "code": "F2-CS-WS~F2-WASTE",
+   "from": "F2-CS-WS",
+   "to": "F2-WASTE"
+  },
+  {
+   "code": "F2-ICU~J:F2-ICU",
+   "from": "F2-ICU",
+   "to": "J:F2-ICU"
+  },
+  {
+   "code": "F2-LAB~J:F2-LAB",
+   "from": "F2-LAB",
+   "to": "J:F2-LAB"
+  },
+  {
+   "code": "F2-PEDS~J:F2-PEDS",
+   "from": "F2-PEDS",
+   "to": "J:F2-PEDS"
+  },
+  {
+   "code": "F2-PHARM~J:F2-PHARM",
+   "from": "F2-PHARM",
+   "to": "J:F2-PHARM"
+  },
+  {
+   "code": "F2-RESP~J:F2-RESP",
+   "from": "F2-RESP",
+   "to": "J:F2-RESP"
+  },
+  {
+   "code": "F2-STORE~J:F2-STORE",
+   "from": "F2-STORE",
+   "to": "J:F2-STORE"
+  },
+  {
+   "code": "F2-SURG~J:F2-SURG",
+   "from": "F2-SURG",
+   "to": "J:F2-SURG"
+  },
+  {
+   "code": "F2-WARD-A~J:F2-WARD-A",
+   "from": "F2-WARD-A",
+   "to": "J:F2-WARD-A"
+  },
+  {
+   "code": "F2-WARD-B~J:F2-WARD-B",
+   "from": "F2-WARD-B",
+   "to": "J:F2-WARD-B"
+  },
+  {
+   "code": "F2-WASTE~J:F2-WASTE",
+   "from": "F2-WASTE",
+   "to": "J:F2-WASTE"
+  },
+  {
+   "code": "F2-WP-1~J:F2-WP-1",
+   "from": "F2-WP-1",
+   "to": "J:F2-WP-1"
+  },
+  {
+   "code": "F2-WP-2~J:F2-WP-2",
+   "from": "F2-WP-2",
+   "to": "J:F2-WP-2"
+  },
+  {
+   "code": "F2-WP-3~J:F2-WP-3",
+   "from": "F2-WP-3",
+   "to": "J:F2-WP-3"
+  },
+  {
+   "code": "F2-WP-4~J:F2-WP-4",
+   "from": "F2-WP-4",
+   "to": "J:F2-WP-4"
+  },
+  {
+   "code": "F2-WP-5~J:F2-WP-5",
+   "from": "F2-WP-5",
+   "to": "J:F2-WP-5"
+  },
+  {
+   "code": "J:F2-BLOOD~J:F2-WP-5",
+   "from": "J:F2-BLOOD",
+   "to": "J:F2-WP-5"
+  },
+  {
+   "code": "J:F2-CLEAN~F2-COR-4",
+   "from": "J:F2-CLEAN",
+   "to": "F2-COR-4"
+  },
+  {
+   "code": "J:F2-ICU~J:F2-PHARM",
+   "from": "J:F2-ICU",
+   "to": "J:F2-PHARM"
+  },
+  {
+   "code": "J:F2-LAB~F2-COR-6",
+   "from": "J:F2-LAB",
+   "to": "F2-COR-6"
+  },
+  {
+   "code": "J:F2-PEDS~J:F2-WP-3",
+   "from": "J:F2-PEDS",
+   "to": "J:F2-WP-3"
+  },
+  {
+   "code": "J:F2-PHARM~J:F2-WP-4",
+   "from": "J:F2-PHARM",
+   "to": "J:F2-WP-4"
+  },
+  {
+   "code": "J:F2-RESP~J:F2-LAB",
+   "from": "J:F2-RESP",
+   "to": "J:F2-LAB"
+  },
+  {
+   "code": "J:F2-STORE~J:F2-CLEAN",
+   "from": "J:F2-STORE",
+   "to": "J:F2-CLEAN"
+  },
+  {
+   "code": "J:F2-SURG~J:F2-BLOOD",
+   "from": "J:F2-SURG",
+   "to": "J:F2-BLOOD"
+  },
+  {
+   "code": "J:F2-WARD-A~J:F2-WP-1",
+   "from": "J:F2-WARD-A",
+   "to": "J:F2-WP-1"
+  },
+  {
+   "code": "J:F2-WARD-B~J:F2-WP-2",
+   "from": "J:F2-WARD-B",
+   "to": "J:F2-WP-2"
+  },
+  {
+   "code": "J:F2-WASTE~F2-COR-3",
+   "from": "J:F2-WASTE",
+   "to": "F2-COR-3"
+  },
+  {
+   "code": "J:F2-WP-1~F2-COR-2",
+   "from": "J:F2-WP-1",
+   "to": "F2-COR-2"
+  },
+  {
+   "code": "J:F2-WP-2~J:F2-PEDS",
+   "from": "J:F2-WP-2",
+   "to": "J:F2-PEDS"
+  },
+  {
+   "code": "J:F2-WP-3~F2-COR-3",
+   "from": "J:F2-WP-3",
+   "to": "F2-COR-3"
+  },
+  {
+   "code": "J:F2-WP-4~J:F2-WARD-A",
+   "from": "J:F2-WP-4",
+   "to": "J:F2-WARD-A"
+  },
+  {
+   "code": "J:F2-WP-5~J:F2-RESP",
+   "from": "J:F2-WP-5",
+   "to": "J:F2-RESP"
+  }
+ ]
+}
