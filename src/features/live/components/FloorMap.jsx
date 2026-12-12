@@ -18,8 +18,11 @@ const WALL = 'color-mix(in srgb, var(--fg) 55%, var(--surface))'
 function Room({ room: l }) {
   const kf = KIND_FILL[l.kind]
   const [x0, y0, x1, y1] = l.rect
-  const nameAtBottom = l.labelAt === 'bottom'
-  const ty = nameAtBottom ? y1 - 26 : y0 + 20
+  // tên đặt xa cửa; nếu điểm dừng nằm đúng chỗ chữ thì dời tên sang phía kia (phòng thấp)
+  const yOf = (side) => (side === 'bottom' ? y1 - 26 : y0 + 20)
+  const clash = (ty) => l.y != null && l.y > ty - 16 && l.y < ty + 19
+  const side = clash(yOf(l.labelAt)) && !clash(yOf(l.labelAt === 'bottom' ? 'top' : 'bottom')) ? (l.labelAt === 'bottom' ? 'top' : 'bottom') : l.labelAt
+  const ty = yOf(side)
   // chữ tự thu nhỏ cho vừa phòng hẹp (≈ 0.56 × cỡ chữ cho mỗi ký tự)
   const fs = Math.max(9, Math.min(l.name.length > 17 ? 11.5 : 13, (x1 - x0 - 16) / (l.name.length * 0.56)))
   return (
@@ -28,7 +31,7 @@ function Room({ room: l }) {
       {l.walls.map(([ax, ay, bx, by], i) => (
         <line key={i} x1={ax} y1={ay} x2={bx} y2={by} stroke={WALL} strokeWidth="2.4" strokeLinecap="square" />
       ))}
-      {l.x != null && (l.y < ty - 18 || l.y > ty + 22) && <circle cx={l.x} cy={l.y} r="3.5" fill="none" stroke={kf || 'var(--muted)'} strokeWidth="1.5" opacity=".7" />}
+      {l.x != null && <circle cx={l.x} cy={l.y} r="3.5" fill="none" stroke={kf || 'var(--muted)'} strokeWidth="1.5" opacity=".7" />}
       <text x={x0 + 10} y={ty} fontSize={fs} fontWeight="600" fill="var(--fg)">
         {l.name}
       </text>
