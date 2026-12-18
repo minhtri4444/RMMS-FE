@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowRight, BatteryCharging, Clock, Cpu } from 'lucide-r
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Resource } from '../../../components/ui/States'
 import { BatteryBar, Chip, RobotStateChips, RobotTag } from '../../../components/ui/Chips'
+import { robotBattery } from '../../../utils/robot'
 import { useResource } from '../../../hooks/useResource'
 import { usePolling } from '../../../hooks/usePolling'
 import { selectUser } from '../../auth/authSlice'
@@ -271,7 +272,7 @@ export function LiveMapPage() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 5, alignItems: 'flex-end', flex: 'none' }}>
                     <RobotStateChips robot={r} />
                     <div style={{ width: 96 }}>
-                      <BatteryBar value={r.battery} threshold={lowBat} showPct />
+                      <BatteryBar value={robotBattery(r)} threshold={lowBat} showPct />
                     </div>
                   </div>
                 </div>

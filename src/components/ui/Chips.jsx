@@ -39,6 +39,7 @@ export function DueChip({ due }) {
 }
 
 export function BatteryBar({ value, threshold = 20, showPct = false }) {
+  if (value === null || value === undefined) return <span className="muted" title="Robot chưa gửi trạng thái lần nào">—</span>
   const pct = Math.round(value)
   const low = value < threshold
   const bar = (

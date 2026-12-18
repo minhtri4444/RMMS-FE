@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Play, Wrench, Zap } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { BatteryBar, Chip, RobotStateChips } from '../../../components/ui/Chips'
+import { robotBattery } from '../../../utils/robot'
 import { Loading } from '../../../components/ui/States'
 import { Mini, RatingChip } from '../../../components/ui/Report'
 import { pctS } from '../../../utils/format'
@@ -155,8 +156,8 @@ export function RobotDetailPage() {
         </div>
         <div className="kpi">
           <span className="kpi-lbl">Pin</span>
-          <b>{Math.round(r.battery)}%</b>
-          <BatteryBar value={r.battery} threshold={lowBat} />
+          <b>{robotBattery(r) === null ? '—' : `${Math.round(r.battery)}%`}</b>
+          <BatteryBar value={robotBattery(r)} threshold={lowBat} />
         </div>
         <div className="kpi">
           <span className="kpi-lbl">Tốc độ</span>

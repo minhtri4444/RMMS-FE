@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { AlertTriangle, BatteryLow, CheckCircle2, ChevronRight, Clock, PlayCircle, ShieldCheck } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { BatteryBar, RobotStateChips, RobotTag } from '../../../components/ui/Chips'
+import { robotBattery } from '../../../utils/robot'
 import { Kpi } from '../../../components/ui/Kpi'
 import { GoalKpi } from '../../../components/ui/Report'
 import { GOAL } from '../../../constants/goals'
@@ -230,7 +231,7 @@ export function DashboardPage() {
                               <RobotStateChips robot={r} />
                             </td>
                             <td style={{ width: 112 }}>
-                              <BatteryBar value={r.battery} threshold={d.lowBat} showPct />
+                              <BatteryBar value={robotBattery(r)} threshold={d.lowBat} showPct />
                             </td>
                             <td>
                               <RobotJob robot={r} job={d.jobs[r.id]} />

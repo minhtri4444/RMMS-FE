@@ -3,6 +3,7 @@ import { useSelector } from 'react-redux'
 import { Activity, AlertTriangle, Cpu, PauseCircle, PlusCircle } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { BatteryBar, RobotStateChips, RobotTag } from '../../../components/ui/Chips'
+import { robotBattery } from '../../../utils/robot'
 import { Kpi } from '../../../components/ui/Kpi'
 import { useResource } from '../../../hooks/useResource'
 import { useCommand } from '../../../hooks/useCommand'
@@ -52,6 +53,7 @@ export function RobotsPage() {
   const susp = robots.filter((r) => r.suspended).length
   const attn = fs.maint + fs.fault
   const color = (type) => (types.find((t) => t.code === type) || {}).color
+  const typeName = (type) => (types.find((t) => t.code === type) || {}).name || type
   const locName = (code) => (locations.find((l) => l.code === code) || {}).name || code
   const close = useCallback(() => setModal(null), [])
   const act = (name, id) => run(name, { id }).catch(() => {})
@@ -92,7 +94,7 @@ export function RobotsPage() {
                 <td>
                   <b className="nw">{r.id}</b>
                   <div>
-                    <RobotTag color={r.color} label={r.type} />
+                    <RobotTag color={r.color} label={r.typeName || r.type} />
                   </div>
                   {r.note && <div className="muted" style={{ fontSize: 12 }}>{r.note}</div>}
                 </td>
@@ -104,7 +106,7 @@ export function RobotsPage() {
                   </div>
                 </td>
                 <td style={{ width: 112 }}>
-                  <BatteryBar value={r.battery} threshold={lowBat} showPct />
+                  <BatteryBar value={robotBattery(r)} threshold={lowBat} showPct />
                 </td>
                 <td>
                   <RobotStateChips robot={r} />
@@ -157,7 +159,7 @@ export function RobotsPage() {
               {retired.map((x) => (
                 <tr key={x.id}>
                   <td><b>{x.id}</b></td>
-                  <td><RobotTag color={color(x.type)} label={x.type} /></td>
+                  <td><RobotTag color={color(x.type)} label={typeName(x.type)} /></td>
                   <td>{x.floor}</td>
                   <td className="num">{x.retiredAt}</td>
                   <td>{x.by}</td>

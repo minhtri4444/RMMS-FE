@@ -49,7 +49,10 @@ function AssumptionCard({ config, types, robotTypes, items }) {
   const ex = items.find((i) => i.code === 'TH-NACL') || items[0]
   const exQ = ex ? ex.capPerSlot * 2 + Math.max(1, Math.floor(ex.capPerSlot / 2)) : 0
   const exP = ex ? splitQty(exQ, ex.capPerSlot) : []
-  const tag = (code) => <RobotTag color={(robotTypes.find((t) => t.code === code) || {}).color} label={code} />
+  const tag = (code) => {
+    const t = robotTypes.find((x) => x.code === code) || {}
+    return <RobotTag color={t.color} label={t.name || code} />
+  }
   return (
     <details className="card tbl-wrap">
       <summary>
@@ -263,7 +266,7 @@ function ConfigBody({ config: c, types, robotTypes, items, floors, locations }) 
                   <div className="muted" style={{ fontSize: 12 }}>{m.description || ''}</div>
                 </td>
                 <td>
-                  <RobotTag color={(robotTypes.find((t) => t.code === m.robotType) || {}).color} label={m.robotType} />
+                  <RobotTag color={(robotTypes.find((t) => t.code === m.robotType) || {}).color} label={(robotTypes.find((t) => t.code === m.robotType) || {}).name || m.robotType} />
                 </td>
                 <td style={small}>
                   {m.mode === 'BATCH'

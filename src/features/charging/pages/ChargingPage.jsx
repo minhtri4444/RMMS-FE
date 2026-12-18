@@ -5,6 +5,7 @@ import { AlertTriangle, BatteryCharging, BatteryLow, Clock, Settings2 } from 'lu
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Resource } from '../../../components/ui/States'
 import { BatteryBar, Chip, RobotStateChips } from '../../../components/ui/Chips'
+import { robotBattery } from '../../../utils/robot'
 import { Kpi } from '../../../components/ui/Kpi'
 import { useResource } from '../../../hooks/useResource'
 import { SCREENS } from '../../../constants/navigation'
@@ -119,7 +120,7 @@ export function ChargingPage() {
                           </span>
                           <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                             <span style={{ width: 92 }}>
-                              <BatteryBar value={r.battery} threshold={lowBat} showPct />
+                              <BatteryBar value={robotBattery(r)} threshold={lowBat} showPct />
                             </span>
                             <span className="num muted" style={{ fontSize: 12 }}>
                               ~{durS(etaTo90(r))}
@@ -177,7 +178,7 @@ export function ChargingPage() {
                             )}
                           </td>
                           <td style={{ width: 112 }}>
-                            <BatteryBar value={r.battery} threshold={lowBat} showPct />
+                            <BatteryBar value={robotBattery(r)} threshold={lowBat} showPct />
                           </td>
                           <td>
                             <RobotStateChips robot={r} />

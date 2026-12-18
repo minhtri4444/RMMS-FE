@@ -1,4 +1,5 @@
 import { BatteryBar, Chip, RobotStateChips, RobotTag } from '../../../components/ui/Chips'
+import { robotBattery } from '../../../utils/robot'
 
 const SLOT_CLASS = { EMPTY: '', LOADED: 'f', FAILED_ONBOARD: 'x' }
 
@@ -18,7 +19,7 @@ export function TripCard({ trip, lowBattery }) {
         <div className="actions">
           <RobotStateChips robot={r} />
           <div style={{ width: 96 }}>
-            <BatteryBar value={r.battery} threshold={lowBattery} showPct />
+            <BatteryBar value={robotBattery(r)} threshold={lowBattery} showPct />
           </div>
         </div>
       </div>
