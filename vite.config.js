@@ -24,4 +24,11 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  // npm run test:coverage: đo trên toàn bộ src (trừ code cũ, mock, file test), không chỉ những file đã có test
+  test: {
+    coverage: {
+      include: ['src/**/*.{js,jsx}'],
+      exclude: ['src/legacy/**', 'src/mocks/**', 'src/**/*.test.*'],
+    },
+  },
 })
