@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useResource } from '../../../hooks/useResource'
 import { useCommand } from '../../../hooks/useCommand'
-import { Chip } from '../../../components/ui/Chips'
 import { USE_MOCK } from '../../../services/api/apiClient'
 
 // Giả lập tình huống để demo: mock, hoặc backend ở môi trường Development (Webots). onCreated(incidentId): chọn sự cố vừa tạo.
@@ -98,14 +97,13 @@ export function ScenarioPanel({ onCreated }) {
 
       <details className="card tbl-wrap">
         <summary>
-          <b>Tình huống theo tài liệu “Sự cố và luồng xử lý” 05/11</b> <span className="muted">· cách tạo từng tình huống khi demo</span>
+          <b>Danh sách tình huống</b> <span className="muted">· cách tạo từng tình huống khi demo</span>
         </summary>
         <table style={{ marginTop: 10 }}>
           <thead>
             <tr>
               <th>Mã</th>
               <th>Tình huống</th>
-              <th>Trạng thái tài liệu</th>
               <th>Cách tạo</th>
             </tr>
           </thead>
@@ -114,9 +112,6 @@ export function ScenarioPanel({ onCreated }) {
               <tr key={r.code}>
                 <td className="mono nw">{r.code}</td>
                 <td>{r.name}</td>
-                <td>
-                  <Chip tone={r.tone} plain>{r.state}</Chip>
-                </td>
                 <td className="muted" style={{ fontSize: 12.5 }}>{r.how}</td>
               </tr>
             ))}
