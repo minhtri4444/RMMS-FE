@@ -1,0 +1,32 @@
+{
+ "items": [
+  {
+   "code": "F2",
+   "name": "Tầng 2 — Khối Nội",
+   "shortName": "Tầng 2",
+   "description": "Nội tổng hợp, Nhi, Hồi sức, Tim mạch",
+   "mode": "NORMAL",
+   "hasBackground": false,
+   "usage": {
+    "locations": 27,
+    "robots": 5,
+    "openTasks": 3,
+    "schedules": 3
+   }
+  },
+  {
+   "code": "F3",
+   "name": "Tầng 3 — Khối Ngoại",
+   "shortName": "Tầng 3",
+   "description": "Ngoại, Sản, Tai Mũi Họng, Chấn thương chỉnh hình",
+   "mode": "NORMAL",
+   "hasBackground": false,
+   "usage": {
+    "locations": 28,
+    "robots": 4,
+    "openTasks": 1,
+    "schedules": 2
+   }
+  }
+ ]
+}

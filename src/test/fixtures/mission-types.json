@@ -1,0 +1,107 @@
+{
+ "items": [
+  {
+   "code": "MEDICINE_DELIVERY",
+   "name": "Giao thuốc",
+   "mode": "BATCH",
+   "robotType": "MED_CART",
+   "enabled": true,
+   "confirmTimeout": 180,
+   "description": "Từ phòng thuốc tới các khoa",
+   "pickupKind": "PHARMACY",
+   "pickups": {
+    "F2": "F2-PHARM",
+    "F3": "F3-PHARM"
+   },
+   "pickupOf": {
+    "F2": {
+     "code": "F2-PHARM",
+     "name": "Phòng thuốc"
+    },
+    "F3": {
+     "code": "F3-PHARM",
+     "name": "Phòng thuốc"
+    }
+   },
+   "today": 12
+  },
+  {
+   "code": "SUPPLY_DELIVERY",
+   "name": "Giao vật tư",
+   "mode": "BATCH",
+   "robotType": "SUPPLY_CART",
+   "enabled": true,
+   "confirmTimeout": 300,
+   "description": "Từ kho vật tư tới các khoa",
+   "pickupKind": "STORAGE",
+   "pickups": {
+    "F2": "F2-STORE",
+    "F3": "F3-STORE"
+   },
+   "pickupOf": {
+    "F2": {
+     "code": "F2-STORE",
+     "name": "Kho vật tư"
+    },
+    "F3": {
+     "code": "F3-STORE",
+     "name": "Kho vật tư"
+    }
+   },
+   "today": 5
+  },
+  {
+   "code": "SPECIMEN_TRANSPORT",
+   "name": "Chở mẫu xét nghiệm",
+   "mode": "BATCH",
+   "robotType": "MED_CART",
+   "enabled": true,
+   "confirmTimeout": 120,
+   "description": "Từ phòng thu mẫu tới phòng xét nghiệm cùng tầng",
+   "pickupKind": "SPECIMEN",
+   "pickups": {
+    "F2": "F2-BLOOD"
+   },
+   "pickupOf": {
+    "F2": {
+     "code": "F2-BLOOD",
+     "name": "Phòng lấy máu"
+    },
+    "F3": null
+   },
+   "today": 0
+  },
+  {
+   "code": "WASTE_COLLECTION",
+   "name": "Gom rác",
+   "mode": "SCHEDULE",
+   "robotType": "WASTE_CART",
+   "enabled": true,
+   "confirmTimeout": null,
+   "description": "Đi qua mọi điểm gom rác của tầng rồi về trạm rác",
+   "pickupKind": null,
+   "pickups": {},
+   "pickupOf": {
+    "F2": null,
+    "F3": null
+   },
+   "today": 1
+  },
+  {
+   "code": "CORRIDOR_CLEANING",
+   "name": "Lau hành lang",
+   "mode": "SCHEDULE",
+   "robotType": "CLEAN_BOT",
+   "enabled": true,
+   "confirmTimeout": null,
+   "description": "Đi qua mọi đoạn hành lang của tầng",
+   "pickupKind": null,
+   "pickups": {},
+   "pickupOf": {
+    "F2": null,
+    "F3": null
+   },
+   "today": 0
+  }
+ ]
+}

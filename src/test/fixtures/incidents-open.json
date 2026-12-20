@@ -1,0 +1,69 @@
+{
+ "filter": "open",
+ "filters": [
+  {
+   "key": "open",
+   "label": "Đang mở",
+   "count": 1
+  },
+  {
+   "key": "ROBOT",
+   "label": "Robot",
+   "count": 2
+  },
+  {
+   "key": "MISSION",
+   "label": "Nhiệm vụ",
+   "count": 0
+  },
+  {
+   "key": "SYSTEM",
+   "label": "Hệ thống",
+   "count": 0
+  },
+  {
+   "key": "all",
+   "label": "Tất cả",
+   "count": 2
+  }
+ ],
+ "items": [
+  {
+   "id": "SC-100",
+   "type": "FAULT",
+   "typeName": "Robot báo lỗi",
+   "category": "ROBOT",
+   "categoryName": "Robot",
+   "robotId": "SUP-01",
+   "status": "OPEN",
+   "time": "17:38",
+   "severity": {
+    "key": "crit",
+    "label": "Nghiêm trọng",
+    "tone": "crit"
+   },
+   "phase": {
+    "key": "decide",
+    "label": "Chờ Operator",
+    "tone": "crit"
+   },
+   "doc": {
+    "code": "B1",
+    "label": "Đã có hướng",
+    "tone": "ok",
+    "note": ""
+   }
+  }
+ ],
+ "defaultId": "SC-100",
+ "stats": {
+  "open": 1,
+  "oldestOpenSeconds": 2,
+  "resolved": 1,
+  "byOperator": 0,
+  "auto": 1,
+  "avgOperatorSeconds": null,
+  "deliveredByHuman": 0,
+  "total": 2
+ }
+}

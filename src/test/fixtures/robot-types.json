@@ -1,0 +1,68 @@
+{
+ "items": [
+  {
+   "code": "MED_CART",
+   "name": "Xe thuốc",
+   "color": "var(--r-med)",
+   "slots": 4,
+   "slotKg": 5.0,
+   "slotSize": "40 × 30 × 20 cm",
+   "payload": 20.0,
+   "payloadUnit": "kg",
+   "speed": 1.0,
+   "description": "Giao thuốc và chở mẫu xét nghiệm",
+   "homeLabel": "Phòng thuốc",
+   "homeKind": "CHARGER",
+   "robotCount": 3,
+   "slotLiters": 24
+  },
+  {
+   "code": "SUPPLY_CART",
+   "name": "Xe vật tư",
+   "color": "var(--r-sup)",
+   "slots": 3,
+   "slotKg": 10.0,
+   "slotSize": "60 × 40 × 30 cm",
+   "payload": 30.0,
+   "payloadUnit": "kg",
+   "speed": 0.7,
+   "description": "Giao vật tư y tế",
+   "homeLabel": "Kho vật tư",
+   "homeKind": "CHARGER",
+   "robotCount": 2,
+   "slotLiters": 72
+  },
+  {
+   "code": "WASTE_CART",
+   "name": "Xe gom rác",
+   "color": "var(--r-waste)",
+   "slots": 0,
+   "slotKg": null,
+   "slotSize": null,
+   "payload": 40.0,
+   "payloadUnit": "kg",
+   "speed": 0.7,
+   "description": "Gom rác theo lịch, không gom đồ vải bẩn",
+   "homeLabel": "Trạm rác",
+   "homeKind": "CHARGER",
+   "robotCount": 2,
+   "slotLiters": null
+  },
+  {
+   "code": "CLEAN_BOT",
+   "name": "Robot lau hành lang",
+   "color": "var(--r-clean)",
+   "slots": 0,
+   "slotKg": null,
+   "slotSize": null,
+   "payload": 12.0,
+   "payloadUnit": "L",
+   "speed": 0.5,
+   "description": "Lau hành lang theo lịch",
+   "homeLabel": "Trạm CLEAN cuối hành lang",
+   "homeKind": "CLEAN_STATION",
+   "robotCount": 2,
+   "slotLiters": null
+  }
+ ]
+}

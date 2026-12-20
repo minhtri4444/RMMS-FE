@@ -1,0 +1,30 @@
+{
+ "items": [
+  {
+   "id": "L-100",
+   "date": "20/12",
+   "time": "16:56",
+   "by": "Trần Thị Mai",
+   "source": "AI",
+   "adjust": 0,
+   "trips": 2,
+   "tasks": 4,
+   "distance": 248,
+   "baseDistance": 175,
+   "result": "4/4 hoàn thành"
+  },
+  {
+   "id": "L-001",
+   "date": "20/12",
+   "time": "15:14",
+   "by": "Trần Thị Mai",
+   "source": "AI",
+   "adjust": 0,
+   "trips": 3,
+   "tasks": 5,
+   "distance": 212,
+   "baseDistance": 286,
+   "result": "5/5 hoàn thành"
+  }
+ ]
+}

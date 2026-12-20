@@ -1,0 +1,176 @@
+{
+ "filter": "wait",
+ "filters": [
+  {
+   "key": "all",
+   "label": "Tất cả",
+   "count": 3
+  },
+  {
+   "key": "wait",
+   "label": "Chờ điều phối",
+   "count": 3
+  },
+  {
+   "key": "run",
+   "label": "Đang thực hiện",
+   "count": 0
+  },
+  {
+   "key": "fail",
+   "label": "Giao không thành công",
+   "count": 0
+  },
+  {
+   "key": "MEDICINE_DELIVERY",
+   "label": "Giao thuốc",
+   "count": 2
+  },
+  {
+   "key": "SUPPLY_DELIVERY",
+   "label": "Giao vật tư",
+   "count": 1
+  },
+  {
+   "key": "SPECIMEN_TRANSPORT",
+   "label": "Chở mẫu xét nghiệm",
+   "count": 0
+  }
+ ],
+ "items": [
+  {
+   "id": "NV-1004",
+   "requestCode": "YC-1000",
+   "part": 1,
+   "parts": 1,
+   "type": "MEDICINE_DELIVERY",
+   "typeName": "Giao thuốc",
+   "itemCode": "TH-NORA",
+   "itemText": "Noradrenalin 1 mg/ml × 4 ống",
+   "quantity": 4,
+   "unit": "ống",
+   "capPerSlot": 50,
+   "weightKg": 0.04,
+   "note": "Noradrenalin 1 mg/ml × 4 ống · dòng đúng",
+   "userNote": "dòng đúng",
+   "department": "F2-ICU",
+   "departmentName": "Hồi sức tích cực",
+   "floor": "F2",
+   "priority": "URGENT",
+   "deadline": null,
+   "late": false,
+   "waitedSeconds": 0,
+   "score": {
+    "level": 60,
+    "deadline": 0,
+    "wait": 0,
+    "requeue": 0,
+    "total": 60
+   },
+   "status": "PENDING",
+   "statusLabel": "Chờ điều phối",
+   "statusTone": "muted",
+   "robotId": null,
+   "slot": null,
+   "failReason": "",
+   "failCount": 0,
+   "onboard": false,
+   "actions": [
+    "EDIT",
+    "CANCEL"
+   ]
+  },
+  {
+   "id": "NV-1006",
+   "requestCode": "YC-1002",
+   "part": 1,
+   "parts": 1,
+   "type": "SUPPLY_DELIVERY",
+   "typeName": "Giao vật tư",
+   "itemCode": "VT-GANG-M",
+   "itemText": "Găng tay khám size M × 10 hộp",
+   "quantity": 10,
+   "unit": "hộp",
+   "capPerSlot": 15,
+   "weightKg": 5.5,
+   "note": "Găng tay khám size M × 10 hộp · dòng đúng",
+   "userNote": "dòng đúng",
+   "department": "F2-SURG",
+   "departmentName": "Khoa Ngoại tổng hợp",
+   "floor": "F2",
+   "priority": "HIGH",
+   "deadline": null,
+   "late": false,
+   "waitedSeconds": 0,
+   "score": {
+    "level": 30,
+    "deadline": 0,
+    "wait": 0,
+    "requeue": 0,
+    "total": 30
+   },
+   "status": "PENDING",
+   "statusLabel": "Chờ điều phối",
+   "statusTone": "muted",
+   "robotId": null,
+   "slot": null,
+   "failReason": "",
+   "failCount": 0,
+   "onboard": false,
+   "actions": [
+    "EDIT",
+    "CANCEL"
+   ]
+  },
+  {
+   "id": "NV-1005",
+   "requestCode": "YC-1001",
+   "part": 1,
+   "parts": 1,
+   "type": "MEDICINE_DELIVERY",
+   "typeName": "Giao thuốc",
+   "itemCode": "TH-PARA",
+   "itemText": "Paracetamol 500 mg × 10 hộp",
+   "quantity": 10,
+   "unit": "hộp",
+   "capPerSlot": 30,
+   "weightKg": 1.0,
+   "note": "Paracetamol 500 mg × 10 hộp · dòng đúng",
+   "userNote": "dòng đúng",
+   "department": "F2-WARD-B",
+   "departmentName": "Khoa Nội B",
+   "floor": "F2",
+   "priority": "NORMAL",
+   "deadline": null,
+   "late": false,
+   "waitedSeconds": 0,
+   "score": {
+    "level": 10,
+    "deadline": 0,
+    "wait": 0,
+    "requeue": 0,
+    "total": 10
+   },
+   "status": "PENDING",
+   "statusLabel": "Chờ điều phối",
+   "statusTone": "muted",
+   "robotId": null,
+   "slot": null,
+   "failReason": "",
+   "failCount": 0,
+   "onboard": false,
+   "actions": [
+    "EDIT",
+    "CANCEL"
+   ]
+  }
+ ],
+ "stats": {
+  "waiting": 3,
+  "oldestWaitSeconds": 0,
+  "running": 0,
+  "overdue": 0,
+  "failedOpen": 0
+ },
+ "pendingCount": 3
+}

@@ -1,0 +1,8 @@
+{
+ "type": "MAP_WORLD_MISMATCH",
+ "status": 409,
+ "detail": "Bản đồ mới dời F2-PHARM khỏi chỗ cũ, robot Webots sẽ đi lệch. Giữ nguyên toạ độ các điểm đã có rồi tải lại.",
+ "references": [
+  "F2-PHARM"
+ ]
+}

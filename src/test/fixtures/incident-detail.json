@@ -1,0 +1,84 @@
+{
+ "id": "SC-100",
+ "type": "FAULT",
+ "typeName": "Robot báo lỗi",
+ "category": "ROBOT",
+ "categoryName": "Robot",
+ "robotId": "SUP-01",
+ "status": "OPEN",
+ "time": "17:38",
+ "severity": {
+  "key": "crit",
+  "label": "Nghiêm trọng",
+  "tone": "crit"
+ },
+ "phase": {
+  "key": "decide",
+  "label": "Chờ Operator",
+  "tone": "crit"
+ },
+ "doc": {
+  "code": "B1",
+  "label": "Đã có hướng",
+  "tone": "ok",
+  "note": ""
+ },
+ "selfFailed": false,
+ "robotExists": true,
+ "robotLabel": "SUP-01",
+ "detectedAt": "17:38:20",
+ "openSeconds": 3,
+ "resolvedAfterSeconds": null,
+ "disconnectTimeout": null,
+ "cargoNote": [
+  {
+   "text": "Robot không chở hàng",
+   "bold": true
+  },
+  {
+   "text": " (không còn điểm giao nào)."
+  }
+ ],
+ "remaining": [],
+ "stopsLeft": [],
+ "timeline": [
+  {
+   "time": "17:38:20",
+   "text": "Phát hiện: Robot báo lỗi (Nghiêm trọng), tạo cảnh báo",
+   "who": null
+  },
+  {
+   "time": "17:38:20",
+   "text": "Policy đề xuất: Gửi robot đi bảo trì",
+   "who": null
+  }
+ ],
+ "resolution": null,
+ "self": null,
+ "human": null,
+ "decision": {
+  "proposal": {
+   "action": "MAINTENANCE",
+   "label": "Gửi robot đi bảo trì",
+   "target": null,
+   "note": null
+  },
+  "why": "Không có hàng cần xử lý, chỉ cần đưa robot đi bảo trì hoặc sạc.",
+  "options": [
+   {
+    "action": "CHARGE",
+    "label": "Gửi robot về sạc",
+    "disabled": false,
+    "disabledReason": null
+   }
+  ],
+  "humanTask": "tới làm nốt các điểm còn lại",
+  "operators": [
+   {
+    "name": "Trần Thị Mai",
+    "busyWith": 0,
+    "isMe": true
+   }
+  ]
+ }
+}

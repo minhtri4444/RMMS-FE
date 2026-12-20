@@ -1,0 +1,28 @@
+{
+ "items": [
+  {
+   "id": "FILE-3",
+   "fileName": "yeu-cau-tang-3.xlsx",
+   "from": "Khoa Dược & Kho vật tư",
+   "receivedAt": "17:09",
+   "rows": 5,
+   "imported": false
+  },
+  {
+   "id": "FILE-2",
+   "fileName": "mau-xet-nghiem-9h19.xlsx",
+   "from": "Phòng lấy mẫu",
+   "receivedAt": "17:02",
+   "rows": 2,
+   "imported": false
+  },
+  {
+   "id": "FILE-1",
+   "fileName": "yeu-cau-dot-9h12.xlsx",
+   "from": "Khoa Dược & Kho vật tư",
+   "receivedAt": "16:55",
+   "rows": 14,
+   "imported": false
+  }
+ ]
+}

@@ -1,0 +1,8 @@
+{
+ "type": "MAP_INVALID",
+ "status": 400,
+ "detail": "File bản đồ chưa hợp lệ: Đoạn F2-PHARM → KHONG-CO trỏ tới điểm không có.",
+ "errors": [
+  "Đoạn F2-PHARM → KHONG-CO trỏ tới điểm không có."
+ ]
+}

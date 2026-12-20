@@ -1,0 +1,109 @@
+{
+ "createdAt": "17:38",
+ "auto": false,
+ "why": "Lập lại theo yêu cầu Operator",
+ "source": "AI",
+ "adjust": 0,
+ "tasksCount": 3,
+ "lateCount": 0,
+ "baseLateCount": 0,
+ "late": 0.0,
+ "baseLate": 0.0,
+ "distance": 300,
+ "baseDistance": 271,
+ "finish": "17:43",
+ "stopSeconds": 60,
+ "trips": [
+  {
+   "robotId": "MED-01",
+   "robotType": "MED_CART",
+   "color": "var(--r-med)",
+   "floor": "F2",
+   "battery": 95,
+   "slots": 4,
+   "weightKg": 0.04,
+   "payloadKg": 20.0,
+   "distance": 36,
+   "back": "17:40",
+   "pickupName": "Phòng thuốc",
+   "homeName": "Sạc · Phòng thuốc",
+   "moveTargets": [
+    "MED-02"
+   ],
+   "tasks": [
+    {
+     "id": "NV-1004",
+     "departmentName": "Hồi sức tích cực",
+     "priority": "URGENT",
+     "note": "Noradrenalin 1 mg/ml × 4 ống · dòng đúng",
+     "itemText": "Noradrenalin 1 mg/ml × 4 ống",
+     "weightKg": 0.04,
+     "deadline": null,
+     "eta": "17:40",
+     "due": null
+    }
+   ]
+  },
+  {
+   "robotId": "MED-02",
+   "robotType": "MED_CART",
+   "color": "var(--r-med)",
+   "floor": "F2",
+   "battery": 95,
+   "slots": 4,
+   "weightKg": 1.0,
+   "payloadKg": 20.0,
+   "distance": 121,
+   "back": "17:42",
+   "pickupName": "Phòng thuốc",
+   "homeName": "Sạc · Phòng thuốc",
+   "moveTargets": [
+    "MED-01"
+   ],
+   "tasks": [
+    {
+     "id": "NV-1005",
+     "departmentName": "Khoa Nội B",
+     "priority": "NORMAL",
+     "note": "Paracetamol 500 mg × 10 hộp · dòng đúng",
+     "itemText": "Paracetamol 500 mg × 10 hộp",
+     "weightKg": 1.0,
+     "deadline": null,
+     "eta": "17:41",
+     "due": null
+    }
+   ]
+  },
+  {
+   "robotId": "SUP-01",
+   "robotType": "SUPPLY_CART",
+   "color": "var(--r-sup)",
+   "floor": "F2",
+   "battery": 91,
+   "slots": 3,
+   "weightKg": 5.5,
+   "payloadKg": 30.0,
+   "distance": 143,
+   "back": "17:43",
+   "pickupName": "Kho vật tư",
+   "homeName": "Sạc · Kho vật tư",
+   "moveTargets": [],
+   "tasks": [
+    {
+     "id": "NV-1006",
+     "departmentName": "Khoa Ngoại tổng hợp",
+     "priority": "HIGH",
+     "note": "Găng tay khám size M × 10 hộp · dòng đúng",
+     "itemText": "Găng tay khám size M × 10 hộp",
+     "weightKg": 5.5,
+     "deadline": null,
+     "eta": "17:42",
+     "due": null
+    }
+   ]
+  }
+ ],
+ "waiting": [],
+ "lateRows": [],
+ "busy": []
+}
