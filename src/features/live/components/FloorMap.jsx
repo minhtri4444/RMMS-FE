@@ -14,7 +14,7 @@ const FLOOR_FILL = 'color-mix(in srgb, var(--muted) 16%, var(--surface))'
 const WALL = 'color-mix(in srgb, var(--fg) 55%, var(--surface))'
 
 // Phòng: nền màu theo loại, tường có chừa lỗ cửa (giống world Webots), tên đặt phía trong, xa cửa.
-// Chấm nhỏ giữa phòng = điểm dừng: robot vào tới đó đứng chờ khoa lấy hàng.
+// Chấm nhỏ ngay trong cửa = điểm dừng: robot vào qua cửa rồi đứng chờ ở đó để khoa ra lấy hàng (không len vào giữa giường bệnh).
 function Room({ room: l }) {
   const kf = KIND_FILL[l.kind]
   const [x0, y0, x1, y1] = l.rect
