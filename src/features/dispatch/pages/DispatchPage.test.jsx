@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { fakeApi, fail } from '../../../test/fakeApi'
+import { renderScreen } from '../../../test/renderScreen'
+import plan from '../../../test/fixtures/plan-current.json'
+import queue from '../../../test/fixtures/tasks-queue-wait.json'
+import history from '../../../test/fixtures/plans-history.json'
+import missionTypes from '../../../test/fixtures/mission-types.json'
+import robotTypes from '../../../test/fixtures/robot-types.json'
+
+vi.mock('../../../services/api/apiClient', async () => (await import('../../../test/fakeApi')).apiClientMock)
+const { notify } = vi.hoisted(() => ({ notify: vi.fn() }))
+vi.mock('../../../utils/notify', () => ({ notify, setNotifyNavigator: vi.fn() }))
+
+const { DispatchPage } = await import('./DispatchPage')
+
+const emptyQueue = { ...queue, items: [], pendingCount: 0 }
+const released = { batch: { id: 'L-101', trips: plan.trips.length } }
+
+// Màn Điều phối: lập kế hoạch AI → xem lại → phát lệnh. Kế hoạch mẫu lấy từ backend thật (3 chuyến).
+beforeEach(() => {
+  fakeApi.reset()
+  notify.mockClear()
+  fakeApi
+    .on('GET', '/plans/current', null)
+    .on('GET', '/tasks/queue?filter=wait', queue)
+    .on('GET', '/plans', history)
+    .on('GET', '/mission-types', missionTypes)
+    .on('GET', '/robot-types', robotTypes)
+})
+
+describe('DispatchPage', () => {
+  it('chưa có kế hoạch: nút Lập kế hoạch đếm số nhiệm vụ đang chờ', async () => {
+    renderScreen(<DispatchPage />, { path: '/dispatch' })
+    const btn = await screen.findByRole('button', { name: 'Lập kế hoạch (3)' })
+    expect(btn.disabled).toBe(false)
+  })
+
+  it('hàng chờ trống: không cho lập kế hoạch, gợi ý sang Tạo nhiệm vụ', async () => {
+    fakeApi.on('GET', '/tasks/queue?filter=wait', emptyQueue)
+    renderScreen(<DispatchPage />, { path: '/dispatch' })
+    expect((await screen.findByRole('button', { name: 'Lập kế hoạch (0)' })).disabled).toBe(true)
+    expect(screen.getByText('Không có nhiệm vụ chờ điều phối.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Tạo nhiệm vụ/ }).getAttribute('href')).toBe('/tasks/new')
+  })
+
+  it('bấm Lập kế hoạch: hiện kế hoạch AI với từng chuyến và nút Phát lệnh', async () => {
+    fakeApi.on('POST', '/plans', plan)
+    renderScreen(<DispatchPage />, { path: '/dispatch' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Lập kế hoạch (3)' }))
+
+    const box = await screen.findByRole('region', { name: 'Kế hoạch đề xuất' })
+    for (const robot of ['MED-01', 'MED-02', 'SUP-01']) expect(within(box).getAllByText(robot).length).toBeGreaterThan(0)
+    expect(within(box).getByRole('button', { name: 'Phát lệnh (3)' })).toBeTruthy()
+    expect(fakeApi.called('POST', '/plans')).toHaveLength(1)
+  })
+
+  it('Phát lệnh: hỏi lại với danh sách robot, xác nhận thì gửi lệnh rồi sang Bản đồ trực tiếp', async () => {
+    fakeApi.on('GET', '/plans/current', plan).on('POST', '/plans/current/release', released)
+    const { location } = renderScreen(<DispatchPage />, { path: '/dispatch' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Phát lệnh (3)' }))
+
+    const dialog = screen.getByRole('dialog', { name: 'Phát lệnh 3 chuyến?' })
+    expect(within(dialog).getByText('SUP-01')).toBeTruthy()
+    expect(dialog.textContent).toMatch('lấy ở Kho vật tư → Khoa Ngoại tổng hợp')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Phát lệnh' }))
+
+    await waitFor(() => expect(location.current.pathname).toBe('/live'))
+    expect(fakeApi.called('POST', '/plans/current/release')).toHaveLength(1)
+    expect(notify).toHaveBeenCalledWith('Đã phát lệnh L-101: 3 chuyến')
+  })
+
+  it('Quay lại trong hộp xác nhận: không gửi lệnh nào', async () => {
+    fakeApi.on('GET', '/plans/current', plan)
+    renderScreen(<DispatchPage />, { path: '/dispatch' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Phát lệnh (3)' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Quay lại' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(fakeApi.called('POST', '/plans/current/release')).toHaveLength(0)
+  })
+
+  it('kế hoạch đã cũ khi phát lệnh (robot vừa đổi trạng thái): báo lỗi, ở lại màn hình và tải lại kế hoạch', async () => {
+    fakeApi
+      .on('GET', '/plans/current', plan)
+      .on('POST', '/plans/current/release', fail('PLAN_STALE', 'Kế hoạch đã cũ, hệ thống vừa lập lại'))
+    const { location } = renderScreen(<DispatchPage />, { path: '/dispatch' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Phát lệnh (3)' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Phát lệnh' }))
+
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Kế hoạch đã cũ, hệ thống vừa lập lại', 'crit'))
+    expect(location.current.pathname).toBe('/dispatch')
+    await waitFor(() => expect(fakeApi.called('GET', '/plans/current').length).toBeGreaterThan(1))
+  })
+
+  it('Bỏ kế hoạch: gửi lệnh huỷ nháp, nhiệm vụ vẫn ở hàng chờ', async () => {
+    let current = plan
+    fakeApi
+      .on('GET', '/plans/current', () => current)
+      .on('DELETE', '/plans/current', () => {
+        current = null
+        return null
+      })
+    renderScreen(<DispatchPage />, { path: '/dispatch' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Bỏ' }))
+    expect(await screen.findByRole('button', { name: 'Lập kế hoạch (3)' })).toBeTruthy()
+    expect(notify).toHaveBeenCalledWith('Đã bỏ kế hoạch. Nhiệm vụ vẫn ở hàng chờ.')
+  })
+})
