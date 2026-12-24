@@ -49,7 +49,8 @@ màn hình → useResource / useCommand → saga (store/resources.js, store/comm
 3. Đối chiếu tên trường trả về với `src/mocks/server/dto.js` (mock đang trả đúng dạng giao diện cần).
 4. Endpoint chỉ có ở mock: `/imports/sample`, `/dev/state`.
 
-`xlsx` chỉ dùng trong mock (đọc file Excel thay backend). Khi bỏ mock có thể gỡ gói này.
+`xlsx` chỉ dùng trong mock (đọc file Excel thay backend). Khi bỏ mock có thể gỡ gói này. Gói cài từ `cdn.sheetjs.com` (nguồn chính thức
+của SheetJS), vì bản trên npm dừng ở 0.18.5 và còn lỗ hổng.
 
 ---
 

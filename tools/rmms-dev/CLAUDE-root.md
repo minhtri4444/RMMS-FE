@@ -13,7 +13,7 @@ Hiện trạng và lỗi đã biết: `capstone-project/docs/06-hien-trang-tich-
 - Backend: `dotnet build RobotMissionMS.sln`; `dotnet run --project RobotMissionMS.Api --launch-profile http` (5224, `/swagger`)
 - AI: `python ai-scheduler/server.py` (8000); test: `python -m unittest discover -s ai-scheduler/tests -v`
 - MQTT: service Mosquitto cổng 1883; xem tin: `& 'D:\Mosquitto\mosquitto_sub.exe' -t 'rmms/#' -v`. Không chạy docker compose cùng lúc.
-- Webots: R2025a ở `D:\Webots`, world `simulator/worlds/rmms_F2.wbt`
+- Webots: `dev-up` tự tìm bản đã cài (đã chạy R2025a và R2027a), world `simulator/worlds/rmms_F2.wbt`
 - Cả hệ thống: `D:\RMMS\dev-up.ps1 [-Db Local|Supabase] [-Webots F2]`, tắt bằng `dev-down.ps1`. Mặc định Local là Postgres 17 trong Docker `rmms-pg` (`LocalConnection`); Supabase là bản thử (`DefaultConnection`). Xem docs/06 mục 3.14.
 
 ## Quy ước

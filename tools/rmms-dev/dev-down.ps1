@@ -3,6 +3,7 @@
 # Postgres cuc bo (rmms-pg) chi docker stop: khong xoa container hay volume rmms-pgdata, du lieu con nguyen.
 $root = $PSScriptRoot
 $logs = Join-Path $root '_logs'
+$pg   = $(if ($env:RMMS_PG_CONTAINER) { $env:RMMS_PG_CONTAINER } else { 'rmms-pg' })   # xem dev-up.ps1
 
 $names = @(Get-ChildItem $logs -Filter 'webots-*.pid.json' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name -replace '\.pid\.json$', '' })
 foreach ($name in $names + @('frontend', 'ai', 'backend', 'mqtt')) {
@@ -28,8 +29,8 @@ foreach ($name in $names + @('frontend', 'ai', 'backend', 'mqtt')) {
         if ($c) { Write-Warning ("{0}: cong {1} van bi PID {2} giu, khong tu dung vi khong chac la cua dev-up." -f $name, $info.port, $c.OwningProcess) }
     }
 }
-if ((& docker inspect -f '{{.State.Running}}' rmms-pg 2>$null) -eq 'true') {
-    & docker stop rmms-pg | Out-Null
-    Write-Output 'postgres: da dung rmms-pg (du lieu giu trong volume rmms-pgdata).'
+if ((& docker inspect -f '{{.State.Running}}' $pg 2>$null) -eq 'true') {
+    & docker stop $pg | Out-Null
+    Write-Output "postgres: da dung $pg (du lieu van con trong container)."
 }
 Write-Output 'Mosquitto: giu nguyen service.'
