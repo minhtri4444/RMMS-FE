@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { fakeApi } from '../../../test/fakeApi'
+import { fail, fakeApi } from '../../../test/fakeApi'
 import { renderScreen, USERS } from '../../../test/renderScreen'
 import openList from '../../../test/fixtures/incidents-open.json'
 import detail from '../../../test/fixtures/incident-detail.json'
@@ -17,6 +17,30 @@ const proposal = async () => (await screen.findByText('Đề xuất:')).parentEl
 
 const resolved = { ...detail, status: 'RESOLVED', phase: { key: 'done', label: 'Đã xử lý', tone: 'ok' } }
 const allList = { ...openList, filter: 'all', items: [...openList.items, { ...openList.items[0], id: 'SC-099', status: 'RESOLVED', phase: { key: 'done', label: 'Tự đóng', tone: 'ok' } }] }
+
+// SC-100 đổi thành: MED-01 mất mạng giữa chuyến hai khoa, tin cuối cùng là chưa lấy hàng nên hệ thống phải hỏi
+const lost = {
+  ...detail,
+  type: 'DISCONNECTED',
+  typeName: 'Mất kết nối',
+  robotLabel: 'MED-01',
+  decision: {
+    ...detail.decision,
+    proposal: { action: 'WAIT_CONN', label: 'Chờ robot kết nối lại', target: null, note: null },
+    options: [{ action: 'AS_FAULT', label: 'Coi như robot hỏng, xử lý theo B1/B2', disabled: false, disabledReason: null }],
+    cargoCheck: {
+      pickupName: 'Kho dược',
+      canBeAtPickup: true,
+      tasks: [
+        { id: 'NV-1001', departmentName: 'Khoa ICU', slot: 1, itemName: 'Noradrenaline', quantity: 5, unit: 'ống' },
+        { id: 'NV-1002', departmentName: 'Khoa Nội A', slot: 2, itemName: 'Paracetamol', quantity: 20, unit: 'viên' },
+      ],
+    },
+  },
+}
+const withDecision = (decision) => ({ ...lost, decision: { ...lost.decision, ...decision } })
+const sent = () => fakeApi.called('POST', '/incidents/SC-100/actions').map((c) => c.body)
+const dialog = async () => within(await screen.findByRole('dialog'))
 
 // Màn Cảnh báo & sự cố. Mẫu: SC-100 — SUP-01 báo lỗi khi đang rảnh (tạo bằng kịch bản BI trên backend thật).
 beforeEach(() => {
@@ -64,6 +88,61 @@ describe('IncidentsPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^Tất cả/ }))
     expect(await screen.findByText('SC-099')).toBeTruthy()
     expect(fakeApi.called('GET', '/incidents?filter=all')).toHaveLength(1)
+  })
+
+  it('robot mất mạng, coi như hỏng: phải trả lời hàng đang ở đâu rồi mới gửi', async () => {
+    fakeApi.on('GET', '/incidents/SC-100', lost).on('POST', '/incidents/SC-100/actions', resolved)
+    renderScreen(<IncidentsPage />, { path: '/incidents' })
+    await userEvent.click(await screen.findByRole('button', { name: /^Coi như robot hỏng/ }))
+    const box = await dialog()
+    expect(box.getByRole('button', { name: 'Coi như robot hỏng' }).disabled).toBe(true)
+    expect(box.queryByRole('checkbox')).toBeNull()
+
+    await userEvent.selectOptions(box.getByLabelText('Robot đã lấy hàng chưa?'), 'Rồi, robot đã lấy hàng')
+    expect(box.getByText(/Còn 2 đơn trong robot/)).toBeTruthy()
+    await userEvent.click(box.getByRole('checkbox', { name: /Khoa ICU/ }))
+    expect(box.getByText(/Còn 1 đơn trong robot/)).toBeTruthy()
+    expect(sent()).toEqual([])
+    await userEvent.click(box.getByRole('button', { name: 'Coi như robot hỏng' }))
+    await waitFor(() => expect(sent()).toEqual([{ action: 'AS_FAULT', cargo: 'ONBOARD', received: ['NV-1001'] }]))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('robot mất mạng chưa lấy hàng: gửi đúng câu trả lời, bỏ các dấu đã chọn trước đó', async () => {
+    fakeApi.on('GET', '/incidents/SC-100', lost).on('POST', '/incidents/SC-100/actions', resolved)
+    renderScreen(<IncidentsPage />, { path: '/incidents' })
+    await userEvent.click(await screen.findByRole('button', { name: /^Coi như robot hỏng/ }))
+    const box = await dialog()
+    const cargo = box.getByLabelText('Robot đã lấy hàng chưa?')
+    await userEvent.selectOptions(cargo, 'Rồi, robot đã lấy hàng')
+    await userEvent.click(box.getByRole('checkbox', { name: /Khoa ICU/ }))
+    await userEvent.selectOptions(cargo, 'Chưa, hàng còn ở Kho dược')
+    await userEvent.click(box.getByRole('button', { name: 'Coi như robot hỏng' }))
+    await waitFor(() => expect(sent()).toEqual([{ action: 'AS_FAULT', cargo: 'PICKUP' }]))
+  })
+
+  it('hệ thống đề xuất coi như hỏng vì thiếu tin: Chấp nhận cũng phải trả lời, lỗi hiện ngay trong hộp thoại', async () => {
+    const proposal = { action: 'AS_FAULT', label: 'Coi như robot hỏng, xử lý theo B1/B2', target: null, note: null }
+    fakeApi
+      .on('GET', '/incidents/SC-100', withDecision({ proposal, options: [], cargoCheck: { ...lost.decision.cargoCheck, canBeAtPickup: false } }))
+      .on('POST', '/incidents/SC-100/actions', fail('ACTION_NOT_ALLOWED', 'Sự cố này đã được xử lý'))
+    renderScreen(<IncidentsPage />, { path: '/incidents' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Chấp nhận đề xuất' }))
+    const box = await dialog()
+    expect(box.queryByLabelText('Robot đã lấy hàng chưa?')).toBeNull()
+    for (const tick of box.getAllByRole('checkbox')) await userEvent.click(tick)
+    expect(box.getByText('Robot hết hàng: không cần cử người giao tay.')).toBeTruthy()
+    await userEvent.click(box.getByRole('button', { name: 'Coi như robot hỏng' }))
+    expect((await box.findByRole('alert')).textContent).toBe('Sự cố này đã được xử lý')
+    expect(sent()).toEqual([{ action: 'AS_FAULT', cargo: 'ONBOARD', received: ['NV-1001', 'NV-1002'] }])
+  })
+
+  it('robot còn mạng: cảm biến đã cho biết hàng ở đâu nên không hỏi', async () => {
+    fakeApi.on('GET', '/incidents/SC-100', withDecision({ cargoCheck: null })).on('POST', '/incidents/SC-100/actions', resolved)
+    renderScreen(<IncidentsPage />, { path: '/incidents' })
+    await userEvent.click(await screen.findByRole('button', { name: /^Coi như robot hỏng/ }))
+    await waitFor(() => expect(sent()).toEqual([{ action: 'AS_FAULT' }]))
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('mở thẳng một sự cố qua đường dẫn ?id=', async () => {

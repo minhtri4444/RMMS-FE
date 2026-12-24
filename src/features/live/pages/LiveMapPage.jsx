@@ -12,6 +12,7 @@ import { selectUser } from '../../auth/authSlice'
 import { selectHumans, selectRobots } from '../liveSlice'
 import { FloorMap, MapLegend } from '../components/FloorMap'
 import { TripCard } from '../../trips/components/TripCard'
+import { EmergencyStop } from '../../robots/components/EmergencyStop'
 import { ROLES } from '../../../constants/roles'
 import { SCREENS } from '../../../constants/navigation'
 import { cleanUiText } from '../../../utils/format'
@@ -274,6 +275,7 @@ export function LiveMapPage() {
                     <div style={{ width: 96 }}>
                       <BatteryBar value={robotBattery(r)} threshold={lowBat} showPct />
                     </div>
+                    {canOperate && <EmergencyStop robot={r} small />}
                   </div>
                 </div>
               ))}

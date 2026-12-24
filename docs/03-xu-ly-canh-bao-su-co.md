@@ -64,7 +64,7 @@ Tổng **26 tình huống** trong tài liệu 05/11 (13 đã có hướng, 2 có
 | E4 | MQTT broker ngừng chạy | Chưa có hướng | Sự cố hệ thống, Operator xác nhận broker chạy lại | BROKER\_DOWN |
 | Thêm | Robot rảnh báo lỗi | Không có trong tài liệu | Sự cố, gửi bảo trì hoặc về sạc | FAULT |
 
-Khi Operator chọn “Coi như robot hỏng” ở B4, B5 hay B6, cảnh báo đó chuyển sang luồng B1 hoặc B2; màn SC-16 hiện mã dạng “B5 → B2”.
+Khi Operator chọn “Coi như robot hỏng” ở B4, B5 hay B6, cảnh báo đó chuyển sang luồng B1 hoặc B2; API ghi mã dạng “B5 → B2” (`doc.code`), màn SC-16 không hiện mã.
 
 ## 3. Nhóm A – Giao nhận hàng (5 tình huống)
 
@@ -148,7 +148,7 @@ Chỉ một nhánh hệ thống tự làm không cần Operator: hàng còn ở 
 
 1. Robot dừng và **tự xử lý tối đa 3 lần, mỗi lần 8 giây** (thử lại, chờ, đi tuyến khác). Operator chỉ theo dõi.
 2. Thành công: cảnh báo tự đóng, robot tiếp tục chuyến.
-3. Sau 3 lần vẫn không được: robot đứng yên, cảnh báo chuyển sang **B1 hoặc B2** tuỳ hàng đã lên robot hay chưa (màn hiện “B3 → B2”).
+3. Sau 3 lần vẫn không được: robot đứng yên, cảnh báo chuyển sang **B1 hoặc B2** tuỳ hàng đã lên robot hay chưa (màn hiện “B3 → B2”). Đường tự thông khi chưa cử ai: cảnh báo tự đóng, robot chạy tiếp. Đã cử người: robot bị giữ lại chờ người tới.
 
 ### B4 – Không còn đường đi
 
@@ -164,6 +164,13 @@ Tài liệu chưa chốt mất bao lâu thì coi là hỏng, nên prototype đ�
 
 - **Chờ robot kết nối lại**: robot kết nối lại thì cảnh báo tự đóng và chạy tiếp.
 - **Coi như robot hỏng**: sang B1/B2.
+
+**Phải biết hàng đang ở đâu trước (22/12/2026).** Robot mất mạng vẫn chạy và giao tiếp, nên tin cuối cùng có thể đã cũ. Bấm “Coi như robot hỏng” thì màn hình hỏi: robot đã lấy hàng chưa, khoa nào đã nhận. Operator tới xem robot, gọi khoa rồi trả lời:
+
+- Chưa lấy hàng → B1. Đã lấy hàng → B2 cho những đơn còn lại; đơn khoa đã nhận ghi COMPLETED\_BY\_HUMAN, không phải giao lại.
+- Khoa nào cũng nhận rồi → không cử ai, chỉ đưa robot đi bảo trì.
+
+Robot có mạng lại sau đó: hệ thống ra lệnh dừng lần nữa và cập nhật những gì robot đã giao. Nếu chuyến đã đóng mà robot vẫn đang chở hàng, đơn đó được lấy ra khỏi hàng chờ và cử người giao tay (không xuất kho lần 2).
 
 Mất kết nối khi robot đang rảnh cũng tạo cảnh báo này, nhưng không có hàng cần xử lý.
 
@@ -196,7 +203,7 @@ Nhóm C không tạo cảnh báo trên SC-16. Hệ thống chặn hoặc xử l�
 | C4 | Operator thấy mình tạo sai | Nhiệm vụ còn PENDING: có nút **Sửa** và **Huỷ** ở Hàng chờ. Đã phát lệnh: không còn nút huỷ | CANCELLED |
 | C5 | Không có robot đúng loại, đủ pin, đang rảnh | Đơn nằm trong hàng chờ; điểm ưu tiên cộng thêm 1 điểm mỗi 3 phút chờ, tối đa 20 | PENDING |
 
-Điểm ưu tiên của một nhiệm vụ trong hàng chờ = mức ưu tiên (Thường 10, Cao 30, Khẩn 60) + điểm hạn giao (còn ≤ 30 phút: 25, ≤ 60 phút: 15, ≤ 120 phút: 5) + điểm chờ (tối đa 20) + 15 nếu là đơn giao lại (RESCHEDULED).
+Điểm ưu tiên của một nhiệm vụ trong hàng chờ = mức ưu tiên (Thường 10, Cao 30, Khẩn 60) + điểm hạn giao (còn ≤ 30 phút: 25, ≤ 60 phút: 15, ≤ 120 phút: 5) + điểm chờ (tối đa 20) + 15 nếu là đơn giao lại (RESCHEDULED). Đơn Khẩn luôn đứng đầu hàng chờ, dù một đơn khác chờ lâu có điểm cao hơn (BR-09).
 
 C5 còn chờ chốt: tài liệu chưa có cảnh báo khi đơn sắp trễ hạn. v8 chỉ hiện nhãn trễ hạn trong Hàng chờ, chưa đẩy cảnh báo sang SC-16.
 
@@ -224,9 +231,9 @@ Cả 4 tình huống đều **chưa có hướng** trong tài liệu. Prototype 
 
 **E2 – Trạm sạc đầy.** Robot cần sạc mà hết cổng thì đứng ở trạm với nhãn “chờ cổng sạc”, có cổng trống thì tự vào sạc. Không tạo cảnh báo. Màn Trạm sạc (SC-18) hiện số cổng đang dùng và hàng chờ sạc.
 
-**E3 – AI Scheduler không phản hồi.** Hệ thống tạo cảnh báo, lần lập kế hoạch sau dùng **thuật toán dự phòng**: mỗi chuyến chở 1 đơn, lấy đơn theo điểm ưu tiên từ cao xuống, robot rảnh đúng loại gần điểm lấy nhất nhận trước; không gom đơn. Tài liệu ghi phương án dự phòng đã bị bỏ khỏi Design Brief vì FinalV2 không có, nên đây là chỗ cần quyết.
+**E3 – AI Scheduler không phản hồi.** Hệ thống tạo cảnh báo, lần lập kế hoạch sau dùng **thuật toán dự phòng**: mỗi chuyến chở 1 đơn, lấy đơn Khẩn trước rồi theo điểm ưu tiên từ cao xuống, robot rảnh đúng loại, đủ pin, gần điểm lấy nhất nhận trước; không gom đơn. Tài liệu ghi phương án dự phòng đã bị bỏ khỏi Design Brief vì FinalV2 không có, nên đây là chỗ cần quyết.
 
-**E4 – MQTT broker ngừng chạy.** Mọi robot mất kết nối cùng lúc. Hệ thống tạo **một** sự cố hệ thống thay vì hàng chục cảnh báo B5 riêng lẻ. Sau khi IT khởi động lại broker, Operator bấm **Broker đã chạy lại, kết nối lại các robot**; các robot kết nối lại và chạy tiếp.
+**E4 – MQTT broker ngừng chạy.** Mọi robot mất kết nối cùng lúc. Hệ thống tạo **một** sự cố hệ thống thay vì hàng chục cảnh báo B5 riêng lẻ. Sau khi IT khởi động lại broker, Operator bấm **Broker đã chạy lại, kết nối lại các robot**; các robot kết nối lại và chạy tiếp. Trong lúc mất broker, robot thật vẫn đi tiếp chuyến đã nhận, giữ lại các tin báo và gửi bù khi nối lại.
 
 ## 7. Cách thử trên web và các điểm cần chốt
 

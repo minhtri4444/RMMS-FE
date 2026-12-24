@@ -193,6 +193,8 @@ function RobotMarker({ robot: r, selected, onSelect, stack = 0, anchor = null, m
         </>
       ) : off ? (
         <circle r="16" fill="none" stroke="var(--crit)" strokeWidth="2" strokeDasharray="3 3" />
+      ) : r.operatorStopped ? (
+        <circle r="17" fill="none" stroke="var(--crit)" strokeWidth="2.5" />
       ) : r.await ? (
         <circle r="16" fill="none" stroke="var(--warn)" strokeWidth="2.5" strokeDasharray="6 3" />
       ) : r.lowBattery ? (
@@ -208,6 +210,8 @@ function RobotMarker({ robot: r, selected, onSelect, stack = 0, anchor = null, m
         <path d="M-3.5,-3.5L3.5,3.5M3.5,-3.5L-3.5,3.5" stroke="var(--crit)" strokeWidth="2" strokeLinecap="round" />
       ) : inc ? (
         <text y="4.6" textAnchor="middle" fontSize="13" fontWeight="800" fill="#fff">!</text>
+      ) : r.operatorStopped ? (
+        <rect x="-4" y="-4" width="8" height="8" rx="1" fill="#fff" />
       ) : r.displayState === 'charging' ? (
         <path d="M1.6,-6.6L-4,1.2H-0.4L-1.6,6.6L4,-1.2H0.4Z" fill="#fff" />
       ) : r.displayState === 'maintenance' ? (
@@ -223,6 +227,10 @@ function RobotMarker({ robot: r, selected, onSelect, stack = 0, anchor = null, m
       ) : r.waitingForPort ? (
         <text x={dx} y={subY} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="var(--warn)" style={halo}>
           chờ cổng sạc
+        </text>
+      ) : r.operatorStopped && !inc ? (
+        <text x={dx} y={subY} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="var(--crit)" style={halo}>
+          dừng khẩn
         </text>
       ) : null}
       {inc && (

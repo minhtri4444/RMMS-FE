@@ -30,12 +30,12 @@ Cả 3 repo làm trên nhánh **`minhtri/integration`**. Nhánh `main` chưa đ�
 | .NET SDK **8.0.4xx** | `global.json` khoá bản 8.0.428 (`winget install Microsoft.DotNet.SDK.8`) |
 | Node 22 | `npm install` trong `capstone-project` |
 | Python 3.11+ | `pip install paho-mqtt pillow` |
-| Webots R2025a | script mặc định ở `D:\Webots` |
+| Webots R2025a trở lên | script tự tìm; cài chỗ lạ thì đặt biến môi trường `WEBOTS_HOME` |
 | Mosquitto | chạy như service Windows, cổng 1883; script mặc định ở `D:\Mosquitto` |
 | Docker Desktop | Postgres cục bộ và test xUnit |
 | PostgreSQL 17 client | không cần: các lệnh database ở mục 3 chạy `psql`, `pg_restore` ngay trong container |
 
-**Cấu trúc thư mục:** clone cả 3 repo vào cùng một thư mục cha (ví dụ `D:\RMMS`), giữ đúng tên thư mục repo. Chép `tools/rmms-dev/dev-up.ps1` và `dev-down.ps1` của repo này ra **thư mục cha** đó. Nếu Webots hay Mosquitto cài chỗ khác thì sửa đường dẫn `D:\Webots`, `D:\Mosquitto` trong script.
+**Cấu trúc thư mục:** clone cả 3 repo vào cùng một thư mục cha (ví dụ `D:\RMMS`), giữ đúng tên thư mục repo. Chép `tools/rmms-dev/dev-up.ps1` và `dev-down.ps1` của repo này ra **thư mục cha** đó. Nếu Mosquitto cài chỗ khác thì sửa đường dẫn `D:\Mosquitto` trong script.
 
 Ở cả 3 repo: `git fetch` rồi `git checkout minhtri/integration`.
 

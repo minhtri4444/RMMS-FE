@@ -4,6 +4,7 @@ import { route } from '../router'
 import { bad, conflict, forbidden, notFound } from '../errors'
 import { robotDetailDto, robotDto, robotTypeDto } from '../dto'
 import { invalidate, withToasts } from '../realtime'
+import { isBroken, resume, stop } from '../emergencyStop'
 
 const { S, RTYPE } = sim
 const ADMIN = { roles: ['ADMIN'] }
@@ -152,6 +153,26 @@ route('POST', '/robots/:id/back-to-service', ({ params, user }) => {
   changed()
   return { robot: dto(r) }
 }, OP)
+
+// Dừng khẩn (STOP) và chạy tiếp (RESUME)
+route('POST', '/robots/:id/commands', ({ params, body, user }) => {
+  const r = getRobot(params.id, user)
+  const command = String(body?.command || '').trim().toUpperCase()
+  if (command !== 'STOP' && command !== 'RESUME') throw bad('VALIDATION', 'Lệnh phải là STOP hoặc RESUME')
+  if (!r.connected) throw conflict('ROBOTS_OFFLINE', `${r.id} đang mất kết nối`)
+  if (command === 'RESUME' && isBroken(r)) throw conflict('ROBOTS_OPEN_INCIDENT', `${r.id} đang có sự cố chưa xử lý. Cho chạy tiếp ở màn Sự cố.`)
+  if (command === 'STOP') {
+    stop(r)
+    sim.emit('warn', `Đã gửi lệnh dừng khẩn tới ${r.id}`)
+    sim.log('Dừng khẩn robot', r.id)
+  } else {
+    resume(r)
+    sim.emit('info', `Đã cho ${r.id} chạy tiếp sau dừng khẩn`)
+    sim.log('Cho robot chạy tiếp', r.id)
+  }
+  changed()
+  return { commandId: `${r.id}-${command}`, robotId: r.id, command, status: 'PENDING', issuedAt: new Date().toISOString() }
+}, OP_ADMIN)
 
 route('PUT', '/robot-types/:type', ({ params, body }) => {
   const k = params.type

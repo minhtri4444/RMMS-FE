@@ -1,14 +1,20 @@
 import * as sim from '../simulation'
 import { route } from '../router'
 import { ApiError, bad, conflict, notFound } from '../errors'
-import { planDto, batchDto } from '../dto'
+import { planDto, planVersion, batchDto } from '../dto'
 import { modeOf } from '../navMap'
 import { invalidate } from '../realtime'
 
 const { S } = sim
 const current = () => sim.inFloor(() => (S.plan ? planDto(S.plan) : null))
-const need = () => {
+// If-Match = phiên bản Operator đang xem; không gửi thì hiểu là bản nháp hiện tại (như backend)
+const same = (ifMatch) => {
+  if (ifMatch && ifMatch !== `"${planVersion(S.plan)}"`)
+    throw conflict('PLAN_CHANGED', 'Kế hoạch vừa thay đổi sau khi bạn mở. Hãy xem lại bản mới rồi bấm lại.')
+}
+const need = (ifMatch) => {
   if (!S.plan) throw new ApiError(404, 'PLAN_NOT_FOUND', 'Chưa có kế hoạch nháp')
+  same(ifMatch)
   return S.plan
 }
 const OP = { roles: ['OPERATOR'] }
@@ -23,8 +29,8 @@ route('POST', '/plans', () => {
   return current()
 }, OP)
 
-route('PATCH', '/plans/current/tasks/:taskId', ({ params, body }) => {
-  need()
+route('PATCH', '/plans/current/tasks/:taskId', ({ params, body, ifMatch }) => {
+  need(ifMatch)
   if (!sim.task(params.taskId)) throw notFound('Nhiệm vụ không còn')
   const r = sim.moveTask(params.taskId, body.robotId || null)
   if (r.error) {
@@ -35,8 +41,8 @@ route('PATCH', '/plans/current/tasks/:taskId', ({ params, body }) => {
   return current()
 }, OP)
 
-route('PATCH', '/plans/current/tasks/:taskId/priority', ({ params, body }) => {
-  need()
+route('PATCH', '/plans/current/tasks/:taskId/priority', ({ params, body, ifMatch }) => {
+  need(ifMatch)
   if (!sim.task(params.taskId)) throw notFound('Nhiệm vụ không còn')
   if (!sim.PRI[body.priority]) throw bad('VALIDATION', 'Ưu tiên không hợp lệ')
   sim.setPriority(params.taskId, body.priority)
@@ -44,8 +50,8 @@ route('PATCH', '/plans/current/tasks/:taskId/priority', ({ params, body }) => {
   return current()
 }, OP)
 
-route('DELETE', '/plans/current/trips/:robotId', ({ params }) => {
-  const p = need()
+route('DELETE', '/plans/current/trips/:robotId', ({ params, ifMatch }) => {
+  const p = need(ifMatch)
   const t = p.trips.find((x) => x.robotId === params.robotId)
   if (!t) throw notFound('Chuyến này không còn trong kế hoạch')
   ;[...t.taskIds].forEach((id) => sim.moveTask(id, null))
@@ -53,8 +59,9 @@ route('DELETE', '/plans/current/trips/:robotId', ({ params }) => {
   return current()
 }, OP)
 
-route('DELETE', '/plans/current', () => {
+route('DELETE', '/plans/current', ({ ifMatch }) => {
   if (S.plan) {
+    same(ifMatch)
     S.plan = null
     sim.log('Bỏ kế hoạch', 'Operator bỏ kế hoạch đề xuất, nhiệm vụ vẫn ở hàng chờ')
   }
@@ -62,8 +69,8 @@ route('DELETE', '/plans/current', () => {
   return { ok: true }
 }, OP)
 
-route('POST', '/plans/current/release', () => {
-  const p = need()
+route('POST', '/plans/current/release', ({ ifMatch }) => {
+  const p = need(ifMatch)
   if (!p.trips.length) throw conflict('PLAN_EMPTY', 'Kế hoạch chưa có chuyến nào')
   if (modeOf(p.floor) !== 'NORMAL') throw conflict('FLOOR_MAINTENANCE', 'Tầng đang bảo trì, chưa phát chuyến mới')
   const before = S.batches.length

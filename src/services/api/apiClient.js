@@ -55,8 +55,8 @@ export const api = {
   get: (url, params) => request({ method: 'GET', url, params }),
   post: (url, data, options) => request({ method: 'POST', url, data, ...options }),
   put: (url, data) => request({ method: 'PUT', url, data }),
-  patch: (url, data) => request({ method: 'PATCH', url, data }),
-  delete: (url) => request({ method: 'DELETE', url }),
+  patch: (url, data, options) => request({ method: 'PATCH', url, data, ...options }),
+  delete: (url, options) => request({ method: 'DELETE', url, ...options }),
   // file tải về (Blob)
   download: (url, params) => request({ method: 'GET', url, params, responseType: 'blob' }),
 }

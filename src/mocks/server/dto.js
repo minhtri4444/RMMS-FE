@@ -1,6 +1,7 @@
 // Chuyển trạng thái nội bộ của mô phỏng thành DTO đúng dạng API backend sẽ trả.
 import * as sim from './simulation'
 import { ROLE_API } from './session'
+import { isStopped } from './emergencyStop'
 
 const { S } = sim
 
@@ -99,7 +100,7 @@ function routeOf(r) {
   const tr = sim.trip(r.tripId)
   if (!tr) return null
   const inc = S.incidents.find((i) => i.robotId === r.id && i.status === 'open' && i.tripId === r.tripId)
-  const live = r.connected && (r.state === 'moving' || r.state === 'stopped')
+  const live = r.connected && (r.state === 'moving' || r.state === 'stopped' || isStopped(r))
   const stuck = !!(inc && tr.status === 'active' && tr.stops[tr.idx])
   if (!live && !stuck) return null
   const pts = [{ x: r.x, y: r.y }, ...r.wp]
@@ -127,13 +128,15 @@ function routeOf(r) {
 export function robotDto(r) {
   const T = sim.RTYPE[r.type]
   const key = r.connected ? r.state : 'offline'
-  const [stateLabel, tone] = sim.RSTATE[key]
+  const operatorStopped = isStopped(r)
+  const [stateLabel, tone] = operatorStopped ? ['Dừng khẩn', 'crit'] : sim.RSTATE[key]
   const inc = S.incidents.find((i) => i.robotId === r.id && i.status === 'open')
   const tr = sim.trip(r.tripId)
   const st = tr ? tr.stops[tr.idx] : null
   const waiting = !!(r.await && r.state === 'stopped')
   let activity
   if (inc) activity = `${inc.id} · ${sim.INC[inc.type]}`
+  else if (operatorStopped) activity = `Đứng yên, chờ cho chạy tiếp${r.tripId ? ` · ${r.tripId}` : ''}`
   else if (waiting) activity = `Chờ khoa lấy hàng ${sim.mmss(r.stopLeft)}`
   else if (r.state === 'charging' && r.station) activity = `Đang sạc tại ${sim.locName(r.station)}`
   else if (st) activity = `Tới: ${sim.locName(st.loc)}`
@@ -173,6 +176,7 @@ export function robotDto(r) {
     incident: inc ? { id: inc.id, type: inc.type, typeName: sim.INC[inc.type], phase: sim.phaseOf(inc) } : null,
     route: routeOf(r),
     note: r.note || null,
+    operatorStopped,
   }
 }
 
@@ -370,6 +374,14 @@ const due = (done, deadlineSec) => {
   return { late, minutes: late ? Math.ceil((done - deadlineSec) / 60) : Math.max(0, Math.floor((deadlineSec - done) / 60)) }
 }
 
+// Phiên bản kế hoạch như backend: mã bản nháp + số lần sửa. Mỗi lần soạn lại là một bản nháp mới, số lần sửa về 1.
+const draftNo = new WeakMap()
+let nextDraft = 100
+export const planVersion = (p) => {
+  if (!draftNo.has(p)) draftNo.set(p, nextDraft++)
+  return `L-${draftNo.get(p)}.${(p.adjust || 0) + 1}`
+}
+
 export function planDto(p) {
   const pend = S.tasks.filter(sim.isPend)
   const lateIds = Object.keys(p.reasons)
@@ -393,6 +405,7 @@ export function planDto(p) {
     }
   }
   return {
+    version: planVersion(p),
     createdAt: clock(p.created),
     auto: !!p.why && p.why.startsWith('Tự'),
     why: p.why || '',
@@ -460,6 +473,12 @@ export function planDto(p) {
 // Lô của mô phỏng đều thuộc hôm nay
 const todayLabel = () => new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' })
 
+// "3/4 hoàn thành · 1 không thành công" của engine, thêm số đơn người giao tay sau phần hoàn thành như backend
+function batchResult(b) {
+  const human = S.tasks.filter((t) => t.batchId === b.id && t.byHuman).length
+  return human ? (b.result || '').replace('hoàn thành', `hoàn thành · ${human} người giao tay`) : b.result || ''
+}
+
 export const batchDto = (b) => ({
   id: b.id,
   date: todayLabel(),
@@ -471,7 +490,7 @@ export const batchDto = (b) => ({
   tasks: b.tasks,
   distance: b.aiDist,
   baseDistance: b.simpleDist,
-  result: b.result || '',
+  result: batchResult(b),
 })
 
 export const itemDto = (i) => {

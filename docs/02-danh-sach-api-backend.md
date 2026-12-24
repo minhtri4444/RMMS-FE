@@ -8,12 +8,12 @@ Danh sách API REST mà backend .NET cần có để chuyển [prototype v8.2](h
 
 Tổng cộng **97 endpoint REST chia 10 nhóm (mục 2–11), 1 hub realtime SignalR, và 1 endpoint chỉ dùng khi demo**. Danh sách này là đề xuất; tên và trường có thể đổi khi nhóm backend thiết kế chi tiết.
 
-- **Đường dẫn gốc:** `/api/v1`. JSON, tên trường camelCase. Thời gian theo ISO 8601 có múi giờ (`2026-11-10T09:30:00+07:00`).
+- **Đường dẫn gốc:** `/api/v1`. JSON, tên trường camelCase. Thời gian theo ISO 8601 có múi giờ (`2026-11-10T09:30:00+07:00`). Bộ lọc `from`, `to` chỉ ghi ngày (`2026-11-10`) là ngày Việt Nam, tính cả ngày `to`.
 - **Xác thực:** JWT Bearer. Access token 30 phút, refresh token 7 ngày.
 - **Phân quyền:** theo vai trò `OPERATOR`, `SUPERVISOR`, `ADMIN`. Cột “Vai trò” trong các bảng dưới ghi vai trò được gọi; Supervisor được gọi mọi API `GET` của phần vận hành nhưng không được gọi API ghi.
 - **Danh sách:** `?page=1&pageSize=20&sort=createdAt:desc`, trả về `{ items, page, pageSize, total }`.
 - **Lỗi:** chuẩn ProblemDetails của ASP.NET: `{ type, title, status, detail, errors }`. Mã lỗi nghiệp vụ nằm trong `type`, ví dụ `BR-11_SLOT_FULL`, `BR-14_PLAN_LOCKED`, `TASK_NOT_PENDING`.
-- **Ghi đồng thời:** những bản ghi nhiều người cùng sửa (kế hoạch, sự cố, nhiệm vụ) có `version`; gửi `If-Match` khi ghi, sai thì trả 409.
+- **Ghi đồng thời:** kế hoạch nháp có `version` (mã kế hoạch + số lần sửa, ví dụ `L-123.2`); màn Điều phối gửi `If-Match` khi sửa, bỏ, phát lệnh, bản đã cũ thì trả 409 `PLAN_CHANGED`. Sự cố và nhiệm vụ: backend khoá dòng và kiểm trạng thái khi ghi, chưa dùng `If-Match`.
 - **Nhật ký:** mọi API ghi đều tự ghi một dòng vào nhật ký hoạt động (ai, lúc nào, làm gì), frontend không phải gọi riêng.
 
 **Phạm vi tầng:** mỗi tài khoản Operator có trường `floor`. Backend tự lọc mọi API đọc của Operator theo tầng đó (robot, nhiệm vụ, hàng chờ, kế hoạch, chuyến, sự cố, lịch, trạm sạc, vị trí), frontend không cần gửi `floor`. Operator gọi API ghi lên bản ghi của tầng khác thì nhận 403 `FLOOR_FORBIDDEN`. Sự cố hệ thống không gắn robot (AI\_DOWN, BROKER\_DOWN) mọi Operator đều thấy. Supervisor và Admin thấy mọi tầng, có thể lọc bằng `?floor=`.
@@ -189,7 +189,7 @@ Màn SC-05 Robot (Admin), SC-14 Chi tiết robot, SC-13 Bản đồ trực tiế
 | --- | --- | --- | --- |
 | GET | `/robot-types` | Tất cả | 4 loại robot: số ngăn, kích thước và tải mỗi ngăn, tải trọng, tốc độ, loại trạm nhà |
 | PUT | `/robot-types/{type}` | Admin | Sửa thông số; kiểm tra số ngăn × tải mỗi ngăn ≤ tải trọng |
-| GET | `/robots` | Tất cả | Danh sách robot kèm trạng thái hiện tại: tầng, toạ độ, pin, `status` (FinalDB), `isConnected`, chuyến đang chạy, việc đang làm. Lọc `floor`, `type`, `status`, `isConnected`. Operator chỉ nhận robot tầng mình |
+| GET | `/robots` | Tất cả | Danh sách robot kèm trạng thái hiện tại: tầng, toạ độ, pin, `status` (FinalDB), `isConnected`, `operatorStopped` (đang dừng khẩn), chuyến đang chạy, việc đang làm. Lọc `floor`, `type`, `status`, `isConnected`. Operator chỉ nhận robot tầng mình |
 | GET | `/robots/{id}` | Tất cả | Chi tiết: trạng thái, từng ngăn (nhiệm vụ, cảm biến báo còn hàng hay trống), chuyến hiện tại, sự cố đang mở |
 | GET | `/robots/{id}/history` | Tất cả | Chuyến, sự cố, lần sạc trong khoảng thời gian `from`, `to` |
 | POST | `/robots` | Admin | Thêm robot: mã, loại, tầng, trạm nhà, ghi chú. Robot mới là INACTIVE, `isConnected = false` tới khi gửi trạng thái đầu tiên |
@@ -200,6 +200,7 @@ Màn SC-05 Robot (Admin), SC-14 Chi tiết robot, SC-13 Bản đồ trực tiế
 | POST | `/robots/{id}/charge` | Operator | Gửi robot AVAILABLE về sạc |
 | POST | `/robots/{id}/maintenance` | Operator | Đưa robot vào MAINTENANCE |
 | POST | `/robots/{id}/back-to-service` | Operator | Bảo trì xong: MAINTENANCE hoặc ERROR → AVAILABLE |
+| POST | `/robots/{id}/commands` | Operator, Admin | Dừng khẩn `{ "command": "STOP" }`, chạy tiếp `{ "command": "RESUME" }`. Robot đứng yên và giữ chuyến, không mở sự cố. Lỗi: `ROBOTS_OFFLINE`, `ROBOTS_OPEN_INCIDENT` (đang có sự cố thì cho chạy tiếp ở màn Sự cố) |
 
 Các lệnh trên được backend chuyển thành tin MQTT `rmms/v1/{robotId}/command` gửi xuống robot.
 
@@ -272,7 +273,7 @@ Màn SC-12 Hàng chờ, SC-19 Lịch sử nhiệm vụ. Một nhiệm vụ = m�
 
 | Method | Endpoint | Vai trò | Mô tả |
 | --- | --- | --- | --- |
-| GET | `/tasks/queue` | Operator, Supervisor | Nhiệm vụ chờ phát lệnh (PENDING, RESCHEDULED) xếp theo điểm ưu tiên, kèm từng thành phần điểm (mức, hạn, chờ, giao lại), dự kiến trễ. Lọc `floor`, `type` |
+| GET | `/tasks/queue` | Operator, Supervisor | Nhiệm vụ chờ phát lệnh (PENDING, RESCHEDULED): đơn Khẩn đứng đầu, còn lại xếp theo điểm ưu tiên, kèm từng thành phần điểm (mức, hạn, chờ, giao lại), dự kiến trễ. Lọc `floor`, `type` |
 | GET | `/tasks` | Tất cả | Tìm nhiệm vụ: lọc `status` (nhiều giá trị), `floor`, `type`, `department`, `robotId` (mã robot), `requestCode`, `importId`, `from`, `to`, `q`. Trả `{items, page, pageSize, total}`. Với `view=history` trả dạng Lịch sử (xem dưới) |
 | GET | `/tasks/{id}` | Tất cả | Chi tiết: món, số lượng, kg, khoa, ngăn, robot, chuyến, số lần thất bại, sự cố liên quan, người giao tay |
 | GET | `/tasks/{id}/timeline` | Tất cả | Dòng thời gian `{items:[{t:"HH:mm", text, detail}]}`, câu như `mTimeline`: tạo, phát lệnh, rời điểm lấy, tới khoa, cảm biến báo trống, thất bại (lý do), hàng về điểm lấy, giao lại, giao tay, huỷ. Tầng khác: 403 `FLOOR_FORBIDDEN`; không có: 404 `NOT_FOUND` |
@@ -290,8 +291,8 @@ Màn SC-11 Điều phối, SC-17 Chuyến đang chạy, SC-22 Lịch sử điề
 
 | Method | Endpoint | Vai trò | Mô tả |
 | --- | --- | --- | --- |
-| GET | `/plans/current` | Operator, Supervisor | Kế hoạch nháp của tầng (Operator: tầng mình; Supervisor: `?floor=`): nguồn (AI hoặc FALLBACK), lý do lập, từng chuyến PLANNED (robot, điểm lấy, thứ tự điểm giao, giờ dự kiến, quãng đường), đơn phải chờ và lý do, đơn dự kiến trễ và vì sao, so sánh với cách xếp đơn giản, số lần chỉnh tay. 204 nếu chưa có |
-| POST | `/plans` | Operator | Lập hoặc lập lại kế hoạch cho tầng của Operator từ hàng chờ (ghi đè nháp cũ). AI không phản hồi thì dùng thuật toán dự phòng (mỗi chuyến 1 đơn, lấy theo điểm ưu tiên từ cao xuống) và tạo cảnh báo AI\_DOWN |
+| GET | `/plans/current` | Operator, Supervisor | Kế hoạch nháp của tầng (Operator: tầng mình; Supervisor: `?floor=`): `version`, nguồn (AI hoặc FALLBACK), lý do lập, từng chuyến PLANNED (robot, điểm lấy, thứ tự điểm giao, giờ dự kiến, quãng đường), đơn phải chờ và lý do, đơn dự kiến trễ và vì sao, so sánh với cách xếp đơn giản, số lần chỉnh tay. 204 nếu chưa có |
+| POST | `/plans` | Operator | Lập hoặc lập lại kế hoạch cho tầng của Operator từ hàng chờ (ghi đè nháp cũ). AI không phản hồi thì dùng thuật toán dự phòng (mỗi chuyến 1 đơn, đơn Khẩn trước rồi theo điểm ưu tiên từ cao xuống) và tạo cảnh báo AI\_DOWN |
 | PATCH | `/plans/current/tasks/{taskId}` | Operator | Chuyển đơn sang robot khác hoặc về chờ (`robotId: null`). Lỗi `BR-11_SLOT_FULL`, `BR-10_PICKUP_MISMATCH`, `BR-13_WRONG_TYPE`, `FLOOR_FORBIDDEN`. Trả kế hoạch đã tính lại |
 | PATCH | `/plans/current/tasks/{taskId}/priority` | Operator | Đổi ưu tiên một đơn ngay trong kế hoạch; trả kế hoạch đã tính lại |
 | DELETE | `/plans/current/trips/{robotId}` | Operator | Bỏ một chuyến PLANNED; các đơn của chuyến đó về chờ |
@@ -301,6 +302,8 @@ Màn SC-11 Điều phối, SC-17 Chuyến đang chạy, SC-22 Lịch sử điề
 | GET | `/plans/{planId}` | Operator, Supervisor | Chi tiết một lần điều phối đã phát |
 | GET | `/trips` | Tất cả | Chuyến; lọc `status` (DISPATCHED và IN\_PROGRESS cho SC-17; COMPLETED, ABORTED cho bảng chuyến đã kết thúc), `kind` (DELIVERY, REASSIGN, WASTE, CLEAN), `robotId`, `floor`, `from`, `to` |
 | GET | `/trips/{tripId}` | Tất cả | Chi tiết chuyến: `status`, điểm dừng, điểm hiện tại, từng ngăn (nhiệm vụ, cảm biến báo còn hàng hay trống, lúc nào trống) |
+
+Các lệnh ghi vào `/plans/current` (chuyển đơn, đổi ưu tiên, bỏ chuyến, bỏ kế hoạch, phát lệnh) nhận `If-Match: "<version>"`. Nháp đã sửa hoặc đã được soạn lại: 409 `PLAN_CHANGED`, không ghi gì. Không gửi `If-Match` thì hiểu là bản nháp hiện tại.
 
 Backend tự soạn kế hoạch khi một robot vừa rảnh mà còn đơn chờ đúng loại, rồi bắn sự kiện realtime `plan.drafted` để màn Điều phối hiện thông báo. Sau khi phát lệnh, chuyến chỉ đổi được qua API sự cố (BR-14).
 
@@ -313,7 +316,7 @@ Màn SC-16 Cảnh báo & sự cố. Backend phát hiện sự cố từ tin MQTT
 | GET | `/incidents` | Operator, Supervisor | Danh sách; lọc `status` (OPEN, RESOLVED), `category` (ROBOT, MISSION, SYSTEM), `type`, `robotId`, `from`, `to` |
 | GET | `/incidents/{id}` | Operator, Supervisor | Chi tiết: loại, mức độ, robot, chuyến, hàng đang ở đâu (`cargo`: ONBOARD, PICKUP, ROUTE, NONE), nhiệm vụ bị ảnh hưởng, giai đoạn (SELF, DECIDE, HUMAN, DONE), đề xuất, danh sách hành động được phép kèm nhãn, mã tình huống tài liệu (A1, B5 → B2…) và trạng thái tài liệu, dòng thời gian |
 | POST | `/incidents/{id}/actions` | Operator | Thực hiện một hành động (bảng dưới). Sai giai đoạn hoặc không được phép: 409 `ACTION_NOT_ALLOWED` |
-| GET | `/incidents/stats` | Operator, Supervisor | Đang mở, đã xử lý (do Operator / tự động), thời gian xử lý trung bình, số nhiệm vụ giao tay. Lọc `from`, `to` |
+| GET | `/incidents/stats` | Operator, Supervisor | Đang mở, đã xử lý (do Operator / tự động), thời gian xử lý trung bình, số nhiệm vụ giao tay; trừ “đang mở” thì là số của hôm nay |
 
 Nội dung gửi lên `POST /incidents/{id}/actions`:
 
@@ -329,12 +332,14 @@ Nội dung gửi lên `POST /incidents/{id}/actions`:
 | REQUEUE | B1 | — | Nhiệm vụ về hàng chờ ưu tiên cao (RESCHEDULED) |
 | RESUME | B4 | — | Đường đã thông, robot chạy tiếp |
 | WAIT\_CONN | B5 | — | Chờ robot kết nối lại; kết nối lại thì tự đóng |
-| AS\_FAULT | B4, B5, B6 | — | Coi như robot hỏng, tính lại đề xuất theo B1/B2 |
+| AS\_FAULT | B4, B5, B6 | `cargo` (PICKUP hoặc ONBOARD) và `received` (mã các đơn khoa đã nhận), bắt buộc khi `decision.cargoCheck` khác null | Coi như robot hỏng, tính lại đề xuất theo B1/B2 |
 | BROKER\_UP | E4 | — | Xác nhận broker chạy lại, kết nối lại các robot |
 | MAINTENANCE, CHARGE | Robot rảnh báo lỗi | — | Gửi robot đi bảo trì hoặc về sạc |
 | NOTIFY | B6 15%, E1, E3 | `note` (tuỳ chọn) | Ghi nhận, đóng cảnh báo |
 
 Ví dụ: `POST /incidents/SC-014/actions` với `{"action":"HUMAN","assignee":"Phạm Văn Khoa"}`, giao xong gọi tiếp `{"action":"HUMAN_DONE","after":"MAINTENANCE"}`.
+
+**Hỏi hàng đang ở đâu (22/12/2026).** Robot mất mạng vẫn chạy và giao tiếp, nên khi robot đang mất kết nối (hoặc hệ thống biết mình bị thiếu tin) mà chuyến còn đơn chưa giao, chi tiết sự cố trả thêm `decision.cargoCheck`: `{ pickupName, canBeAtPickup, tasks: [{ id, departmentName, slot, itemName, quantity, unit }] }`. Khi đó màn hình phải hỏi Operator rồi mới gửi AS\_FAULT (kể cả khi AS\_FAULT là đề xuất), ví dụ `{"action":"AS_FAULT","cargo":"ONBOARD","received":["NV-0112"]}` hoặc `{"action":"AS_FAULT","cargo":"PICKUP"}`. Thiếu câu trả lời: 400 `VALIDATION`. Đơn trong `received` ghi COMPLETED\_BY\_HUMAN; `canBeAtPickup: false` thì không nhận PICKUP.
 
 ## 10. Lịch định kỳ và sạc
 
@@ -436,8 +441,8 @@ Khung “Giả lập tình huống” và các nút điều khiển đồng hồ
 | Màn | API khi mở màn | API khi bấm nút | Realtime |
 | --- | --- | --- | --- |
 | Đăng nhập, đặt mật khẩu lần đầu, đổi mật khẩu, quên mật khẩu, đăng xuất, menu | — | `POST /auth/login`, `GET /auth/me`, POST /auth/change-password, POST /auth/forgot-password, POST /auth/logout | — |
-| SC-13 Bản đồ trực tiếp | `GET /floors/{f}/map`, `GET /robots?floor=`, `GET /events` | — | robot.updated, trip.updated, event.logged |
-| SC-14 Chi tiết robot | `GET /robots/{id}`, `GET /robots/{id}/history` | suspend, resume, charge, maintenance, back-to-service | robot.updated |
+| SC-13 Bản đồ trực tiếp | `GET /floors/{f}/map`, `GET /robots?floor=`, `GET /events` | commands (dừng khẩn, chạy tiếp) | robot.updated, trip.updated, event.logged |
+| SC-14 Chi tiết robot | `GET /robots/{id}`, `GET /robots/{id}/history` | commands (dừng khẩn, chạy tiếp), suspend, resume, charge, maintenance, back-to-service | robot.updated |
 | SC-10 Tạo nhiệm vụ | `GET /items`, `GET /locations?kind=DEPT`, `GET /hospital-files`, `GET /imports` | `POST /requests/preview`, `POST /requests`, `GET /imports/template`, `POST /imports`, `POST /imports/{id}/commit`, `DELETE /imports/{id}` | import.received |
 | SC-12 Hàng chờ | `GET /tasks/queue`, `GET /tasks?status=DELIVERY_FAILED` | `PUT /tasks/{id}`, `POST /tasks/{id}/cancel`, `POST /tasks/{id}/redeliver` | queue.changed, task.updated |
 | SC-11 Điều phối | `GET /plans/current` | `POST /plans`, `PATCH .../tasks/{id}`, `PATCH .../priority`, `DELETE .../trips/{robotId}`, `DELETE /plans/current`, `POST /plans/current/release` | plan.drafted, robot.updated |

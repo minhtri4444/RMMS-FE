@@ -69,7 +69,7 @@ export function QueuePage() {
       >
         {readOnly
           ? 'Danh sách nhiệm vụ đang chờ, đang chạy và giao không thành công (chế độ chỉ xem).'
-          : 'Nhiệm vụ tự sắp xếp theo điểm ưu tiên (mức ưu tiên, hạn giao và thời gian chờ). Chỉ sửa hoặc huỷ được khi chưa phát lệnh.'}
+          : 'Đơn Khẩn luôn đứng đầu, còn lại tự sắp xếp theo điểm ưu tiên (mức ưu tiên, hạn giao và thời gian chờ). Chỉ sửa hoặc huỷ được khi chưa phát lệnh.'}
       </PageHeader>
 
       <Resource state={queue}>

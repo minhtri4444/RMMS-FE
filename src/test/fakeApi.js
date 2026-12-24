@@ -3,7 +3,7 @@
 //   fakeApi.on('POST', '/plans', () => plan)                    hoặc tính theo (params | body)
 //   fakeApi.on('POST', '/plans/current/release', fail('PLAN_STALE', 'Kế hoạch đã cũ'))
 // Request chưa khai báo → lỗi "chưa giả", để test lộ ra màn hình đang gọi API nào ngoài dự kiến.
-// fakeApi.calls ghi lại mọi request theo thứ tự: { method, url, body }.
+// fakeApi.calls ghi lại mọi request theo thứ tự: { method, url, body, headers }.
 const routes = new Map()
 
 export const fakeApi = {
@@ -30,8 +30,8 @@ export function fail(code, message, status = 409, extra = null) {
   }
 }
 
-async function request(method, url, body) {
-  fakeApi.calls.push({ method, url, body })
+async function request(method, url, body, options) {
+  fakeApi.calls.push({ method, url, body, headers: options?.headers ?? {} })
   const key = `${method} ${url}`
   if (!routes.has(key)) throw new Error(`Chưa giả API ${key}`)
   const response = routes.get(key)
@@ -52,10 +52,10 @@ export const apiClientMock = {
   setUnauthorizedHandler: () => {},
   api: {
     get: (url, params) => request('GET', withQuery(url, params)),
-    post: (url, data) => request('POST', url, data),
+    post: (url, data, options) => request('POST', url, data, options),
     put: (url, data) => request('PUT', url, data),
-    patch: (url, data) => request('PATCH', url, data),
-    delete: (url) => request('DELETE', url),
+    patch: (url, data, options) => request('PATCH', url, data, options),
+    delete: (url, options) => request('DELETE', url, undefined, options),
     download: (url) => request('GET', url),
   },
 }

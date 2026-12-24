@@ -4,6 +4,7 @@ import { Chip, PriorityChip } from '../../../components/ui/Chips'
 import { Rich } from '../../../components/ui/Rich'
 import { Modal, ModalFooter } from '../../../components/ui/Modal'
 import { cleanUiText, formatDuration } from '../../../utils/format'
+import { CargoModal } from './CargoModal'
 
 const cleanIncidentLine = (text) => cleanUiText(text)?.replace(/^([^·]+?)\s+cử\s+\1\s+/u, '$1 tự nhận ')
 
@@ -104,10 +105,11 @@ function HumanModal({ incident: i, onClose, onConfirm }) {
 }
 
 export function IncidentDetail({ incident: i, canOperate, onAct }) {
-  const [askHuman, setAskHuman] = useState(false)
+  const [ask, setAsk] = useState(null) // hộp thoại đang mở: 'HUMAN' chọn người đi, 'CARGO' hỏi hàng đang ở đâu
   const quiet = (p) => p.catch(() => {})
-  const choose = (action) => (action === 'HUMAN' ? setAskHuman(true) : quiet(onAct({ action })))
-  const accept = () => (i.decision.proposal.action === 'HUMAN' ? setAskHuman(true) : quiet(onAct({ action: 'ACCEPT' })))
+  const asks = (action) => (action === 'HUMAN' ? 'HUMAN' : action === 'AS_FAULT' && i.decision.cargoCheck ? 'CARGO' : null)
+  const choose = (action) => (asks(action) ? setAsk(asks(action)) : quiet(onAct({ action })))
+  const accept = () => (asks(i.decision.proposal.action) ? choose(i.decision.proposal.action) : quiet(onAct({ action: 'ACCEPT' })))
 
   const header = (
     <>
@@ -140,11 +142,12 @@ export function IncidentDetail({ incident: i, canOperate, onAct }) {
     return (
       <>
         {header}
+        <div className="note ok block">
+          {cleanUiText(i.resolution.text)} — <b>{i.resolution.by}</b>
+        </div>
+        {(cargo || i.remaining.length > 0 || i.stopsLeft.length > 0) && <h2 style={{ marginTop: 16 }}>Lúc xảy ra sự cố</h2>}
         {cargo}
         <Remaining incident={i} />
-        <div className="note ok block">
-          {i.resolution.text} — <b>{i.resolution.by}</b>
-        </div>
         <Timeline items={i.timeline} />
       </>
     )
@@ -186,10 +189,10 @@ export function IncidentDetail({ incident: i, canOperate, onAct }) {
             <div className="actions" style={{ marginTop: 10 }}>
               <button type="button" className="btn pri" onClick={() => quiet(onAct({ action: 'HUMAN_DONE', after: i.human.confirm.after }))}>
                 <Check size={15} />
-                {i.human.confirm.label}
+                {cleanUiText(i.human.confirm.label)}
               </button>
             </div>
-            {i.human.confirm.hint && <p className="muted" style={{ fontSize: 12.5, margin: '6px 0 0' }}>{i.human.confirm.hint}</p>}
+            {i.human.confirm.hint && <p className="muted" style={{ fontSize: 12.5, margin: '6px 0 0' }}>{cleanUiText(i.human.confirm.hint)}</p>}
           </>
         ) : (
           <div className="note warn block" style={{ marginTop: 10 }}>Đang chờ Operator xác nhận.</div>
@@ -205,14 +208,14 @@ export function IncidentDetail({ incident: i, canOperate, onAct }) {
       {cargo}
       <Remaining incident={i} />
       <div className="note block">
-        <b>Đề xuất:</b> {d.proposal.label}
+        <b>Đề xuất:</b> {cleanUiText(d.proposal.label)}
         {d.proposal.target && (
           <>
             {' → '}
             <b>{d.proposal.target.id}</b> (rảnh, pin {d.proposal.target.battery}%)
           </>
         )}
-        {d.proposal.note && ` — ${d.proposal.note}`}
+        {d.proposal.note && ` — ${cleanUiText(d.proposal.note)}`}
       </div>
       {d.why && <p className="muted" style={{ fontSize: 12.5, margin: '6px 0' }}>{cleanUiText(d.why)}</p>}
       {canOperate ? (
@@ -223,7 +226,7 @@ export function IncidentDetail({ incident: i, canOperate, onAct }) {
           </button>
           {d.options.map((o) => (
             <button key={o.action} type="button" className="btn" disabled={o.disabled} title={o.disabledReason || undefined} onClick={() => choose(o.action)}>
-              {o.label}
+              {cleanUiText(o.label)}
             </button>
           ))}
         </div>
@@ -231,7 +234,8 @@ export function IncidentDetail({ incident: i, canOperate, onAct }) {
         <div className="note warn block" style={{ marginTop: 10 }}>Đang chờ Operator xử lý.</div>
       )}
       <Timeline items={i.timeline} />
-      {askHuman && <HumanModal incident={i} onClose={() => setAskHuman(false)} onConfirm={(assignee) => onAct({ action: 'HUMAN', assignee })} />}
+      {ask === 'HUMAN' && <HumanModal incident={i} onClose={() => setAsk(null)} onConfirm={(assignee) => onAct({ action: 'HUMAN', assignee })} />}
+      {ask === 'CARGO' && d.cargoCheck && <CargoModal incident={i} onClose={() => setAsk(null)} onConfirm={(answer) => onAct({ action: 'AS_FAULT', ...answer })} />}
     </>
   )
 }

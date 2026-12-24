@@ -16,6 +16,13 @@ function rich(html) {
     .map((part) => (part.startsWith('<b>') ? { text: sim.decodeHtml(part), bold: true } : { text: sim.decodeHtml(part) }))
 }
 
+// Sự cố của cả hệ thống, không có robot hay hàng nào phải xử lý (cùng câu chữ với backend)
+const SYSTEM_WHY = {
+  BROKER_DOWN: 'Robot đang chạy vẫn đi tiếp chuyến đã nhận và giữ lại các tin chưa gửi. Báo IT bật lại broker; robot tự nối lại, gửi bù, rồi Operator bấm xác nhận.',
+  AI_DOWN: 'Vẫn điều phối được: các kế hoạch tiếp theo dùng thuật toán dự phòng (đơn khẩn trước, mỗi chuyến một đơn) cho tới khi AI chạy lại.',
+  SCHEDULE_LATE: 'Lịch không bị bỏ: robot rảnh đầu tiên đúng loại sẽ chạy lượt này. Operator chỉ cần ghi nhận.',
+}
+
 const HUMAN_MODE = {
   deliver: 'đang tới chỗ robot, lấy hàng trong robot và giao các điểm còn lại bằng tay',
   pickup: 'đang tới điểm lấy hàng, lấy hàng và giao tay',
@@ -41,10 +48,51 @@ function summaryDto(i) {
   }
 }
 
+// Robot mất mạng: tin cuối cùng của robot có thể đã cũ, nên "Coi như robot hỏng" phải kèm câu trả lời hàng đang ở đâu
+function cargoCheckOf(i) {
+  const r = sim.robot(i.robotId)
+  if (i.status !== 'open' || !r || r.connected || !sim.incOpts(i).includes('AS_FAULT')) return null
+  const c = sim.cargoOf(r)
+  if (c.cargo !== 'pickup' && c.cargo !== 'onboard') return null
+  return {
+    pickupName: c.pickup ? sim.locName(c.pickup) : null,
+    canBeAtPickup: c.cargo === 'pickup',
+    tasks: c.remaining.map(sim.task).map((t) => {
+      const it = sim.itemOf(t.item)
+      return { id: t.id, departmentName: sim.locName(t.dest), slot: t.slot || null, itemName: it ? it.name : null, quantity: t.qty ?? null, unit: t.unit || (it ? it.unit : null) }
+    }),
+  }
+}
+
+// Ghi điều Operator nhìn thấy vào chuyến và đơn, trước khi tính cách xử lý như robot hỏng
+function answerCargo(i, { cargo, received = [] }) {
+  const check = cargoCheckOf(i)
+  if (!check) return
+  if (cargo !== 'PICKUP' && cargo !== 'ONBOARD') throw bad('VALIDATION', 'Hệ thống không có tin mới từ robot: chọn hàng đang ở đâu trước khi xử lý như robot hỏng')
+  const ids = check.tasks.map((t) => t.id)
+  if (cargo === 'PICKUP' ? !check.canBeAtPickup || received.length : received.some((id) => !ids.includes(id))) throw bad('VALIDATION', 'Dữ liệu gửi lên không hợp lệ')
+  const who = S.user.name
+  if (cargo === 'PICKUP') return sim.tl(i, `${who} đã xem ${i.robotId}: chưa lấy hàng`, who)
+
+  const { tr } = sim.cargoOf(sim.robot(i.robotId))
+  const pass = (stop) => Object.assign(stop, { done: true, doneT: S.simT })
+  tr.stops.filter((s) => s.kind === 'pickup' && !s.done).forEach(pass)
+  ids.map(sim.task).forEach((t) => {
+    t.status = 'in_progress'
+    if (received.includes(t.id)) Object.assign(t, { status: 'completed', doneT: S.simT, byHuman: who, awaitConfirm: false })
+  })
+  const left = ids.filter((id) => !received.includes(id))
+  tr.stops.filter((s) => s.kind === 'drop' && !s.done && !s.taskIds.some((id) => left.includes(id))).forEach(pass)
+  tr.idx = Math.max(0, tr.stops.findIndex((s) => !s.done))
+  const seen = !received.length ? 'hàng đang trong robot' : `khoa đã nhận ${received.join(', ')}${left.length ? `, còn trong robot ${left.join(', ')}` : ', robot hết hàng'}`
+  sim.tl(i, `${who} đã xem ${i.robotId}: ${seen}`, who)
+}
+
 function detailDto(i) {
   const r = sim.robot(i.robotId)
   const ph = sim.phaseOf(i)
   const tasks = i.remaining.map(sim.task).filter(Boolean)
+  const cargoCheck = ph === 'decide' ? cargoCheckOf(i) : null
   const dto = {
     ...summaryDto(i),
     selfFailed: !!i.selfFailed,
@@ -54,7 +102,7 @@ function detailDto(i) {
     openSeconds: i.status === 'open' ? Math.round(S.simT - i.time) : null,
     resolvedAfterSeconds: i.status !== 'open' && i.resolvedT != null ? Math.round(i.resolvedT - i.time) : null,
     disconnectTimeout: i.type === 'DISCONNECTED' ? S.config.timeout : null,
-    cargoNote: sim.MIS_T.includes(i.type) ? rich(sim.misText(i)) : r && (i.cargo || tasks.length) ? rich(sim.cargoText(i)) : null,
+    cargoNote: sim.MIS_T.includes(i.type) ? rich(sim.misText(i)) : r && (i.cargo || tasks.length) ? rich((cargoCheck ? 'Theo tin cuối cùng của robot: ' : '') + sim.cargoText(i)) : null,
     remaining: i.cargo !== 'route' ? tasks.map((t) => ({ id: t.id, departmentName: sim.locName(t.dest), priority: t.priority })) : [],
     stopsLeft: i.cargo === 'route' ? (i.left || []).map((l) => sim.locName(l)) : [],
     timeline: (i.tl || []).map((x) => ({ time: sim.hhmmss(x.t), text: x.text, who: x.who && x.who !== sim.SYS ? x.who : null })),
@@ -100,11 +148,11 @@ function detailDto(i) {
               ? 'không còn robot cùng loại rảnh'
               : null,
       },
-      why: sim.cargoWhy(i),
+      why: (SYSTEM_WHY[i.type] || sim.cargoWhy(i)) + (cargoCheck && i.type === 'DISCONNECTED' ? ' Robot mất mạng có thể vẫn đang chạy, nên cần tới xem hàng đang ở đâu trước.' : ''),
       options: sim
         .incOpts(i)
         .filter((o) => o !== p.action)
-        .map((o) => ({ action: o, label: sim.actLabel(i, o), disabled: o === 'REASSIGN' && !spare, disabledReason: o === 'REASSIGN' && !spare ? 'Không có robot cùng loại đang rảnh' : null })),
+        .map((o) => ({ action: o, label: sim.actLabel(i, o), disabled: o === 'REASSIGN' && !spare, disabledReason: o === 'REASSIGN' && !spare ? 'Không có robot cùng loại đang rảnh và đủ pin' : null })),
       // dùng cho hộp "Cử Operator đến xử lý"
       humanTask:
         i.type === 'WRONG_SLOT'
@@ -117,6 +165,7 @@ function detailDto(i) {
       operators: S.users
         .filter((u) => u.role === 'op' && u.active)
         .map((u) => ({ name: u.name, busyWith: S.incidents.filter((x) => x.status === 'open' && x.human && x.human.name === u.name).length, isMe: !!S.user && S.user.name === u.name })),
+      cargoCheck,
     }
   }
   return dto
@@ -164,13 +213,14 @@ const find = (id) => {
 
 route('GET', '/incidents/:id', ({ params }) => sim.inFloor(() => detailDto(find(params.id))))
 
-// Operator xử lý sự cố. body: { action, assignee?, after?, reason? } — xem bảng hành động ở mục 9 Danh sách API.
+// Operator xử lý sự cố. body: { action, assignee?, after?, reason?, cargo?, received? } — xem bảng hành động ở mục 9 Danh sách API.
 // Sai giai đoạn hoặc không được phép: 409 ACTION_NOT_ALLOWED (mục 9), câu tiếng Việt cho biết vì sao
 route('POST', '/incidents/:id/actions', ({ params, body }) => {
   const i = find(params.id)
   if (i.status !== 'open') throw conflict('ACTION_NOT_ALLOWED', 'Sự cố này đã được xử lý')
   const ph = sim.phaseOf(i)
   const a = body.action
+  if (ph === 'decide' && (a === 'AS_FAULT' || (a === 'ACCEPT' && i.proposal?.action === 'AS_FAULT'))) answerCargo(i, body)
   const { messages } = withToasts(() => {
     if (a === 'HUMAN_DONE') {
       if (ph !== 'human') throw conflict('ACTION_NOT_ALLOWED', 'Sự cố không ở bước giao tay')

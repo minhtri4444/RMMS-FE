@@ -15,6 +15,7 @@ import { USE_MOCK } from '../../../services/api/apiClient'
 import { selectRole } from '../../auth/authSlice'
 import { selectHumans, selectRobots } from '../../live/liveSlice'
 import { FloorMap } from '../../live/components/FloorMap'
+import { EmergencyStop } from '../components/EmergencyStop'
 
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
@@ -138,10 +139,13 @@ export function RobotDetailPage() {
       <PageHeader
         screen="robotDetail"
         actions={
-          <Link className="btn" to={SCREENS.live.path}>
-            <ArrowLeft size={15} />
-            Bản đồ
-          </Link>
+          <>
+            {op && <EmergencyStop robot={r} />}
+            <Link className="btn" to={SCREENS.live.path}>
+              <ArrowLeft size={15} />
+              Bản đồ
+            </Link>
+          </>
         }
       >
         {`${d.typeName} · ${r.floor} · trạm ${r.homeName}`}
@@ -175,6 +179,11 @@ export function RobotDetailPage() {
           <span className="sb">{r.isConnected ? 'Kết nối ổn định' : `Mất quá ${d.timeout} s → sự cố`}</span>
         </div>
       </div>
+      {r.operatorStopped && (
+        <div className="note crit block" role="status">
+          <b>{r.id}</b> đang dừng khẩn: đứng yên{trip ? ' và giữ nguyên chuyến' : ''}. {op ? 'Robot chỉ chạy lại khi bấm “Chạy tiếp”.' : 'Operator của tầng cho robot chạy tiếp khi đã an toàn.'}
+        </div>
+      )}
       {r.suspended && (
         <div className="note warn block">
           {state === 'suspended' ? 'Robot đang tạm ngưng (không nhận việc mới). Admin kích hoạt lại ở mục Robot.' : 'Robot sẽ tạm ngưng sau khi hoàn thành chuyến và về trạm.'}
@@ -259,7 +268,7 @@ export function RobotDetailPage() {
                 Hoạt động lại
               </button>
             </div>
-            {trip && <p className="muted" style={{ fontSize: 12.5, margin: '8px 0 0' }}>Robot đang có chuyến — chỉ thao tác được khi rảnh hoặc qua màn Sự cố.</p>}
+            {trip && <p className="muted" style={{ fontSize: 12.5, margin: '8px 0 0' }}>Robot đang có chuyến: chỉ dừng khẩn được. Ba nút trên dùng khi robot rảnh, hoặc xử lý ở màn Sự cố.</p>}
             {USE_MOCK && (
               <>
                 <h2 style={{ marginTop: 16 }}>Giả lập nhanh (mô phỏng)</h2>

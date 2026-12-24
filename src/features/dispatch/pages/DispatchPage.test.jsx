@@ -4,6 +4,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { fakeApi, fail } from '../../../test/fakeApi'
 import { renderScreen } from '../../../test/renderScreen'
+import { resourceActions } from '../../../store/resources'
 import plan from '../../../test/fixtures/plan-current.json'
 import queue from '../../../test/fixtures/tasks-queue-wait.json'
 import history from '../../../test/fixtures/plans-history.json'
@@ -69,7 +70,39 @@ describe('DispatchPage', () => {
 
     await waitFor(() => expect(location.current.pathname).toBe('/live'))
     expect(fakeApi.called('POST', '/plans/current/release')).toHaveLength(1)
+    expect(fakeApi.called('POST', '/plans/current/release')[0].headers).toEqual({ 'If-Match': '"L-104.1"' })
     expect(notify).toHaveBeenCalledWith('Đã phát lệnh L-101: 3 chuyến')
+  })
+
+  it('hệ thống soạn lại kế hoạch lúc đang hỏi lại: gửi phiên bản đã xem, bị từ chối thì hiện bản mới', async () => {
+    let current = plan
+    fakeApi
+      .on('GET', '/plans/current', () => current)
+      .on('POST', '/plans/current/release', fail('PLAN_CHANGED', 'Kế hoạch vừa thay đổi sau khi bạn mở'))
+    const { store, location } = renderScreen(<DispatchPage />, { path: '/dispatch' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Phát lệnh (3)' }))
+
+    current = { ...plan, version: 'L-105.1', trips: plan.trips.slice(0, 1) }
+    store.dispatch(resourceActions.invalidated({ tags: ['plan'] }))
+    expect(await screen.findByRole('button', { name: 'Phát lệnh (1)' })).toBeTruthy()
+    const dialog = screen.getByRole('dialog', { name: 'Phát lệnh 3 chuyến?' }) // hộp xác nhận vẫn là bản đã xem
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Phát lệnh' }))
+
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Kế hoạch vừa thay đổi sau khi bạn mở', 'crit'))
+    expect(fakeApi.called('POST', '/plans/current/release')[0].headers).toEqual({ 'If-Match': '"L-104.1"' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(location.current.pathname).toBe('/dispatch')
+  })
+
+  it('đổi ưu tiên trên bản đã cũ: báo lỗi và tải lại kế hoạch', async () => {
+    const url = `/plans/current/tasks/${plan.trips[0].tasks[0].id}/priority`
+    fakeApi.on('GET', '/plans/current', plan).on('PATCH', url, fail('PLAN_CHANGED', 'Kế hoạch vừa thay đổi sau khi bạn mở'))
+    renderScreen(<DispatchPage />, { path: '/dispatch' })
+    await userEvent.selectOptions(await screen.findByLabelText(`Ưu tiên ${plan.trips[0].tasks[0].id}`), 'NORMAL')
+
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Kế hoạch vừa thay đổi sau khi bạn mở', 'crit'))
+    expect(fakeApi.called('PATCH', url)[0].headers).toEqual({ 'If-Match': '"L-104.1"' })
+    await waitFor(() => expect(fakeApi.called('GET', '/plans/current').length).toBeGreaterThan(1))
   })
 
   it('Quay lại trong hộp xác nhận: không gửi lệnh nào', async () => {

@@ -207,14 +207,17 @@ Một chuyến: robot tới điểm lấy, dừng **60 giây** để kho nạp h
 
 Mục tiêu, theo thứ tự ưu tiên:
 
-1. **Ít trễ hạn nhất**: tổng số phút trễ so với hạn giao (cho 60 giây ân hạn), nhân trọng số ưu tiên: Thường 1, Cao 3, Khẩn 6.
-2. Nếu bằng nhau: **xong sớm nhất** = tổng thời gian hoàn thành có trọng số + β × quãng đường (β = 0,005 phút cho mỗi mét).
+1. **Ít đơn Khẩn phải chờ lượt sau nhất**: đơn Khẩn luôn đi trước (BR-09, từ 22/12/2026).
+2. Nếu bằng nhau: **ít trễ hạn nhất**, tức tổng số phút trễ so với hạn giao (cho 60 giây ân hạn), nhân trọng số ưu tiên: Thường 1, Cao 3, Khẩn 6.
+3. Nếu vẫn bằng nhau: **xong sớm nhất** = tổng thời gian hoàn thành có trọng số + β × quãng đường (β = 0,005 phút cho mỗi mét).
 
-Cách tính: xếp đơn theo hạn giao rồi theo ưu tiên, lần lượt thử đưa từng đơn vào mỗi robot hợp lệ và giữ phương án tốt nhất; sau đó thử đổi chỗ đơn giữa các robot tối đa 30 vòng; mỗi chuyến chọn thứ tự ghé khoa tốt nhất. Màn Điều phối so kết quả với cách xếp đơn giản (theo thứ tự nhập, lấp robot lần lượt) và giải thích đơn nào dự kiến trễ, vì sao.
+Đơn không ghi hạn được coi là nên giao trong 15 phút (Khẩn), 60 phút (Cao), 180 phút (Thường) kể từ lúc tạo. Mốc này chỉ để xếp lịch, không tính vào báo cáo đúng hạn. Robot chỉ nhận chuyến khi pin đủ đi hết chuyến, về tới trạm và còn dư 15% (BR-12).
+
+Cách tính: xếp đơn Khẩn trước, rồi theo hạn giao và ưu tiên, lần lượt thử đưa từng đơn vào mỗi robot hợp lệ và giữ phương án tốt nhất; sau đó thử chuyển, đổi chéo và cho đơn đang chờ thay chỗ đơn đã xếp, tối đa 30 vòng; mỗi chuyến chọn thứ tự ghé khoa tốt nhất. Màn Điều phối so kết quả với cách xếp đơn giản (theo thứ tự nhập, lấp robot lần lượt) và giải thích đơn nào dự kiến trễ, vì sao.
 
 ### Thuật toán dự phòng (khi AI không phản hồi, E3)
 
-**Mỗi chuyến chở đúng 1 đơn.** Lấy các đơn trong hàng chờ theo điểm ưu tiên từ cao xuống; mỗi đơn giao cho robot rảnh đúng loại gần điểm lấy nhất. Hết robot rảnh thì các đơn còn lại chờ lượt sau. Không gom nhiều đơn vào một chuyến (BR-15). Cách này chậm hơn AI nhưng đơn giản, không phụ thuộc AI và luôn đúng luật.
+**Mỗi chuyến chở đúng 1 đơn.** Lấy các đơn Khẩn trước, rồi theo điểm ưu tiên từ cao xuống; mỗi đơn giao cho robot rảnh đúng loại, đủ pin, gần điểm lấy nhất. Hết robot rảnh thì các đơn còn lại chờ lượt sau. Không gom nhiều đơn vào một chuyến (BR-15). Cách này chậm hơn AI nhưng đơn giản, không phụ thuộc AI và luôn đúng luật.
 
 ### Điểm ưu tiên trong hàng chờ
 
@@ -274,6 +277,9 @@ Nhiệm vụ đã phát lệnh không huỷ được. Chỉ huỷ được khi c
 | Ngưỡng không nhận chuyến | Dưới 20%: không nhận chuyến, tự về sạc (NSF-08) |
 | Sạc xong | 90% thì rời cổng, sẵn sàng nhận chuyến |
 | Pin yếu giữa chuyến | 15%: cảnh báo, chạy nốt rồi về sạc; dưới 10%: coi là sự cố (B6, chờ chốt) |
+
+Bản mô phỏng Webots chạy nhanh hơn thật để dễ theo dõi: hao 0,15% mỗi mét, sạc 1% mỗi giây tới 95% thì sẵn sàng (bấm Sạc: tới 100%),
+rảnh ở trạm mà pin dưới 70% cũng tự sạc (`contracts/mqtt.md` mục 4).
 
 ### Trạm sạc
 

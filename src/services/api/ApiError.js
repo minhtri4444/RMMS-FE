@@ -1,7 +1,9 @@
-// Mọi lỗi gọi API được đưa về một dạng: { status, code, message, extra }
+import { cleanUiText } from '../../utils/format'
+
+// Mọi lỗi gọi API được đưa về một dạng: { status, code, message, extra }. message là câu cho người dùng đọc; so lỗi thì dùng code.
 export class ApiError extends Error {
   constructor({ status = 0, code = 'UNKNOWN', message = 'Có lỗi xảy ra', extra = null } = {}) {
-    super(message)
+    super(cleanUiText(message))
     this.name = 'ApiError'
     this.status = status
     this.code = code

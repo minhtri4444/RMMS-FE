@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { durF, durS, formatDuration, minS, pctS } from './format'
+import { cleanUiText, durF, durS, formatDuration, minS, pctS } from './format'
 
 // Cách viết thời gian / phần trăm trên mọi màn báo cáo
 describe('Định dạng số liệu', () => {
@@ -27,4 +27,20 @@ describe('Định dạng số liệu', () => {
   })
 
   it('phần trăm làm tròn', () => expect(pctS(0.876)).toBe('88%'))
+})
+
+// Backend ghi mã tình huống và mã trạng thái để tra tài liệu; người dùng chỉ đọc tiếng Việt
+describe('cleanUiText bỏ mã nội bộ', () => {
+  it.each([
+    ['Coi như robot hỏng, xử lý theo B1/B2', 'Coi như robot hỏng'],
+    ['Mai chọn xử lý như robot hỏng (B2: hàng đã lên robot)', 'Mai chọn xử lý như robot hỏng (hàng đã lên robot)'],
+    ['Pin dưới 10% (7%): robot dừng tại chỗ, xử lý như robot hỏng (B6 → B1/B2)', 'Pin dưới 10% (7%): robot dừng tại chỗ, xử lý như robot hỏng'],
+    ['MED-03 báo đã gỡ vật cản trên đường (OBSTACLE)', 'MED-03 báo đã gỡ vật cản trên đường'],
+    ['Hạnh đã giao tay 1 điểm (COMPLETED_BY_HUMAN), thu hồi hàng', 'Hạnh đã giao tay 1 điểm, thu hồi hàng'],
+    ['dừng nhiệm vụ, robot ở trạng thái ERROR, đứng yên tại chỗ', 'dừng nhiệm vụ, robot đứng yên tại chỗ'],
+    ['hệ thống không tự giao lại (đề xuất A1). Operator gọi khoa', 'hệ thống không tự giao lại. Operator gọi khoa'],
+    ['MED-01 đã đầy 4 ngăn (BR-11)', 'MED-01 đã đầy 4 ngăn'],
+    ['Tạo nhiệm vụ (PENDING)', 'Tạo nhiệm vụ (Chờ điều phối)'],
+    ['Khoa Ngoại A nhận 2 hộp (Paracetamol 500 mg)', 'Khoa Ngoại A nhận 2 hộp (Paracetamol 500 mg)'],
+  ])('%s', (text, expected) => expect(cleanUiText(text)).toBe(expected))
 })

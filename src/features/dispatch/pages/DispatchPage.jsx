@@ -60,27 +60,31 @@ export function DispatchPage() {
   const navigate = useNavigate()
   const plan = useResource('plans.current')
   const queue = useResource('tasks.queue', { filter: 'wait' })
-  const [confirming, setConfirming] = useState(false)
+  const [confirming, setConfirming] = useState(null) // bản kế hoạch đang hỏi lại: phát đúng bản này, không phát bản soạn sau đó
   const [busy, setBusy] = useState(false)
 
-  const quiet = (p) => p.catch(() => {})
+  // Kèm phiên bản đang xem. Kế hoạch đã đổi (robot vừa rảnh, người khác sửa) thì tải bản mới để Operator xem lại.
+  const change = (name, args) =>
+    run(name, { ...args, version: plan.data?.version }).catch((err) => {
+      if (err.code === 'PLAN_CHANGED') plan.reload()
+    })
   const actions = {
-    create: () => quiet(run('plans.create')),
-    discard: () => quiet(run('plans.discard')),
-    askRelease: () => setConfirming(true),
-    moveTask: (taskId, robotId) => quiet(run('plans.moveTask', { taskId, robotId })),
-    setPriority: (taskId, priority) => quiet(run('plans.setPriority', { taskId, priority })),
-    dropTrip: (robotId) => quiet(run('plans.dropTrip', { robotId })),
+    create: () => run('plans.create').catch(() => {}),
+    discard: () => change('plans.discard'),
+    askRelease: () => setConfirming(plan.data),
+    moveTask: (taskId, robotId) => change('plans.moveTask', { taskId, robotId }),
+    setPriority: (taskId, priority) => change('plans.setPriority', { taskId, priority }),
+    dropTrip: (robotId) => change('plans.dropTrip', { robotId }),
   }
 
   const release = async () => {
     setBusy(true)
     try {
-      await run('plans.release')
-      setConfirming(false)
+      await run('plans.release', { version: confirming.version })
+      setConfirming(null)
       navigate(SCREENS.live.path)
     } catch (err) {
-      setConfirming(false)
+      setConfirming(null)
       notify(err.message, 'crit')
       plan.reload()
     } finally {
@@ -133,7 +137,7 @@ export function DispatchPage() {
       <PageHeader screen="dispatch">{SUB}</PageHeader>
       <PlanView plan={plan.data} canEdit actions={actions} />
       <PlanHistory />
-      {confirming && <ReleaseModal plan={plan.data} busy={busy} onClose={() => setConfirming(false)} onConfirm={release} />}
+      {confirming && <ReleaseModal plan={confirming} busy={busy} onClose={() => setConfirming(null)} onConfirm={release} />}
     </>
   )
 }

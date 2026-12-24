@@ -42,7 +42,7 @@ const asUser = (fn) => {
 // Trả bản sao: store Redux đóng băng dữ liệu nhận được, không được để nó đóng băng luôn dữ liệu mô phỏng
 const detach = (v) => (v === undefined || v === null ? null : v instanceof Blob ? v : JSON.parse(JSON.stringify(v)))
 
-export async function mockRequest({ method = 'GET', url, params = {}, data, token: tk }) {
+export async function mockRequest({ method = 'GET', url, params = {}, data, token: tk, headers = {} }) {
   await new Promise((r) => setTimeout(r, LATENCY))
   const m = String(method).toUpperCase()
   const path = url.split('?')[0]
@@ -51,7 +51,7 @@ export async function mockRequest({ method = 'GET', url, params = {}, data, toke
   const user = authenticate(route, path, tk)
   muted = true // thông báo do chính thao tác này sinh ra: giao diện tự hiện theo kết quả trả về
   try {
-    const pending = route.handler({ body: data ?? {}, params: p, query, user })
+    const pending = route.handler({ body: data ?? {}, params: p, query, user, ifMatch: headers['If-Match'] })
     muted = false
     const result = await pending
     return detach(result)

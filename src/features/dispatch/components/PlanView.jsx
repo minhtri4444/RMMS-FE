@@ -267,7 +267,7 @@ export function PlanView({ plan, canEdit, actions }) {
       ) : (
         <div className="note warn">
           <span>
-            <b>Chưa có robot rảnh</b> cho {plan.waiting.length} nhiệm vụ. Hệ thống sẽ tự soạn lại khi có robot về trạm.
+            <b>Chưa có robot rảnh và đủ pin</b> cho {plan.waiting.length} nhiệm vụ. Hệ thống sẽ tự soạn lại khi có robot về trạm.
           </span>
         </div>
       )}

@@ -23,6 +23,8 @@ defineCommand('robots.resume', { run: ({ id }) => robotsService.action(id, 'resu
 defineCommand('robots.charge', { run: ({ id }) => robotsService.action(id, 'charge'), invalidates: refresh })
 defineCommand('robots.maintenance', { run: ({ id }) => robotsService.action(id, 'maintenance'), invalidates: refresh })
 defineCommand('robots.backToService', { run: ({ id }) => robotsService.action(id, 'back-to-service'), success: (_r, a) => `${a.id} sẵn sàng nhận chuyến`, invalidates: refresh })
+defineCommand('robots.stop', { run: ({ id }) => robotsService.command(id, 'STOP'), success: (_r, a) => `Đã gửi lệnh dừng khẩn tới ${a.id}`, invalidates: refresh })
+defineCommand('robots.go', { run: ({ id }) => robotsService.command(id, 'RESUME'), success: (_r, a) => `Đã cho ${a.id} chạy tiếp`, invalidates: refresh })
 defineCommand('robots.simulate', { run: ({ id, action }) => robotsService.simulate(id, action), invalidates: [...refresh, 'incidents', 'tasks', 'trips'] })
 defineCommand('robotTypes.update', {
   run: ({ code, ...body }) => robotsService.updateType(code, body),

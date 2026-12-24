@@ -8,6 +8,7 @@ export const robotsService = {
   update: (id, body) => api.put(`/robots/${encodeURIComponent(id)}`, body),
   remove: (id) => api.delete(`/robots/${encodeURIComponent(id)}`),
   action: (id, action) => api.post(`/robots/${encodeURIComponent(id)}/${action}`),
+  command: (id, command) => api.post(`/robots/${encodeURIComponent(id)}/commands`, { command }), // STOP | RESUME (dừng khẩn)
   simulate: (id, action) => api.post(`/dev/robots/${encodeURIComponent(id)}/simulate`, { action }),
   updateType: (code, body) => api.put(`/robot-types/${code}`, body),
 }

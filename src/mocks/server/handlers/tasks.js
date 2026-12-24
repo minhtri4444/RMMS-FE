@@ -28,8 +28,10 @@ route('GET', '/tasks/queue', ({ query }) =>
     ]
     const cur = groups.find((g) => g[0] === query.filter) || groups[0]
     const order = (t) => (sim.isWait(t) ? 0 : sim.isFailOpen(t) ? 1 : 2)
+    const urgent = (t) => (t.priority === 'URGENT' ? 1 : 0) // đơn Khẩn luôn đứng đầu hàng chờ (BR-09)
     const rows = [...cur[2]].sort(
-      (a, b) => order(a) - order(b) || (sim.isWait(a) ? sim.score(b) - sim.score(a) : (a.relT || 0) - (b.relT || 0)),
+      (a, b) =>
+        order(a) - order(b) || (sim.isWait(a) ? urgent(b) - urgent(a) || sim.score(b) - sim.score(a) : (a.relT || 0) - (b.relT || 0)),
     )
     const T = sim.todayStats()
     return {

@@ -44,7 +44,7 @@ Viết tắt đường dẫn: `Api/`, `Business/`, `DataAccess/`, `Seeder/` là 
 Ký hiệu: **Có** = khớp phần đã đọc; **Lệch** = có đường dẫn nhưng khác; **Thiếu** = chưa có. `=` là khớp. Mọi endpoint đều chịu A1 ở cột mã lỗi, nên cột này chỉ ghi khác biệt thêm.
 Vai trò: O = Operator, S = Supervisor, A = Admin, * = mọi người đã đăng nhập, công khai = không cần token. Đường dẫn gốc `/api/v1`.
 
-Lệch chung (phần refresh đã sửa ở 5a): frontend chưa gọi `/auth/refresh` nên hết 30 phút là bị đẩy ra đăng nhập (`Jwt:AccessTokenMinutes`, mặc định 30); `If-Match` không bắt buộc ở plans, chưa có ở task và sự cố; 400 do model validation có `type` mặc định của ASP.NET, không có mã nghiệp vụ.
+Lệch chung (phần refresh đã sửa ở 5a): frontend chưa gọi `/auth/refresh` nên hết 30 phút là bị đẩy ra đăng nhập (`Jwt:AccessTokenMinutes`, mặc định 30); `If-Match` không bắt buộc ở plans (màn Điều phối đã gửi từ 23/12), chưa có ở task và sự cố; 400 do model validation có `type` mặc định của ASP.NET, không có mã nghiệp vụ.
 
 ### 1.1 Xác thực (mock `auth.js`)
 
@@ -212,7 +212,7 @@ Frontend chưa gọi nhóm này; cột response nêu điểm phải chú ý khi 
 | `GET /logs/export` | = | CSV UTF-8 BOM, dấu phẩy | `LOG_EXPORT_LIMIT_EXCEEDED` | S,A | – | Có (7c) | `LogsController.cs` |
 | `GET /dev/mqtt-messages` | `includeState` | 80 tin `{t, dir, topic, payload}` từ broker | 404 ngoài Development | A | – | Có (7c) | `DevelopmentController.cs` |
 
-Có ở backend, không có trong docs/02: `POST /robots/{code}/commands` (STOP, RESUME; theo mã từ 7b), `GET /health/database`, và `WeatherForecast` mẫu nên xoá.
+`POST /robots/{code}/commands` (STOP, RESUME; theo mã từ 7b) đã có nút Dừng khẩn / Chạy tiếp ở SC-13, SC-14 và trong docs/02 từ 24/12/2026. Có ở backend, không có trong docs/02: `GET /health/database`, và `WeatherForecast` mẫu nên xoá.
 
 ### 1.9 SignalR `/hubs/ops`
 
@@ -366,9 +366,10 @@ Bẫy cần nhớ:
 Lỗi phía simulator:
 - ~~Thời gian chờ theo tiền tố `MAU`~~ Xong ở 6b: backend gửi `timeoutSec` theo `WaitTimeoutSec` của loại nhiệm vụ.
 - `order` mới ghi đè `order` đang chạy; không chặn trùng `orderId`.
-- `commandId` trùng thì bỏ qua nhưng không gửi lại COMMAND_DONE.
+- ~~`commandId` trùng thì bỏ qua nhưng không gửi lại COMMAND_DONE~~ Xong ở **6c** (hợp đồng MQTT v0.9).
 - `state` gửi theo giờ mô phỏng; Webots chạy chậm hơn thời gian thực dễ quá 5 giây.
-- Mất điện giữa chừng: event gửi khi offline bị bỏ, không gửi lại.
+- ~~Event gửi khi offline bị bỏ, không gửi lại~~ Xong 22/12/2026 (hợp đồng MQTT v1.3): robot giữ lại và gửi bù khi có mạng. Mất **điện** thì tin
+  chưa gửi vẫn mất; robot khởi động lại giữa chuyến mở sự cố `FAULT`.
 - ~~Giao hụt: hàng theo robot về trạm sạc~~ Xong ở 6b: điểm RETURN, nút bấm A2. Còn thiếu: bấm nút khi ngăn còn hàng (A3), phát hiện lấy nhầm (A4).
 - Robot rác và robot lau không có ngăn nên mỗi điểm đứng cứng 5 giây; `ROUTE_POINT` chạy được vì code chỉ xét tiền tố PICK.
 
@@ -481,12 +482,15 @@ Thay cho kết luận ở 1.3, 1.4, 1.5 của nhóm này. Script `024` đã ch�
 - Tạo đơn lẻ có lô `NH-…` "Tạo đơn lẻ" trong lịch sử import; `part/parts` đúng; ngăn chỉ gán khi phát lệnh.
 - A12: parser đọc mẫu của mock (tiêu đề tiếng Việt ở hàng 1, `_RMMS!A1`), tiêu đề tiếng Anh, mẫu backend cũ (hàng 4, hai khoá); tìm sheet "YeuCau"/"Yêu cầu" hoặc sheet đầu; đọc giờ dạng phân số ngày. File mẫu backend theo bố cục mock (thêm danh sách thả xuống). Lỗi file: `IMPORT_NOT_XLSX`, `IMPORT_UNREADABLE`, `IMPORT_NO_HEADER`, `IMPORT_MISSING_COLUMNS` với câu của mock; thêm `IMPORT_TOO_LARGE` (> 10 MB), `IMPORT_TOO_MANY_ROWS` (> 600 dòng).
 - Lô nháp `DR-…`, kiểm lại từng dòng mỗi lần đọc và khi tạo; `IMPORT_NO_VALID_ROWS`; nhiều dòng cùng mã yêu cầu chung một yêu cầu, mã đã có thì nối vào; mã tự sinh bỏ qua mã bệnh viện đã dùng; xoá nháp trả `{ok:true}`; `/imports` chỉ lô đã tạo trong ngày (có `date`), có `by`; hộp thư dùng `FILE-…`, chỉ Operator, chỉ đánh dấu đã import khi tạo nhiệm vụ; `/imports/sample` dùng đúng 10 dòng mẫu.
-- Hàng chờ: điểm BR-07 từng phần (mức, hạn, chờ, giao lại 15), 4 tab + tab loại việc, thứ tự chờ → thất bại → đang chạy, "trễ" theo `isLate` (+60 s, tính tới lúc robot tới), thống kê. `taskDto` đủ trường; nhãn theo `mst()`; `/tasks/{id}` và timeline nhận mã `NV-`.
+- Hàng chờ: điểm BR-07 từng phần (mức, hạn, chờ, giao lại 15), 4 tab + tab loại việc, thứ tự chờ → thất bại → đang chạy, "trễ" theo `isLate` (+60 s, tính tới lúc robot tới), thống kê. Từ 22/12/2026 đơn Khẩn đang chờ luôn đứng đầu (BR-09). `taskDto` đủ trường; nhãn theo `mst()`; `/tasks/{id}` và timeline nhận mã `NV-`.
 - Sửa: luật và câu của mock, `changed` thật, hạn không đổi thì không kiểm "đã qua". Huỷ: lý do tuỳ chọn, `TASK_NOT_CANCELLABLE`. Sửa/huỷ khi có kế hoạch nháp thì lập lại (hoặc bỏ nháp khi hết đơn chờ), lý do "Lập lại vì có nhiệm vụ vừa sửa/bị huỷ".
 - A2: tên trạng thái lấy qua `DatabaseNames` (có `_`) ở Tasks, Requests, Plans, Incidents; `?status=IN_PROGRESS` chạy, `INPROGRESS` 400.
 - A9: giao lại xoá chuyến, ngăn, giờ, lý do; NORMAL → HIGH; lần giao cũ lưu vào `MissionDeliveryAttempts`; phát lệnh lại không còn PLAN_STALE (test).
 - A10 (tạm, đã chốt; thay ở 6b bằng điểm RETURN, mục 3.15): `OnboardSince` đặt khi lấy hàng, xoá khi giao xong; hàng hụt coi như rời robot khi **chuyến hoàn thành** (ghi `ReturnedAt` và sự kiện `MISSION_CARGO_RETURNED`). Huỷ/giao lại dựa trên `OnboardSince`, không còn dựa vào log. Giai đoạn 6 đổi sang điểm RETURN. Lý do giao hụt theo câu của engine ("Người nhận vắng: chờ m:ss…").
 - Lỗi chưa bắt (500): ProblemDetails `INTERNAL_ERROR` với câu tiếng Việt, không lộ thông báo lỗi, cả ở Development; xung đột ghi đồng thời và trùng khoá: 409 `CONCURRENT_UPDATE`.
+  *Từ 24/12/2026:* hai thao tác chạy cùng lúc mà database bắt một bên dừng (40001, 40P01, 23505) thì backend tự chạy lại cả thao tác, tối đa 6 lần
+  (`RetryOnConflictAsync`), hết lượt mới trả 409. Trước đó hai tầng lập kế hoạch cùng lúc là một bên bị từ chối dù không ai sửa dữ liệu của họ. Lập và phát
+  kế hoạch khoá dòng tầng bằng `FOR NO KEY UPDATE` để không chặn việc ghi sự kiện robot, đơn của tầng đó. Test: `ConcurrentWorkTests`.
 - Khoá hoặc xoá tài khoản: mọi kết nối SignalR đang mở của người đó bị ngắt ngay; kết nối mới bị từ chối.
 
 **Đã kiểm**
@@ -524,7 +528,7 @@ Thay cho kết luận ở 1.6 của nhóm này. Script `025` đã chạy trên b
 
 - **Lập kế hoạch theo engine.js** (`DispatchPlanner`, `PlanningContext`, `MapRoutes`):
   - robot hợp lệ: AVAILABLE, đang kết nối, không tạm ngưng, pin ≥ `Battery.MinDispatchPercent`;
-  - dự phòng BR-15: mỗi chuyến 1 đơn, theo điểm BR-07, robot có trạm nhà gần điểm lấy nhất (Dijkstra trên bản đồ đã phát hành, bỏ cạnh khoá);
+  - dự phòng BR-15: mỗi chuyến 1 đơn, đơn Khẩn trước rồi theo điểm BR-07 (từ 22/12/2026), robot đủ pin cho cả chuyến có trạm nhà gần điểm lấy nhất (Dijkstra trên bản đồ đã phát hành, bỏ cạnh khoá);
   - giờ giao dự kiến, quãng đường, giờ về trạm, phút trễ × trọng số (GRACE lấy từ `Scheduler.GraceSeconds`);
   - phương án "theo thứ tự nhập" để so sánh; lý do trễ theo `reasonFor()`;
   - không còn đơn chờ: 409 `NO_PENDING_TASKS`.
@@ -640,7 +644,7 @@ Thay cho kết luận ở 1.7. Không có script SQL mới: trạng thái riêng
 
 **Còn lệch hoặc giữ nguyên**
 
-- Robot Webots không tránh nhau: robot thay (B1) và robot bị huỷ chuyến có thể kẹt cùng một nút (thấy ở Phòng thuốc, phải đẩy tay bằng `send_order.py`). Đây là B7, chưa có luật.
+- Robot Webots không tránh nhau: robot thay (B1) và robot bị huỷ chuyến có thể kẹt cùng một nút (thấy ở Phòng thuốc, phải đẩy tay bằng `send_order.py`). Đây là B7, chưa có luật. Từ 24/12: kẹt lần hai ở cùng chỗ thì robot đứng chờ và hệ thống hỏi Operator; bấm "Đưa về hoạt động" thì robot đang chắn đường tự về trạm.
 - Giờ dự kiến tới điểm không dời khi robot kẹt (vẫn hiện giờ đã qua).
 - Không tua nhanh, không tạo chuyến mẫu: tình huống cần robot ở khoa (A1–A4) hay đã lấy hàng (B2) phải chờ robot thật tới đúng lúc.
 - Tình huống tạo đúng lúc robot đang lấy hàng có thể ghi "hàng còn ở điểm lấy" dù robot vừa lấy xong (thấy ở SC-107); hết khi phát hiện từ event (Giai đoạn 6).
@@ -976,7 +980,8 @@ duyệt; CHƯA chạy trên bản thử và database chung (`BE/docs/database-se
   `DELIVERED`. `SENT` quá 15 giây khi robot đang kết nối → gửi lại, tối đa 3 lần; quá thì `FAILED`. docs/03 không có loại sự cố cho
   việc này nên chốt: lệnh làm đổi việc của robot (`DISPATCH_TRIP`, `STOP`, `CANCEL`, `CHARGE`, `SKIP`) tạo sự cố `FAULT` (B1/B2,
   không tạo thêm nếu robot đã có sự cố mở); lệnh khác chỉ ghi nhật ký `MQTT_COMMAND_UNCONFIRMED`. Robot bỏ qua lệnh và order trùng.
-  `MQTT_DISPATCH_FAILED` (lỗi khi gửi lên broker) giữ nguyên.
+  `MQTT_DISPATCH_FAILED` (lỗi khi gửi lên broker) giữ nguyên. *Đính chính 22/12/2026: cảnh báo này không có cách đóng trên web nên đã
+  bỏ; gửi không được thì cũng mở `FAULT` như trên, còn mất broker thì không gửi, không đếm.*
 - **Lệnh `CHARGE`:** nút Sạc và "giao tay xong, robot về sạc" / "Gửi robot về trạm sạc" gửi `CHARGE` sau `CANCEL`. Robot Webots về
   trạm nhà và luôn vào `CHARGING`. DB giữ robot `CHARGING` suốt đường về; phiên QUEUED có lệnh CHARGE bỏ qua `IDLE`, `RETURNING`,
   `ERROR`, bắt đầu khi robot báo `CHARGING`, xong (robot `AVAILABLE`) khi `IDLE` sau đó.
@@ -1178,7 +1183,8 @@ ngược lại: **SC-06 = Loại nhiệm vụ & luật (`ConfigPage`), SC-08 = D
 - Nhật ký: nhãn hành động tiếng Việt và mã công khai ở `FrontendLogContracts.cs`; `obj` không còn GUID; dòng đăng nhập/đăng xuất
   hiện tên tài khoản; ẩn `AUTH_REFRESH`. Lọc ở server (`who`, `act`, `q`), mặc định 300 dòng mới nhất.
 - Xuất nhật ký: CSV UTF-8 có BOM, dấu phẩy, CRLF (người dùng chốt), chống chèn công thức Excel, tối đa 50.000 dòng.
-- Tin nhắn MQTT: `MqttMessageTapWorker` dùng client riêng `{ClientId}-tap` nghe `rmms/#`, giữ 400 tin trong bộ nhớ; endpoint chỉ
+- Tin nhắn MQTT: `MqttMessageTapWorker` dùng client riêng `{ClientId}-tap` nghe `rmms/#`, giữ trong bộ nhớ 400 tin `state` và riêng 400 tin
+  khác (từ 24/12: để chung thì `state` mỗi giây đẩy hết `order`, `command` ra sau chưa tới một phút); endpoint chỉ
   có ở Development, AdminOnly; mặc định ẩn tin `state` định kỳ.
 - Đường ghi cũ (`ItemCatalogService`, `MissionTypeService`, `ConfigurationService` Create/Update, request DTO cũ) đã xoá hoặc thu gọn;
   logic ghi gom về `Business/Features/Catalog` (`CatalogAdminService`).
@@ -1465,7 +1471,7 @@ Dự phòng (quyết định 16): `POST /plan` lỗi mạng, quá `Ai:TimeoutSec
 | Thành phần | Trạng thái |
 | --- | --- |
 | Mosquitto | Cài ở `D:\Mosquitto\`, service `mosquitto` **đang chạy**, tự khởi động, nghe 127.0.0.1 và ::1, cổng 1883. Không có trong PATH |
-| Webots | R2025a ở `D:\Webots\`. Không có trong PATH |
+| Webots | R2027a ở `%LOCALAPPDATA%\Programs\Webots` (24/12/2026; trước đó R2025a ở `D:\Webots\`). Không có trong PATH, `dev-up` tự tìm |
 | .NET SDK | 8.0.428 (khớp `global.json`), 9.0.301 |
 | Node | 22.16.0 |
 | Python | 3.14.5, bản WindowsApps. Có `paho-mqtt` 2.1.0, Pillow 13.0.0 (cài 05/12/2026, chỉ cần khi sinh lại world). Webots cấu hình lệnh `python`, chạy đúng bản 3.14.5 này: đủ thư viện |
@@ -1485,7 +1491,10 @@ powershell -ExecutionPolicy Bypass -File D:\RMMS\dev-down.ps1
 ```
 
 - `dev-up`: kiểm service Mosquitto (tắt thì thử bật, cần quyền Administrator), rồi chạy backend, AI, frontend. Với `-Db Local` (mặc định) bật container `rmms-pg` và dùng `LocalConnection`; `-Db Supabase` dùng `DefaultConnection`. Không khởi động backend nếu chuỗi được chọn trùng `SharedConnection`, thiếu chuỗi được chọn, hoặc có biến môi trường ghi đè chuỗi kết nối. Thiếu `SharedConnection`: `-Db Supabase` dừng; `-Db Local` cảnh báo rồi chạy tiếp nếu `LocalConnection` trỏ vào `127.0.0.1`/`localhost` (06/12/2026, cho bạn trong nhóm không có chuỗi database chung; nạp database bằng `tools/rmms-dev/db-import.ps1`, docs/07 mục 3). Phần nào cổng đã bận thì không chạy thêm. Thiếu `node_modules` thì tự `npm install`.
-- Biến đặt sẵn: `Mqtt__Enabled=true`, `Schedules__Enabled=false`, `VITE_USE_MOCK=true`, log SQL của EF mức Warning.
+- Biến đặt sẵn cho backend: `Mqtt__Enabled=true`, tài khoản MQTT, log SQL của EF mức Warning. `VITE_USE_MOCK` đọc từ `.env.local` của frontend (không có file thì là mock).
+- Mật khẩu MQTT: lần chạy đầu `dev-up` sinh ngẫu nhiên vào `_secrets\mqtt.json` (ngoài các repo) và cấu hình Mosquitto với ba tài khoản: `rmms-backend`, `rmms-sim` (robot, không gửi được `order`), `rmms-viewer` (chỉ đọc).
+- Webots được tìm theo `WEBOTS_HOME`, registry, `%LOCALAPPDATA%\Programs\Webots`, `C:\Program Files\Webots`, `D:\Webots`. Không thấy thì `dev-up` báo lỗi rõ, còn web, backend và AI vẫn chạy.
+- `RMMS_PG_CONTAINER`: dùng một container Postgres khác `rmms-pg` (cùng cổng 55432) để thử mà không đụng dữ liệu đang có.
 - `-Webots`: mỗi tầng một cửa sổ Webots (`--batch --mode=realtime`, chạy ngay, không có hộp thoại chặn), đặt `RMMS_LOG=1` nên log controller ở `sim/simulator/logs/<robot>.log` và `NURSE-<tầng>.log`. Tầng đã mở thì không mở thêm.
 - `dev-down`: chỉ dừng tiến trình do `dev-up` chạy (khớp PID và giờ bắt đầu), gồm cả Webots mở bằng `-Webots`. Giữ service Mosquitto; Webots mở tay thì tự đóng. Container `rmms-pg` chỉ bị `docker stop`, dữ liệu giữ trong volume. Log bị ghi đè ở lần `dev-up` sau.
 - `_logs\mqtt.log` là mọi tin `rmms/#`.
@@ -1499,7 +1508,7 @@ Chạy từng phần:
 | Backend | repo BE | `dotnet run --project RobotMissionMS.Api --launch-profile http` | 5224 (profile https: 7256) |
 | AI | repo sim | `python ai-scheduler/server.py` | 8000 |
 | Frontend | capstone-project | `npm install` rồi `npm run dev` | 5173 |
-| Webots | repo sim | `& 'D:\Webots\msys64\mingw64\bin\webotsw.exe' simulator\worlds\rmms_F2.wbt` (hoặc `rmms_F3.wbt`; thêm `--mode=pause` để mở ở trạng thái dừng), bấm ▶. Hai tầng chạy cùng lúc được: client id robot là `webots-<mã robot>`, y tá là `webots-nurse-<tầng>` và chỉ nghe robot của tầng mình | – |
+| Webots | repo sim | `& '<thư mục Webots>\msys64\ucrt64\bin\webotsw.exe' simulator\worlds\rmms_F2.wbt` (R2025a: `mingw64` thay cho `ucrt64`; hoặc `rmms_F3.wbt`; thêm `--mode=pause` để mở ở trạng thái dừng), bấm ▶. Hai tầng chạy cùng lúc được: client id robot là `webots-<mã robot>`, y tá là `webots-nurse-<tầng>` và chỉ nghe robot của tầng mình | – |
 | Demo không cần backend | repo sim | `python demo/mini_backend.py` (`--offline --dry-run` để chỉ xem) | – |
 | Gửi lệnh tay cho robot | repo sim, `simulator` | `python tools/send_order.py MED-01 F2-PHARM F2-WARD-A` (không tạo chuyến trong database) | – |
 | Test AI | repo sim | `python -m unittest discover -s ai-scheduler/tests -v` | – |
@@ -1508,9 +1517,9 @@ Chạy từng phần:
 
 - **User Secrets của Api:** `ConnectionStrings:DefaultConnection`, `Jwt:Issuer`, `Jwt:Audience`, `Jwt:SigningKey` (Base64, ≥ 32 byte). Tuỳ chọn `Jwt:AccessTokenMinutes`, mặc định 30. Thiếu thì API không khởi động.
 - **Database (A13):** `Database:LockTimeout` (mặc định 5 s), `Database:IdleInTransactionTimeout` (15 s), đặt bằng `SET LOCAL` đầu mỗi transaction vì pooler bỏ qua tham số khởi động.
-- **MQTT backend:** `appsettings.Development.json` đã bật `Mqtt:Enabled`, localhost:1883. Simulator dùng `MQTT_HOST`, `MQTT_PORT`, mặc định 127.0.0.1:1883. Không cần mật khẩu; chỉ dùng trên máy phát triển.
+- **MQTT backend:** `appsettings.Development.json` đã bật `Mqtt:Enabled`, localhost:1883. Simulator dùng `MQTT_HOST`, `MQTT_PORT`, mặc định 127.0.0.1:1883, và `MQTT_USER`, `MQTT_PASS` khi broker có mật khẩu (`dev-up` tự đặt). Chỉ dùng trên máy phát triển.
 - **Docker compose** của backend cũng mở 1883. Chỉ chạy **một** broker: muốn dùng Docker thì phải dừng service trước.
-- **World:** chuẩn `sim/simulator/worlds/rmms_F2.wbt` (khai báo R2023b; **đã chạy được** bằng R2025a). `webots/worlds/hospital_f2.wbt` (R2025a) chỉ để tham khảo.
+- **World:** chuẩn `sim/simulator/worlds/rmms_F2.wbt` (khai báo R2023b; **đã chạy được** bằng R2025a và R2027a). `webots/worlds/hospital_f2.wbt` (R2025a) chỉ để tham khảo.
 - **Frontend:** chưa có proxy `/api`, `/hubs`; nối thật cần thêm proxy tới 5224 và `.env.local` với `VITE_USE_MOCK=false`.
 - **Sinh lại bản đồ:** `fe_to_map.py` trỏ sẵn đường dẫn máy khác; đặt biến `FE_ENGINE` tới `capstone-project\src\legacy\engine.js`.
 - README simulator nhắc các task VS Code nhưng repo không có `.vscode`.
@@ -1721,7 +1730,7 @@ Hiện trạng và lỗi đã biết: `capstone-project/docs/06-hien-trang-tich-
 - Backend: `dotnet build RobotMissionMS.sln`; `dotnet run --project RobotMissionMS.Api --launch-profile http` (5224, `/swagger`)
 - AI: `python ai-scheduler/server.py` (8000); test: `python -m unittest discover -s ai-scheduler/tests -v`
 - MQTT: service Mosquitto cổng 1883; xem tin: `& 'D:\Mosquitto\mosquitto_sub.exe' -t 'rmms/#' -v`. Không chạy docker compose cùng lúc.
-- Webots: R2025a ở `D:\Webots`, world `simulator/worlds/rmms_F2.wbt`
+- Webots: `dev-up` tự tìm bản đã cài (đã chạy R2025a và R2027a), world `simulator/worlds/rmms_F2.wbt`
 
 ## Quy ước
 - Trả lời và viết giao diện bằng tiếng Việt.
