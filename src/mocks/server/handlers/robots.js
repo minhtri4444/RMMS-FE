@@ -2,7 +2,8 @@
 import * as sim from '../simulation'
 import { route } from '../router'
 import { bad, conflict, forbidden, notFound } from '../errors'
-import { robotDetailDto, robotDto, robotTypeDto } from '../dto'
+import { locationDto, robotDetailDto, robotDto, robotTypeDto } from '../dto'
+import { homesFor } from '../../../utils/robotHome'
 import { invalidate, withToasts } from '../realtime'
 import { isBroken, resume, stop } from '../emergencyStop'
 
@@ -22,7 +23,7 @@ function getRobot(id, user) {
 const dto = (r) => sim.inFloor(() => robotDto(r))
 const checkHome = (type, floor, home) => {
   const h = sim.loc(home)
-  if (!h || h.floor !== floor || h.kind !== RTYPE[type].homeKind) throw bad('ROBOTS_HOME_INVALID', `Chọn điểm “${RTYPE[type].homeLabel}” của tầng ${floor}`)
+  if (!h || !homesFor(type, RTYPE[type].homeKind, floor, S.locs.map(locationDto)).some((l) => l.code === h.code)) throw bad('ROBOTS_HOME_INVALID', `Chọn điểm “${RTYPE[type].homeLabel}” của tầng ${floor}`)
   return h
 }
 const note = (v) => {

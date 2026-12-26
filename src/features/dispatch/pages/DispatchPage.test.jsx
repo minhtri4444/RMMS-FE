@@ -10,6 +10,7 @@ import queue from '../../../test/fixtures/tasks-queue-wait.json'
 import history from '../../../test/fixtures/plans-history.json'
 import missionTypes from '../../../test/fixtures/mission-types.json'
 import robotTypes from '../../../test/fixtures/robot-types.json'
+import floors from '../../../test/fixtures/floors.json'
 
 vi.mock('../../../services/api/apiClient', async () => (await import('../../../test/fakeApi')).apiClientMock)
 const { notify } = vi.hoisted(() => ({ notify: vi.fn() }))
@@ -30,6 +31,7 @@ beforeEach(() => {
     .on('GET', '/plans', history)
     .on('GET', '/mission-types', missionTypes)
     .on('GET', '/robot-types', robotTypes)
+    .on('GET', '/floors', floors)
 })
 
 describe('DispatchPage', () => {
@@ -37,6 +39,27 @@ describe('DispatchPage', () => {
     renderScreen(<DispatchPage />, { path: '/dispatch' })
     const btn = await screen.findByRole('button', { name: 'Lập kế hoạch (3)' })
     expect(btn.disabled).toBe(false)
+  })
+
+  it('tầng đang bảo trì: khoá nút Lập kế hoạch, Lập lại, Phát lệnh và nói lý do; tầng khác bảo trì thì không', async () => {
+    const mode = (code, value) => ({ items: floors.items.map((f) => (f.code === code ? { ...f, mode: value } : f)) })
+    fakeApi.on('GET', '/floors', mode('F2', 'DRAINING'))
+    const first = renderScreen(<DispatchPage />, { path: '/dispatch' })
+    expect(await screen.findByText('Tầng đang bảo trì')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Lập kế hoạch (3)' }).disabled).toBe(true)
+    first.unmount()
+
+    fakeApi.on('GET', '/plans/current', plan).on('GET', '/floors', mode('F2', 'MAINTENANCE'))
+    const second = renderScreen(<DispatchPage />, { path: '/dispatch' })
+    expect(await screen.findByText('Tầng đang bảo trì')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Phát lệnh (3)' }).disabled).toBe(true)
+    expect(screen.getByRole('button', { name: 'Lập lại' }).disabled).toBe(true)
+    second.unmount()
+
+    fakeApi.on('GET', '/floors', mode('F3', 'MAINTENANCE'))
+    renderScreen(<DispatchPage />, { path: '/dispatch' })
+    expect((await screen.findByRole('button', { name: 'Phát lệnh (3)' })).disabled).toBe(false)
+    expect(screen.queryByText('Tầng đang bảo trì')).toBeNull()
   })
 
   it('hàng chờ trống: không cho lập kế hoạch, gợi ý sang Tạo nhiệm vụ', async () => {

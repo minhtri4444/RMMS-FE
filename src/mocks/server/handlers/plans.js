@@ -22,6 +22,7 @@ const OP = { roles: ['OPERATOR'] }
 route('GET', '/plans/current', current) // null = 204 ở backend thật
 
 route('POST', '/plans', () => {
+  if (sim.myFloor() && modeOf(sim.myFloor()) !== 'NORMAL') throw conflict('FLOOR_MAINTENANCE', 'Tầng đang bảo trì, chưa lập kế hoạch được. Nhiệm vụ vẫn nằm ở Hàng chờ.')
   if (!S.tasks.some((t) => sim.isPend(t) && (!sim.myFloor() || t.floor === sim.myFloor())))
     throw conflict('NO_PENDING_TASKS', 'Không có nhiệm vụ chờ điều phối')
   sim.draftPlan(S.aiDown ? 'Lập lại theo yêu cầu Operator (AI không phản hồi)' : 'Lập lại theo yêu cầu Operator')

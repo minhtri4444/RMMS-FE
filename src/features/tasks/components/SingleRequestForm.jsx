@@ -6,6 +6,8 @@ import { useCommand } from '../../../hooks/useCommand'
 import { PRIORITIES, PRIORITY_LABEL } from '../../../constants/roles'
 import { SCREENS } from '../../../constants/navigation'
 import { formatKg } from '../../../utils/format'
+import { createFormKey } from '../../../utils/formKey'
+import { notify } from '../../../utils/notify'
 import { SplitCells } from './SplitCells'
 
 const EMPTY = { missionType: '', itemCode: '', quantity: '10', department: '', priority: 'NORMAL', deadline: '', note: '' }
@@ -19,6 +21,8 @@ export function SingleRequestForm() {
   const [preview, setPreview] = useState(null)
   const [created, setCreated] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [duplicate, setDuplicate] = useState(null) // đơn giống hệt vừa tạo: { body, message }
+  const [formKey] = useState(createFormKey)
 
   const types = useMemo(() => (missionTypes ? missionTypes.items.filter((m) => m.mode === 'BATCH' && m.enabled) : []), [missionTypes])
   const missionType = form.missionType || types[0]?.code || ''
@@ -49,20 +53,24 @@ export function SingleRequestForm() {
     }
   }, [run, body])
 
-  const submit = async () => {
+  const submit = async (confirmDuplicate) => {
     setBusy(true)
     try {
-      const res = await run('requests.create', body)
+      const res = await run('requests.create', { ...body, key: formKey.of(body), ...(confirmDuplicate && { confirmDuplicate }) }, { silent: true })
+      formKey.done()
+      setDuplicate(null)
       setCreated({ count: res.tasks.length, code: res.requestCode })
       setForm((f) => ({ ...f, quantity: '10', note: '', deadline: '' }))
-    } catch {
-      // lỗi đã hiện ở thông báo
+    } catch (err) {
+      if (err.code === 'REQUEST_DUPLICATE') setDuplicate({ body, message: err.message })
+      else notify(err.message, 'crit')
     } finally {
       setBusy(false)
     }
   }
 
   const parts = preview?.valid ? preview.parts : []
+  const asking = duplicate?.body === body // sửa form thì thôi hỏi
 
   return (
     <div className="grid g2">
@@ -178,12 +186,25 @@ export function SingleRequestForm() {
             <RotateCcw size={14} />
             Làm lại
           </button>
-          <button type="button" className="btn pri" onClick={submit} disabled={!parts.length || busy}>
+          <button type="button" className="btn pri" onClick={() => submit(false)} disabled={!parts.length || busy || asking}>
             <PlusCircle size={15} />
             Tạo {parts.length || ''} nhiệm vụ
           </button>
         </div>
-        {created && (
+        {asking && (
+          <div className="note warn" style={{ marginTop: 12 }} role="alert">
+            <span>{duplicate.message}</span>
+            <span className="actions">
+              <button type="button" className="btn sm" onClick={() => setDuplicate(null)} disabled={busy}>
+                Thôi
+              </button>
+              <button type="button" className="btn sm pri" onClick={() => submit(true)} disabled={busy}>
+                Vẫn tạo đơn mới
+              </button>
+            </span>
+          </div>
+        )}
+        {created && !asking && (
           <div className="note ok" style={{ marginTop: 12 }}>
             <span>
               Đã tạo <b>{created.count} nhiệm vụ</b> ({created.code}).

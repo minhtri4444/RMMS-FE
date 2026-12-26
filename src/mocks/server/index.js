@@ -51,7 +51,7 @@ export async function mockRequest({ method = 'GET', url, params = {}, data, toke
   const user = authenticate(route, path, tk)
   muted = true // thông báo do chính thao tác này sinh ra: giao diện tự hiện theo kết quả trả về
   try {
-    const pending = route.handler({ body: data ?? {}, params: p, query, user, ifMatch: headers['If-Match'] })
+    const pending = route.handler({ body: data ?? {}, params: p, query, user, ifMatch: headers['If-Match'], key: headers['Idempotency-Key'] })
     muted = false
     const result = await pending
     return detach(result)

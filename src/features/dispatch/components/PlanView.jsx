@@ -199,7 +199,7 @@ function LateTable({ plan, canEdit, actions }) {
   )
 }
 
-export function PlanView({ plan, canEdit, actions }) {
+export function PlanView({ plan, canEdit, paused = false, actions }) {
   const fullByRobot = Object.fromEntries(plan.trips.map((t) => [t.robotId, { used: t.tasks.length, slots: t.slots }]))
   return (
     <section className="planbox" aria-label="Kế hoạch đề xuất">
@@ -227,11 +227,11 @@ export function PlanView({ plan, canEdit, actions }) {
               <Trash2 size={14} />
               Bỏ
             </button>
-            <button type="button" className="btn" onClick={actions.create}>
+            <button type="button" className="btn" onClick={actions.create} disabled={paused}>
               <RotateCcw size={14} />
               Lập lại
             </button>
-            <button type="button" className="btn pri" onClick={actions.askRelease} disabled={!plan.trips.length}>
+            <button type="button" className="btn pri" onClick={actions.askRelease} disabled={!plan.trips.length || paused}>
               <Send size={14} />
               Phát lệnh ({plan.trips.length})
             </button>

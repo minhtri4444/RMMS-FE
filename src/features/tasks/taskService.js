@@ -13,7 +13,7 @@ export const taskService = {
 
   // SC-10 đơn lẻ
   previewRequest: (body) => api.post('/requests/preview', body),
-  createRequest: (body) => api.post('/requests', body),
+  createRequest: ({ key, ...body }) => api.post('/requests', body, { headers: { 'Idempotency-Key': key } }),
 
   // SC-10 import Excel
   uploadImport(file) {

@@ -3,6 +3,7 @@ import { Copy, FileJson } from 'lucide-react'
 import { Modal, ModalFooter } from '../../../components/ui/Modal'
 import { useCommand } from '../../../hooks/useCommand'
 import { LOCATION_KIND, ROOM_KINDS, isStationKind } from '../../../constants/locations'
+import { homesFor } from '../../../utils/robotHome'
 
 const hint = { fontSize: 12.5, margin: 0 }
 
@@ -287,7 +288,7 @@ export function RobotModal({ robot, fresh = true, taken, floors, types, location
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const T = types.find((t) => t.code === form.type) || {}
-  const homes = locations.filter((l) => l.floor === form.floor && l.kind === T.homeKind)
+  const homes = homesFor(form.type, T.homeKind, form.floor, locations)
   const home = homes.some((h) => h.code === form.home) ? form.home : homes[0]?.code || ''
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
   const setType = (e) => {

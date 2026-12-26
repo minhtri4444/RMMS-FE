@@ -23,6 +23,11 @@ const SYSTEM_WHY = {
   SCHEDULE_LATE: 'Lịch không bị bỏ: robot rảnh đầu tiên đúng loại sẽ chạy lượt này. Operator chỉ cần ghi nhận.',
 }
 
+// Robot bị chặn mà tự xử lý không được: thêm lựa chọn “đường đã thông”, robot giữ hàng và đi nốt chuyến (cùng luật với backend)
+const blocked = (i) => !!i.selfFailed && !i.asFault
+const optionsOf = (i) => (blocked(i) ? ['RESUME', ...sim.incOpts(i)] : sim.incOpts(i))
+const OFFLINE = 'Robot đang mất kết nối nên chưa nhận được lệnh chạy tiếp'
+
 const HUMAN_MODE = {
   deliver: 'đang tới chỗ robot, lấy hàng trong robot và giao các điểm còn lại bằng tay',
   pickup: 'đang tới điểm lấy hàng, lấy hàng và giao tay',
@@ -148,11 +153,13 @@ function detailDto(i) {
               ? 'không còn robot cùng loại rảnh'
               : null,
       },
-      why: (SYSTEM_WHY[i.type] || sim.cargoWhy(i)) + (cargoCheck && i.type === 'DISCONNECTED' ? ' Robot mất mạng có thể vẫn đang chạy, nên cần tới xem hàng đang ở đâu trước.' : ''),
-      options: sim
-        .incOpts(i)
+      why: (blocked(i) ? 'Đường đã thông thì cho robot chạy tiếp: robot giữ nguyên hàng và đi nốt chuyến. ' : '') + (SYSTEM_WHY[i.type] || sim.cargoWhy(i)) + (cargoCheck && i.type === 'DISCONNECTED' ? ' Robot mất mạng có thể vẫn đang chạy, nên cần tới xem hàng đang ở đâu trước.' : ''),
+      options: optionsOf(i)
         .filter((o) => o !== p.action)
-        .map((o) => ({ action: o, label: sim.actLabel(i, o), disabled: o === 'REASSIGN' && !spare, disabledReason: o === 'REASSIGN' && !spare ? 'Không có robot cùng loại đang rảnh và đủ pin' : null })),
+        .map((o) => {
+          const reason = o === 'REASSIGN' && !spare ? 'Không có robot cùng loại đang rảnh và đủ pin' : o === 'RESUME' && !r?.connected ? OFFLINE : null
+          return { action: o, label: sim.actLabel(i, o), disabled: !!reason, disabledReason: reason }
+        }),
       // dùng cho hộp "Cử Operator đến xử lý"
       humanTask:
         i.type === 'WRONG_SLOT'
@@ -220,6 +227,8 @@ route('POST', '/incidents/:id/actions', ({ params, body }) => {
   if (i.status !== 'open') throw conflict('ACTION_NOT_ALLOWED', 'Sự cố này đã được xử lý')
   const ph = sim.phaseOf(i)
   const a = body.action
+  const resume = a === 'RESUME' || (a === 'ACCEPT' && i.proposal?.action === 'RESUME')
+  if (ph === 'decide' && resume && optionsOf(i).includes('RESUME') && !sim.robot(i.robotId)?.connected) throw conflict('ROBOTS_OFFLINE', OFFLINE)
   if (ph === 'decide' && (a === 'AS_FAULT' || (a === 'ACCEPT' && i.proposal?.action === 'AS_FAULT'))) answerCargo(i, body)
   const { messages } = withToasts(() => {
     if (a === 'HUMAN_DONE') {
@@ -232,7 +241,7 @@ route('POST', '/incidents/:id/actions', ({ params, body }) => {
       sim.resolve(i, 'HUMAN', null, { name: body.assignee })
     } else if (a === 'FAIL') sim.resolve(i, 'FAIL', body.reason || 'Khác')
     else if (a === 'ACCEPT' || (i.proposal && a === i.proposal.action)) sim.sim.incAccept({ id: i.id })
-    else if (sim.incOpts(i).includes(a)) sim.sim.incOther({ id: i.id, a })
+    else if (optionsOf(i).includes(a)) sim.sim.incOther({ id: i.id, a })
     else throw conflict('ACTION_NOT_ALLOWED', 'Cách xử lý không hợp lệ cho sự cố này')
   })
   invalidate('incidents', 'tasks', 'trips', 'robots', 'events')

@@ -9,6 +9,7 @@ import { Kpi } from '../../../components/ui/Kpi'
 import { useResource } from '../../../hooks/useResource'
 import { useCommand } from '../../../hooks/useCommand'
 import { selectRobots } from '../../live/liveSlice'
+import { selectUser } from '../../auth/authSlice'
 import { SCREENS } from '../../../constants/navigation'
 import { notify } from '../../../utils/notify'
 import { PlanView } from '../components/PlanView'
@@ -55,11 +56,25 @@ function Overview({ waiting }) {
   )
 }
 
+// Bản đồ tầng đang bảo trì có thể còn đổi: không lập kế hoạch, không phát chuyến (backend: 409 FLOOR_MAINTENANCE)
+function PausedNote() {
+  return (
+    <div className="note warn" style={{ marginBottom: 12 }}>
+      <span>
+        <b>Tầng đang bảo trì</b>, chưa lập kế hoạch và chưa phát chuyến được. Nhiệm vụ vẫn nằm ở Hàng chờ; chuyến đang chạy vẫn đi nốt.
+      </span>
+    </div>
+  )
+}
+
 export function DispatchPage() {
   const run = useCommand()
   const navigate = useNavigate()
   const plan = useResource('plans.current')
   const queue = useResource('tasks.queue', { filter: 'wait' })
+  const floor = useSelector(selectUser)?.floor
+  const floors = useResource('floors').data
+  const paused = (floors?.items.find((f) => f.code === floor)?.mode ?? 'NORMAL') !== 'NORMAL'
   const [confirming, setConfirming] = useState(null) // bản kế hoạch đang hỏi lại: phát đúng bản này, không phát bản soạn sau đó
   const [busy, setBusy] = useState(false)
 
@@ -109,7 +124,7 @@ export function DispatchPage() {
         <PageHeader
           screen="dispatch"
           actions={
-            <button type="button" className="btn pri" onClick={actions.create} disabled={!pending}>
+            <button type="button" className="btn pri" onClick={actions.create} disabled={!pending || paused}>
               <Sparkles size={15} />
               Lập kế hoạch ({pending})
             </button>
@@ -117,6 +132,7 @@ export function DispatchPage() {
         >
           {SUB}
         </PageHeader>
+        {paused && <PausedNote />}
         {!pending && (
           <div className="empty">
             <span>Không có nhiệm vụ chờ điều phối.</span>
@@ -135,7 +151,8 @@ export function DispatchPage() {
   return (
     <>
       <PageHeader screen="dispatch">{SUB}</PageHeader>
-      <PlanView plan={plan.data} canEdit actions={actions} />
+      {paused && <PausedNote />}
+      <PlanView plan={plan.data} canEdit paused={paused} actions={actions} />
       <PlanHistory />
       {confirming && <ReleaseModal plan={confirming} busy={busy} onClose={() => setConfirming(null)} onConfirm={release} />}
     </>

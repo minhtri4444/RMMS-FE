@@ -1,6 +1,6 @@
 import * as sim from '../simulation'
 import { route } from '../router'
-import { ApiError, bad, notFound } from '../errors'
+import { ApiError, bad, conflict, notFound } from '../errors'
 import { taskDto, clock } from '../dto'
 import { invalidate } from '../realtime'
 
@@ -51,10 +51,27 @@ route('POST', '/requests/preview', ({ body }) => {
   return rowDto(r)
 }, { roles: ['OPERATOR'] })
 
-route('POST', '/requests', ({ body }) => {
+// Như backend: cùng mã form và cùng nội dung → trả đơn đã tạo; form khác mà giống hệt đơn trong 2 phút qua → hỏi lại
+const sentForms = new Map()
+const SIMILAR_WITHIN = 120 // giây
+function similarTo(r) {
+  const same = S.tasks.filter((t) => t.dest === r.dest && t.item === r.item && t.status !== 'cancelled' && S.simT - t.createdT <= SIMILAR_WITHIN)
+  const code = [...new Set(same.map((t) => t.req))].find((q) => same.filter((t) => t.req === q).reduce((sum, t) => sum + t.qty, 0) === +r.qty)
+  return code && same.find((t) => t.req === code)
+}
+
+route('POST', '/requests', ({ body, key, user }) => {
   const r = rowOf(body)
+  const form = key && JSON.stringify([user.u, key, r])
+  if (sentForms.has(form)) {
+    const code = sentForms.get(form)
+    return { requestCode: code, tasks: S.tasks.filter((t) => t.req === code).map(taskDto) }
+  }
   const err = sim.validate(r)
   if (err) throw bad('VALIDATION', err)
+  const similar = form && !body.confirmDuplicate && similarTo(r)
+  if (similar)
+    throw conflict('REQUEST_DUPLICATE', `Đơn giống hệt vừa được tạo lúc ${sim.hhmm(similar.createdT)} (${similar.req}). Nếu khoa cần thêm thật thì bấm “Vẫn tạo đơn mới”.`)
   const it = sim.itemOf(r.item)
   const l = sim.loc(r.dest)
   const id = sim.nextImportId()
@@ -63,6 +80,7 @@ route('POST', '/requests', ({ body }) => {
   sim.log('Tạo nhiệm vụ', `${ts[0].req} · ${ts.map((t) => t.id).join(', ')}`)
   sim.emit('info', `Operator tạo ${ts.length} nhiệm vụ (${ts[0].req}): ${it.name} × ${r.qty} ${it.unit} → ${l.name}`)
   invalidate('tasks', 'imports', 'events')
+  if (form) sentForms.set(form, ts[0].req)
   return { requestCode: ts[0].req, tasks: ts.map(taskDto) }
 }, { roles: ['OPERATOR'] })
 

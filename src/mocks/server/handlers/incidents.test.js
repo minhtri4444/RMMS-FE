@@ -42,6 +42,30 @@ describe('mock: robot mất mạng, coi như hỏng', () => {
   })
 })
 
+describe('mock: robot bị chặn, tự xử lý không được', () => {
+  it('đường đã thông thì robot chạy tiếp, giữ nguyên chuyến; mất mạng thì chưa cho bấm', async () => {
+    const { incidentId } = await call('POST', '/dev/scenarios', { code: 'B3F' })
+    const incident = S.incidents.find((i) => i.id === incidentId)
+    const robot = S.robots.find((r) => r.id === incident.robotId)
+    const { tripId } = robot
+    await expect(act(incidentId, { action: 'RESUME' })).rejects.toMatchObject({ status: 409, code: 'ACTION_NOT_ALLOWED' }) // robot còn đang tự xử lý
+    // Như lúc robot đã thử đủ 3 lần, hàng đang trên robot
+    Object.assign(incident, { phase: 'decide', selfFailed: true, cargo: 'onboard', proposal: { action: 'HUMAN' } })
+    Object.assign(robot, { state: 'fault', selfFix: null })
+    const resume = async () => (await call('GET', `/incidents/${incidentId}`)).decision.options.find((o) => o.action === 'RESUME')
+
+    robot.connected = false
+    expect(await resume()).toMatchObject({ disabled: true })
+    await expect(act(incidentId, { action: 'RESUME' })).rejects.toMatchObject({ status: 409, code: 'ROBOTS_OFFLINE' })
+    robot.connected = true
+    expect(await resume()).toMatchObject({ label: 'Đường đã thông, cho robot chạy tiếp', disabled: false })
+
+    const done = (await act(incidentId, { action: 'RESUME' })).incident
+    expect(done.resolution.text).toBe(`Operator xác nhận đã gỡ vật cản trên đường, ${robot.id} tiếp tục chuyến`)
+    expect(robot).toMatchObject({ state: 'moving', tripId })
+  })
+})
+
 describe('mock: sự cố của cả hệ thống', () => {
   it.each([
     ['E3', 'thuật toán dự phòng'],
