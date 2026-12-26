@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { Download } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
+import { Pager } from '../../../components/ui/Pager'
 import { Loading } from '../../../components/ui/States'
 import { useResource } from '../../../hooks/useResource'
 import { useCommand } from '../../../hooks/useCommand'
@@ -9,6 +10,7 @@ import { usePolling } from '../../../hooks/usePolling'
 import { ROLES } from '../../../constants/roles'
 import { selectRole } from '../../auth/authSlice'
 
+const PAGE_SIZE = 50
 const rowLabel = { flexDirection: 'row', alignItems: 'center', gap: 6 }
 
 export function LogsPage() {
@@ -18,13 +20,22 @@ export function LogsPage() {
   const [act, setAct] = useState('all')
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
+  const [pageNo, setPageNo] = useState(1)
+  // Đổi bộ lọc thì về trang 1: trang đang xem có thể không còn trong kết quả mới
+  const refilter = (set, value) => {
+    set(value)
+    setPageNo(1)
+  }
   useEffect(() => {
-    const t = setTimeout(() => setQ(text.trim()), 300)
+    const t = setTimeout(() => {
+      if (text.trim() !== q) refilter(setQ, text.trim())
+    }, 300)
     return () => clearTimeout(t)
-  }, [text])
+  }, [text, q])
   const filter = { who, act, q }
-  const { data, reload } = useResource('logs', filter)
-  usePolling(reload, 3000)
+  const { data, reload } = useResource('logs', { ...filter, page: pageNo, pageSize: PAGE_SIZE })
+  // Chỉ trang mới nhất tự cập nhật; đang đọc trang cũ thì để yên, không cho dòng mới đẩy bảng trôi đi
+  usePolling(reload, 3000, pageNo === 1)
   const [last, setLast] = useState(null)
   if (data && data !== last) setLast(data)
   const page = data || last
@@ -47,7 +58,7 @@ export function LogsPage() {
       <div className="fbar">
         <label className="f" style={rowLabel}>
           Người thao tác
-          <select value={who} onChange={(e) => setWho(e.target.value)}>
+          <select value={who} onChange={(e) => refilter(setWho, e.target.value)}>
             <option value="all">Tất cả</option>
             {page.actors.map((n) => (
               <option key={n}>{n}</option>
@@ -56,7 +67,7 @@ export function LogsPage() {
         </label>
         <label className="f" style={rowLabel}>
           Hành động
-          <select value={act} onChange={(e) => setAct(e.target.value)}>
+          <select value={act} onChange={(e) => refilter(setAct, e.target.value)}>
             <option value="all">Tất cả</option>
             {page.actions.map((n) => (
               <option key={n}>{n}</option>
@@ -68,7 +79,7 @@ export function LogsPage() {
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="mã robot, nhiệm vụ…" />
         </label>
         <span className="muted" style={{ fontSize: 12.5 }}>
-          {total} dòng{total > 300 ? ' · hiển thị 300 dòng mới nhất' : ''}
+          {total} dòng · mới nhất ở trang 1
         </span>
       </div>
       <div className="card tbl-wrap">
@@ -100,6 +111,7 @@ export function LogsPage() {
           </tbody>
         </table>
       </div>
+      <Pager page={pageNo} pages={Math.ceil(total / PAGE_SIZE)} onChange={setPageNo} />
     </>
   )
 }

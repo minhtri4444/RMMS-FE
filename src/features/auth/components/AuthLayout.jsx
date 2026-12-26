@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { loadEngine } from '../../../sim/engine'
 import { USE_MOCK } from '../../../services/api/apiClient'
 import { BrandLogo } from '../../../components/ui/BrandLogo'
 import floorF2 from '../../../assets/login-f2.svg?raw'
@@ -9,8 +10,7 @@ function LiveFloorArt() {
   useEffect(() => {
     let timer = null
     let active = true
-    import('../../../sim/engine')
-      .then((m) => m.loadEngine())
+    loadEngine()
       .then((sim) => {
         if (!active) return
         const draw = () => setHtml(sim.mapSVG('F2').replace('fill="var(--surface)"', 'fill="transparent"'))

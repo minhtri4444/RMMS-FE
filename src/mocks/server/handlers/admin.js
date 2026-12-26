@@ -203,9 +203,10 @@ function logsOf(query) {
 route('GET', '/logs', ({ query }) => {
   const all = logsOf(query)
   const pageSize = Math.min(300, Math.max(1, +query.pageSize || 300))
+  const page = Math.max(1, +query.page || 1)
   return {
-    items: all.slice(0, pageSize),
-    page: 1,
+    items: all.slice((page - 1) * pageSize, page * pageSize),
+    page,
     pageSize,
     total: all.length,
     actors: [...new Set(S.logs.map((l) => l.who || SYSTEM))],

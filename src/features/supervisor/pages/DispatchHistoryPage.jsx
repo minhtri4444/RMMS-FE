@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight, Cpu, Route, Send } from 'lucide-react'
+import { Cpu, Route, Send } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
+import { Pager } from '../../../components/ui/Pager'
 import { Chip, PriorityChip } from '../../../components/ui/Chips'
 import { Kpi } from '../../../components/ui/Kpi'
 import { Loading, Resource } from '../../../components/ui/States'
@@ -139,17 +140,7 @@ export function DispatchHistoryPage() {
                       </tbody>
                     </table>
                   </div>
-                  {pages > 1 && (
-                    <div className="pager">
-                      <button type="button" className="btn sm" disabled={page === 0} onClick={() => setPage(page - 1)} aria-label="Trang trước">
-                        <ChevronLeft size={14} />
-                      </button>
-                      <span className="muted">Trang {page + 1}/{pages}</span>
-                      <button type="button" className="btn sm" disabled={page >= pages - 1} onClick={() => setPage(page + 1)} aria-label="Trang sau">
-                        <ChevronRight size={14} />
-                      </button>
-                    </div>
-                  )}
+                  <Pager page={page + 1} pages={pages} onChange={(n) => setPage(n - 1)} />
                 </section>
 
                 <aside className="card hist-detail">
