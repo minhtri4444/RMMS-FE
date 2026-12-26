@@ -149,6 +149,7 @@ Chỉ một nhánh hệ thống tự làm không cần Operator: hàng còn ở 
 1. Robot dừng và **tự xử lý tối đa 3 lần, mỗi lần 8 giây** (thử lại, chờ, đi tuyến khác). Operator chỉ theo dõi.
 2. Thành công: cảnh báo tự đóng, robot tiếp tục chuyến.
 3. Sau 3 lần vẫn không được: robot đứng yên, cảnh báo chuyển sang **B1 hoặc B2** tuỳ hàng đã lên robot hay chưa (màn hiện “B3 → B2”). Đường tự thông khi chưa cử ai: cảnh báo tự đóng, robot chạy tiếp. Đã cử người: robot bị giữ lại chờ người tới.
+4. Có người dọn đường xong: Operator bấm **Đường đã thông, cho robot chạy tiếp** (27/12/2026). Robot giữ nguyên hàng và đi nốt chuyến, không phải lấy hàng ra. Robot đang mất kết nối thì nút bị mờ, vì lệnh không tới được robot.
 
 ### B4 – Không còn đường đi
 
@@ -218,7 +219,7 @@ Nhóm D thuộc luồng Admin nhập và phát hành bản đồ, không phải 
 | D1 | File bản đồ lỗi (node ngoài tầng, trùng mã, đoạn trỏ tới node không có, node tách rời) | Liệt kê từng lỗi, không cho phát hành | Giữ bản đồ cũ |
 | D2 | Bản đồ mới bỏ node đang dùng | Chỉ ra chỗ đang dùng; Admin gán lại hoặc tắt lịch; hết vướng mới phát hành | PUBLISHED |
 | D3 | Đoạn đường tạm đóng | Admin khoá đoạn; chuyến mới đi tuyến khác; mở lại không cần file mới | Bản đồ giữ nguyên |
-| D4 | Đổi đường đi khi đang có chuyến | Bật bảo trì: ngừng phát chuyến mới, chuyến đang chạy làm nốt, đơn mới vẫn vào hàng chờ; import, xử lý node, chạy thử, phát hành rồi mở lại | PUBLISHED |
+| D4 | Đổi đường đi khi đang có chuyến | Bật bảo trì: ngừng lập kế hoạch và phát chuyến mới, chuyến đang chạy làm nốt, đơn mới vẫn vào hàng chờ; import, xử lý node, chạy thử, phát hành rồi mở lại | PUBLISHED |
 | D5 | Đơn khẩn tới lúc đang bảo trì | Đơn vào hàng chờ, báo Admin có đơn khẩn đang chờ (đề xuất) | PENDING |
 
 B4 ở nhóm B là hệ quả phía Operator của D3: khi Admin khoá đoạn mà robot đang chạy không còn tuyến vòng.

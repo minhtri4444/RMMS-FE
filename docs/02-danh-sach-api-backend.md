@@ -170,7 +170,7 @@ Màn SC-03 Tầng & bản đồ, SC-04 Vị trí & điểm dừng; bản đồ c
 | GET | `/floors/{floorCode}/map-versions` | Admin | Lịch sử bản đồ của tầng: `{items: [{version, status, nodes, edges, importedAt, importedBy, publishedAt}]}`, mới nhất trước |
 | POST | `/floors/{floorCode}/map-versions/{versionNo}/publish` | Admin | Phát hành bản nháp. Từ chối: `MAP_VERSION_NOT_DRAFT`; thiếu điểm của vị trí đang dùng 409 `MAP_NODE_IN_USE`; đổi kích thước tầng hoặc dời điểm đã có quá 0,05 m 409 `MAP_WORLD_MISMATCH` (world Webots dựng theo bản đang dùng). Cả hai kèm `references`. Phát hành xong gửi `map.changed` |
 | PATCH | `/floors/{floorCode}/edges/{edgeCode}` | Admin | Khoá hoặc mở một đoạn đường tạm thời (D3), không cần file mới. Body `{blocked, reason}`, trả `{code, blocked, reason}`. Kế hoạch mới tìm đường vòng; điểm không còn đường tới thì nhiệm vụ ở lại hàng chờ (`MAP_NO_ROUTE`) |
-| POST | `/floors/{floorCode}/maintenance` | Admin | Bật hoặc tắt bảo trì tầng `{enabled}`: ngừng phát chuyến mới (409 `FLOOR_MAINTENANCE`), chuyến đang chạy làm nốt (D4). Trả `{floor, operationMode, activeTripCount}` |
+| POST | `/floors/{floorCode}/maintenance` | Admin | Bật hoặc tắt bảo trì tầng `{enabled}`: ngừng lập kế hoạch và phát chuyến mới (409 `FLOOR_MAINTENANCE`), chuyến đang chạy làm nốt (D4). Trả `{floor, operationMode, activeTripCount}` |
 | GET | `/locations` | Tất cả | Vị trí; lọc `floor`, `kind`. Dùng cho ô chọn khoa, điểm lấy. Riêng Admin thêm `usedBy` (cột “Đang được dùng”) và `blockers` (lý do chưa xoá được) |
 | POST | `/locations` | Admin | Thêm vị trí: mã, tên, tầng, loại, `x, y` (px như bản đồ) hoặc `mapNodeCode`, `ports` với trạm sạc. Backend gắn vào điểm STOP/CHARGER còn trống gần nhất (≤ 3 m) của bản đồ đang dùng, không có thì 400 `MAP_NODE_NOT_FOUND` |
 | PUT | `/locations/{code}` | Admin | Sửa tên, loại, toạ độ; với trạm sạc có thêm số cổng (1–8, không ít hơn số robot đang sạc). Trả `{location, changed}` |
@@ -193,7 +193,7 @@ Màn SC-05 Robot (Admin), SC-14 Chi tiết robot, SC-13 Bản đồ trực tiế
 | GET | `/robots/{id}` | Tất cả | Chi tiết: trạng thái, từng ngăn (nhiệm vụ, cảm biến báo còn hàng hay trống), chuyến hiện tại, sự cố đang mở |
 | GET | `/robots/{id}/history` | Tất cả | Chuyến, sự cố, lần sạc trong khoảng thời gian `from`, `to` |
 | POST | `/robots` | Admin | Thêm robot: mã, loại, tầng, trạm nhà, ghi chú. Robot mới là INACTIVE, `isConnected = false` tới khi gửi trạng thái đầu tiên |
-| PUT | `/robots/{id}` | Admin | Sửa trạm nhà, ghi chú |
+| PUT | `/robots/{id}` | Admin | Sửa trạm nhà, ghi chú. Trạm phải nằm trong phòng của loại robot: thuốc ở Phòng thuốc, vật tư ở Kho vật tư, rác ở Trạm rác (400 `ROBOTS_HOME_INVALID`) |
 | DELETE | `/robots/{id}` | Admin | Cho robot ngừng hoạt động (xoá mềm, giữ lịch sử); từ chối nếu đang ON\_TRIP |
 | POST | `/robots/{id}/suspend` | Operator, Admin | Tạm ngưng: robot làm nốt chuyến đang chạy rồi thành INACTIVE |
 | POST | `/robots/{id}/resume` | Operator, Admin | INACTIVE → AVAILABLE |
@@ -237,7 +237,7 @@ Màn SC-10 Tạo nhiệm vụ. Import đi theo 2 bước: **tải lên để ki�
 | Method | Endpoint | Vai trò | Mô tả |
 | --- | --- | --- | --- |
 | POST | `/requests/preview` | Operator | Xem trước một đơn lẻ: khoa, mã hàng, số lượng → hợp lệ không, sẽ chia thành mấy ngăn, khối lượng hàng từng ngăn tính từ danh mục |
-| POST | `/requests` | Operator | Tạo đơn lẻ. Trả mã yêu cầu YC-xxxx và các nhiệm vụ đã tạo (PENDING) |
+| POST | `/requests` | Operator | Tạo đơn lẻ. Trả mã yêu cầu YC-xxxx và các nhiệm vụ đã tạo (PENDING). Header `Idempotency-Key`: gửi lại đúng form đó thì trả đơn cũ, không tạo thêm. Mã khác mà cùng khoa, món, số lượng với đơn trong 2 phút qua → 409 `REQUEST_DUPLICATE`, gửi lại kèm `confirmDuplicate: true` nếu cần thêm thật. Không gửi header thì mỗi lần gọi là một đơn mới |
 | GET | `/requests/{requestCode}` | Tất cả | Một yêu cầu và mọi nhiệm vụ tách từ nó |
 | GET | `/imports/template` | Operator | Tải file mẫu .xlsx “RMMS-YC v3” sinh từ danh mục hiện tại (sheet YeuCau, DanhMuc, `_RMMS`) |
 | POST | `/imports` | Operator | `multipart/form-data`, field `file` (.xlsx). Đọc và kiểm tra từng dòng, lưu lô ở trạng thái DRAFT. Với Operator, dòng của khoa ở tầng khác bị loại, lý do “Operator tầng X nhập dòng này”. Trả bảng dòng: hợp lệ không, lý do (C1, C3), cách chia ngăn; cảnh báo nếu mẫu cũ |
@@ -330,7 +330,7 @@ Nội dung gửi lên `POST /incidents/{id}/actions`:
 | HUMAN\_DONE | Sau HUMAN | `after`: MAINTENANCE hoặc CHARGE (không cần cho A4) | Nhiệm vụ COMPLETED\_BY\_HUMAN, đóng sự cố |
 | REASSIGN | B1, chuyến định kỳ | `targetRobotId` (tuỳ chọn) | Giao cả chuyến cho robot cùng loại |
 | REQUEUE | B1 | — | Nhiệm vụ về hàng chờ ưu tiên cao (RESCHEDULED) |
-| RESUME | B4 | — | Đường đã thông, robot chạy tiếp |
+| RESUME | B3 (robot tự xử lý không được), B4 | — | Đường đã thông, robot giữ nguyên hàng và chạy tiếp chuyến. Robot mất kết nối: 409 `ROBOTS_OFFLINE`, sự cố vẫn mở |
 | WAIT\_CONN | B5 | — | Chờ robot kết nối lại; kết nối lại thì tự đóng |
 | AS\_FAULT | B4, B5, B6 | `cargo` (PICKUP hoặc ONBOARD) và `received` (mã các đơn khoa đã nhận), bắt buộc khi `decision.cargoCheck` khác null | Coi như robot hỏng, tính lại đề xuất theo B1/B2 |
 | BROKER\_UP | E4 | — | Xác nhận broker chạy lại, kết nối lại các robot |
@@ -387,7 +387,7 @@ Tổng quan và báo cáo (phiên 7e). Mã lỗi: `REPORT_INVALID_QUERY` "Khoả
 - `GET /plans/{code}` (mã `L-…`, Operator tầng mình, Supervisor) → `{batch, tasks:[{id, destName, priority, robotId, chips:[{text, tone, plain, title}]}]}`; 404 `NOT_FOUND` "Không có lô điều phối này", 403 `FLOOR_FORBIDDEN`. `GET /plans` có thêm `date` (dd/MM) trong mỗi lô.
 
 Nhật ký (phiên 7c):
-- `GET /logs?who=&act=&q=&from=&to=&page=&pageSize=`: `who` là tên hiển thị (hoặc “Hệ thống”), `act` là nhãn tiếng Việt, `q` tìm không phân biệt hoa thường trong người, hành động, đối tượng. Mặc định 300 dòng mới nhất. Trả `{items:[{id, t:"HH:mm", at, who, role, act, obj}], total, page, pageSize, actors[], actions[]}`. `obj` là mã công khai hoặc câu mô tả, không có GUID. Không trả dòng `AUTH_REFRESH`.
+- `GET /logs?who=&act=&q=&from=&to=&page=&pageSize=`: `who` là tên hiển thị (hoặc “Hệ thống”), `act` là nhãn tiếng Việt, `q` tìm không phân biệt hoa thường trong người, hành động, đối tượng. Mặc định 300 dòng mỗi trang, dòng mới nhất ở trang 1; màn SC-07 gọi 50 dòng mỗi trang. Trả `{items:[{id, t:"HH:mm", at, who, role, act, obj}], total, page, pageSize, actors[], actions[]}`. `obj` là mã công khai hoặc câu mô tả, không có GUID. Không trả dòng `AUTH_REFRESH`.
 - `GET /logs/export` cùng bộ lọc: CSV UTF-8 có BOM, dấu phẩy, CRLF, mọi ô văn bản đặt trong nháy kép; ô bắt đầu bằng `= + - @` có thêm `'` để Excel không chạy công thức. Cột: Thời điểm (yyyy-MM-dd HH:mm:ss giờ máy chủ), Người / hệ thống, Vai trò, Hành động, Đối tượng. Tên file `RMMS_nhat-ky_yyyyMMdd-HHmm.csv`. Quá 50.000 dòng: 409 `LOG_EXPORT_LIMIT_EXCEEDED` “Quá 50.000 dòng. Hãy lọc bớt rồi xuất lại.”.
 
 ## 12. Realtime cho frontend và cầu nối MQTT

@@ -22,7 +22,7 @@ Hiện trạng và lỗi đã biết: `capstone-project/docs/06-hien-trang-tich-
 - API trả mã công khai (MED-01, NV-…), GUID chỉ dùng nội bộ.
 - Lỗi là ProblemDetails: mã ở `type`, câu tiếng Việt ở `detail`.
 - Đổi hợp đồng MQTT hoặc AI: sửa cả code và file hợp đồng ở **cả hai** repo.
-- Simulator-AI là chuẩn. Thư mục `webots/` trong backend chỉ để tham khảo, không chạy và không phát triển tiếp.
+- World và controller Webots chỉ có ở `simulator-ai/simulator`. Backend không còn thư mục `webots/` (bỏ 27/12/2026, bản cũ nằm trong lịch sử git).
 - Trường hiển thị (nhãn, màu) chỉ ở `Api/Contracts/Frontend*`, không đưa vào entity hay Business.
 - Vị trí robot đẩy SignalR từ bộ nhớ; telemetry chỉ ghi DB khi đổi trạng thái và tối đa 30 giây một dòng mỗi robot, giữ 7 ngày.
 - Làm trên nhánh riêng; không merge `main` khi nhóm chưa xem.
