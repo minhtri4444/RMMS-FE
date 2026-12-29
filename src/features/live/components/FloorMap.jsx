@@ -1,5 +1,5 @@
-import { memo, useMemo } from 'react'
-import { floorLayout, mapSize } from '../mapGeometry'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { codeWidth, floorLayout, mapSize, roomLabel, textWidth } from '../mapGeometry'
 
 const KIND_FILL = { PHARMACY: 'var(--r-med)', STORAGE: 'var(--r-sup)', SPECIMEN: 'var(--r-spec)', WASTE_STATION: 'var(--r-waste)' }
 const PHASE_COLOR = { self: 'var(--warn)', human: 'var(--accent)', decide: 'var(--crit)' }
@@ -7,24 +7,60 @@ const PHASE_TEXT = { self: 'tự xử lý', human: 'giao tay', decide: 'chờ Op
 const halo = { paintOrder: 'stroke', stroke: 'var(--surface)', strokeWidth: 3 }
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
+// Bản đồ co theo khung nhưng chữ thì không: k = số đơn vị bản đồ trên 1 px màn hình, cỡ chữ không xuống dưới mức đọc được khi chiếu.
+// Khung quá nhỏ (bản đồ trong trang robot) thì dừng ở mức phòng còn chứa được tên.
+const K_MAX = 1.7
+const fontSizes = (k) => ({ name: Math.max(13, 12.5 * k), code: Math.max(10, 10 * k), robot: Math.max(10, 11 * k), small: Math.max(9, 10.5 * k) })
+// Tên robot nằm giữa bên dưới chấm, nhưng không ra ngoài mép bản đồ
+const idCenter = (x, id, fs, mapWidth) => {
+  const half = codeWidth(id, fs.robot) / 2
+  return Math.min(Math.max(x, half), mapWidth - half)
+}
+
+function useScale(ref, width) {
+  const [k, setK] = useState(1)
+  useEffect(() => {
+    if (!ref.current || typeof ResizeObserver === 'undefined') return undefined
+    const watch = new ResizeObserver(([entry]) => entry.contentRect.width && setK(Math.min(K_MAX, Math.round((width / entry.contentRect.width) * 20) / 20)))
+    watch.observe(ref.current)
+    return () => watch.disconnect()
+  }, [ref, width])
+  return k
+}
+
+const isInside = (l, [x0, y0, x1, y1]) => l.x >= x0 && l.x <= x1 && l.y >= y0 && l.y <= y1
+
+// Ô "đang sạc / số cổng" đặt cạnh trạm, về phía còn chỗ, để không đè tường phòng hay robot đang đậu
+function portBox(l, fs, map, mapWidth) {
+  const room = map.locations.find((o) => o.room && isInside(l, [o.room.x, o.room.y, o.room.x + o.room.w, o.room.y + o.room.h]))
+  const right = room ? room.room.x + room.room.w : mapWidth
+  const w = textWidth('0/0', fs.small) + 14
+  const h = fs.small * 1.5
+  const x = l.x + 34 + w > right - 3 ? l.x - 34 - w : l.x + 34
+  return { x, y: l.y - h / 2, w, h }
+}
+
+// Chỗ robot đứng ở điểm này: chấm robot (kể cả vòng cảnh báo) và tên bên dưới, `names` robot đậu cùng chỗ
+const standBoxes = (l, fs, mapWidth, names = 1) => {
+  const half = codeWidth('CLEAN-01', fs.robot) / 2
+  const x = idCenter(l.x, 'CLEAN-01', fs, mapWidth)
+  return [
+    [l.x - 18, l.y - 18, l.x + 18, l.y + 18],
+    [x - half, l.y + 14, x + half, l.y + 16 + fs.robot * 1.25 * names],
+  ]
+}
+
 const LABELED = ['CHARGER', 'CLEAN_STATION', 'WASTE_POINT', 'CORRIDOR']
 
 // Màu giống world Webots: sàn tầng xám nhạt, hành lang sáng, phòng trắng; mọi phòng cùng một kiểu tường đậm.
 const FLOOR_FILL = 'color-mix(in srgb, var(--muted) 16%, var(--surface))'
 const WALL = 'color-mix(in srgb, var(--fg) 55%, var(--surface))'
 
-// Phòng: nền màu theo loại, tường có chừa lỗ cửa (giống world Webots), tên đặt phía trong, xa cửa.
+// Phòng: nền màu theo loại, tường có chừa lỗ cửa (giống world Webots), tên đặt chỗ robot không che.
 // Chấm nhỏ ngay trong cửa = điểm dừng: robot vào qua cửa rồi đứng chờ ở đó để khoa ra lấy hàng (không len vào giữa giường bệnh).
-function Room({ room: l }) {
+function Room({ room: l, fs, label }) {
   const kf = KIND_FILL[l.kind]
   const [x0, y0, x1, y1] = l.rect
-  // tên đặt xa cửa; nếu điểm dừng nằm đúng chỗ chữ thì dời tên sang phía kia (phòng thấp)
-  const yOf = (side) => (side === 'bottom' ? y1 - 26 : y0 + 20)
-  const clash = (ty) => l.y != null && l.y > ty - 16 && l.y < ty + 19
-  const side = clash(yOf(l.labelAt)) && !clash(yOf(l.labelAt === 'bottom' ? 'top' : 'bottom')) ? (l.labelAt === 'bottom' ? 'top' : 'bottom') : l.labelAt
-  const ty = yOf(side)
-  // chữ tự thu nhỏ cho vừa phòng hẹp (≈ 0.56 × cỡ chữ cho mỗi ký tự)
-  const fs = Math.max(9, Math.min(l.name.length > 17 ? 11.5 : 13, (x1 - x0 - 16) / (l.name.length * 0.56)))
   return (
     <g>
       <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} fill={kf ? `color-mix(in srgb, ${kf} 14%, var(--surface))` : 'var(--surface)'} />
@@ -32,25 +68,40 @@ function Room({ room: l }) {
         <line key={i} x1={ax} y1={ay} x2={bx} y2={by} stroke={WALL} strokeWidth="2.4" strokeLinecap="square" />
       ))}
       {l.x != null && <circle cx={l.x} cy={l.y} r="3.5" fill="none" stroke={kf || 'var(--muted)'} strokeWidth="1.5" opacity=".7" />}
-      <text x={x0 + 10} y={ty} fontSize={fs} fontWeight="600" fill="var(--fg)">
-        {l.name}
+      <title>{`${l.name} (${l.code})`}</title>
+      <text fontSize={fs.name} fontWeight="600" fill="var(--fg)">
+        {label.lines.map((line, i) => (
+          <tspan key={i} x={label.x} y={label.y + fs.name * (0.92 + 1.18 * i)}>
+            {line}
+          </tspan>
+        ))}
       </text>
-      <text x={x0 + 10} y={ty + 15} fontSize="10" fill="var(--muted)" fontFamily="var(--font-mono)">
-        {l.code}
-      </text>
+      {label.code && (
+        <text x={label.x} y={label.y + label.lines.length * fs.name * 1.18 + fs.code * 0.95} fontSize={fs.code} fill="var(--muted)" fontFamily="var(--font-mono)">
+          {l.code}
+        </text>
+      )}
     </g>
   )
 }
 
 // Phần tĩnh của tầng: ảnh nền, hành lang, phòng, điểm dừng. Chỉ vẽ lại khi đổi tầng hoặc bản đồ.
-const Rooms = memo(function Rooms({ map, labels, picking }) {
+const Rooms = memo(function Rooms({ map, labels, picking, k }) {
   const { floor, locations } = map
+  const fs = fontSizes(k)
   // Tầng vẽ bằng màn "Vẽ bản đồ": ảnh nền đã đúng tỉ lệ, không có khung phòng → không vẽ hành lang, vẽ đường đi.
   const custom = !!map.background && !locations.some((l) => l.room)
   const byCode = custom ? Object.fromEntries((map.nodes || []).map((n) => [n.code, n])) : {}
   // Tầng có khung phòng: hành lang + cửa tính từ đồ thị đường đi, cùng cách với world Webots (sync_map.py)
   const layout = useMemo(() => (custom ? null : floorLayout(map)), [custom, map])
   const [W, H] = custom ? map.viewBox : layout.size
+  const parked = locations
+    .filter((l) => l.ports && l.x != null)
+    .flatMap((l) => {
+      const b = portBox(l, fs, map, W)
+      return [...standBoxes(l, fs, W, l.ports), [b.x, b.y, b.x + b.w, b.y + b.h]]
+    })
+  const labelOf = (room) => roomLabel(room, fs, room.x != null ? [...standBoxes(room, fs, W), ...parked] : parked)
   const onVertical = (l) => layout?.corridors.some((c) => c.axis === 'V' && Math.abs(c.c - l.x) < 1 && l.y >= c.from && l.y <= c.to)
   return (
     <>
@@ -83,7 +134,7 @@ const Rooms = memo(function Rooms({ map, labels, picking }) {
               x={(layout.corridors[0].rect[0] + layout.corridors[0].rect[2]) / 2}
               y={(layout.corridors[0].rect[1] + layout.corridors[0].rect[3]) / 2 + 4}
               textAnchor="middle"
-              fontSize="11"
+              fontSize={Math.max(11, fs.small)}
               fill="var(--muted)"
               letterSpacing="3"
               transform={layout.corridors[0].axis === 'V' ? `rotate(-90 ${(layout.corridors[0].rect[0] + layout.corridors[0].rect[2]) / 2} ${(layout.corridors[0].rect[1] + layout.corridors[0].rect[3]) / 2})` : undefined}
@@ -92,7 +143,7 @@ const Rooms = memo(function Rooms({ map, labels, picking }) {
             </text>
           )}
           {layout.rooms.map((l) => (
-            <Room key={l.code} room={l} />
+            <Room key={l.code} room={l} fs={fs} label={labelOf(l)} />
           ))}
           <rect x="1" y="1" width={W - 2} height={H - 2} fill="none" stroke={WALL} strokeWidth="2.4" />
         </>
@@ -100,7 +151,7 @@ const Rooms = memo(function Rooms({ map, labels, picking }) {
       {locations.filter((l) => !l.room && l.x != null).map((l) => {
         const edge = l.x > W - 70
         const label = labels && LABELED.includes(l.kind) && (
-          <text x={edge ? l.x - 10 : l.x + 8} y={l.y - 8} textAnchor={edge ? 'end' : undefined} fontSize="9" fill="var(--muted)" fontFamily="var(--font-mono)">
+          <text x={edge ? l.x - 10 : l.x + 8} y={l.y - 8} textAnchor={edge ? 'end' : undefined} fontSize={fs.small} fill="var(--muted)" fontFamily="var(--font-mono)">
             {l.code.replace(floor.code + '-', '')}
           </text>
         )
@@ -134,7 +185,7 @@ const Rooms = memo(function Rooms({ map, labels, picking }) {
         return (
           <g key={l.code}>
             <rect x={l.x - 7} y={l.y - 7} width="14" height="14" rx="3" fill={KIND_FILL[l.kind] || 'var(--muted)'} opacity=".9" stroke="var(--surface)" strokeWidth="2" />
-            <text x={l.x + 11} y={l.y + 4} fontSize="10.5" fontWeight="600" fill="var(--fg)" style={halo}>
+            <text x={l.x + 11} y={l.y + 4} fontSize={fs.robot} fontWeight="600" fill="var(--fg)" style={halo}>
               {l.name}
             </text>
           </g>
@@ -144,7 +195,7 @@ const Rooms = memo(function Rooms({ map, labels, picking }) {
   )
 })
 
-function RobotRoute({ robot }) {
+function RobotRoute({ robot, fs }) {
   const { route, color } = robot
   const col = route.stuck ? 'var(--crit)' : color
   return (
@@ -152,8 +203,8 @@ function RobotRoute({ robot }) {
       <polyline points={route.points.map((p) => p.join(',')).join(' ')} fill="none" stroke={col} strokeWidth="2.2" strokeDasharray={route.stuck ? '2 6' : '5 5'} strokeLinecap="round" opacity=".65" />
       {route.stops.map((s) => (
         <g key={s.n}>
-          <circle cx={s.x} cy={s.y} r="8" fill="var(--surface)" stroke={col} strokeWidth="1.5" />
-          <text x={s.x} y={s.y + 3.5} textAnchor="middle" fontSize="9" fontWeight="700" fill={col}>
+          <circle cx={s.x} cy={s.y} r={fs.small * 0.85} fill="var(--surface)" stroke={col} strokeWidth="1.5" />
+          <text x={s.x} y={s.y + fs.small * 0.36} textAnchor="middle" fontSize={fs.small} fontWeight="700" fill={col}>
             {s.n}
           </text>
         </g>
@@ -162,19 +213,21 @@ function RobotRoute({ robot }) {
   )
 }
 
-function RobotMarker({ robot: r, selected, onSelect, stack = 0, anchor = null, mapWidth = 1000 }) {
+function RobotMarker({ robot: r, selected, onSelect, fs, stack = 0, anchor = null, mapWidth = 1000 }) {
   const off = !r.isConnected
   const sus = !off && r.displayState === 'suspended'
   const inc = r.incident
   const pc = inc ? PHASE_COLOR[inc.phase] || PHASE_COLOR.decide : null
   const label = inc ? `${inc.id} · ${PHASE_TEXT[inc.phase] || PHASE_TEXT.decide}` : ''
-  const w = label.length * 5.3 + 14
+  const w = textWidth(label, fs.small) + 14
+  const h = fs.small * 1.7
   // Giữ badge sự cố luôn nằm gọn bên trong chiều ngang bản đồ, không bị cắt mép phải/trái
   const pillDx = inc ? Math.max(w / 2 + 6 - r.x, Math.min(mapWidth - w / 2 - 6 - r.x, 0)) : 0
   // robot đứng gần nhau (cùng trạm/phòng): tên xếp thành hàng gọn bên dưới, không đè lên nhau hay ô cổng sạc
-  const dx = anchor ? anchor.x - r.x : 0
-  const labelY = (anchor ? anchor.y - r.y : 0) + 25 + 13 * stack
-  const subY = labelY + 12
+  const at = anchor || r
+  const dx = idCenter(at.x, r.id, fs, mapWidth) - r.x
+  const labelY = at.y - r.y + 15 + fs.robot * (1 + 1.25 * stack)
+  const subY = labelY + fs.small * 1.2
   return (
     <g
       className="robot-g"
@@ -217,26 +270,26 @@ function RobotMarker({ robot: r, selected, onSelect, stack = 0, anchor = null, m
       ) : r.displayState === 'maintenance' ? (
         <text y="3.8" textAnchor="middle" fontSize="10" fontWeight="800" fill="#fff">M</text>
       ) : null}
-      <text x={dx} y={labelY} textAnchor="middle" fontSize="10" fontWeight="600" fill="var(--fg)" style={halo}>
+      <text x={dx} y={labelY} textAnchor="middle" fontSize={fs.robot} fontWeight="600" fill="var(--fg)" style={halo}>
         {r.id}
       </text>
       {r.await ? (
-        <text x={dx} y={subY} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="var(--warn)" style={halo}>
+        <text x={dx} y={subY} textAnchor="middle" fontSize={fs.small} fontWeight="700" fill="var(--warn)" style={halo}>
           chờ lấy {mmss(r.await.secondsLeft)}
         </text>
       ) : r.waitingForPort ? (
-        <text x={dx} y={subY} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="var(--warn)" style={halo}>
+        <text x={dx} y={subY} textAnchor="middle" fontSize={fs.small} fontWeight="700" fill="var(--warn)" style={halo}>
           chờ cổng sạc
         </text>
       ) : r.operatorStopped && !inc ? (
-        <text x={dx} y={subY} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="var(--crit)" style={halo}>
+        <text x={dx} y={subY} textAnchor="middle" fontSize={fs.small} fontWeight="700" fill="var(--crit)" style={halo}>
           dừng khẩn
         </text>
       ) : null}
       {inc && (
-        <g transform={`translate(${pillDx} -30)`}>
-          <rect x={-w / 2} y="-8" width={w} height="16" rx="8" fill={pc} />
-          <text y="3.6" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#fff">
+        <g transform={`translate(${pillDx} ${-22 - h / 2})`}>
+          <rect x={-w / 2} y={-h / 2} width={w} height={h} rx={h / 2} fill={pc} />
+          <text y={fs.small * 0.36} textAnchor="middle" fontSize={fs.small} fontWeight="700" fill="#fff">
             {label}
           </text>
         </g>
@@ -289,26 +342,30 @@ export function FloorMap({ map, robots = [], humans = [], selectedId, onSelect, 
   const stations = live ? map.locations.filter((l) => l.ports && l.x != null) : []
   const custom = !!map.background && !map.locations.some((l) => l.room)
   const [W, H] = custom ? map.viewBox : mapSize(map)
+  const svg = useRef(null)
+  const k = useScale(svg, custom ? W : W + 8)
+  const fs = fontSizes(k)
   return (
     // tầng có khung phòng: chừa lề 4 px để tường sát mép tầng không bị cắt nửa nét
-    <svg viewBox={custom ? `0 0 ${W} ${H}` : `-4 -4 ${W + 8} ${H + 8}`} role="img" aria-label={`Bản đồ ${map.floor.name}`}>
-      <Rooms map={map} labels={labels} picking={!!pick} />
+    <svg ref={svg} viewBox={custom ? `0 0 ${W} ${H}` : `-4 -4 ${W + 8} ${H + 8}`} role="img" aria-label={`Bản đồ ${map.floor.name}`}>
+      <Rooms map={map} labels={labels} picking={!!pick} k={k} />
       {stations.map((l) => {
         const n = here.filter((r) => r.station === l.code).length
         const full = n >= l.ports
+        const b = portBox(l, fs, map, W)
         return (
           <g key={l.code}>
-            <rect x={l.x - 17} y={l.y - 42} width="34" height="13" rx="6.5" fill={full ? 'var(--warn)' : n ? 'var(--ok-soft)' : 'var(--surface)'} stroke={full ? 'var(--warn)' : 'var(--ok)'} strokeWidth="1" />
-            <text x={l.x} y={l.y - 32} textAnchor="middle" fontSize="9" fontWeight="700" fill={full ? '#fff' : 'var(--fg)'}>
+            <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={b.h / 2} fill={full ? 'var(--warn)' : n ? 'var(--ok-soft)' : 'var(--surface)'} stroke={full ? 'var(--warn)' : 'var(--ok)'} strokeWidth="1" />
+            <text x={b.x + b.w / 2} y={l.y + fs.small * 0.36} textAnchor="middle" fontSize={fs.small} fontWeight="700" fill={full ? '#fff' : 'var(--fg)'}>
               {n}/{l.ports}
             </text>
           </g>
         )
       })}
-      {here.filter((r) => r.route).map((r) => <RobotRoute key={r.id} robot={r} />)}
+      {here.filter((r) => r.route).map((r) => <RobotRoute key={r.id} robot={r} fs={fs} />)}
       {here.map((r, idx) => {
-        const near = here.filter((o, j) => j < idx && Math.abs(o.x - r.x) < 58 && Math.abs(o.y - r.y) < 34)
-        return <RobotMarker key={r.id} robot={r} selected={selectedId === r.id} onSelect={onSelect} stack={near.length} anchor={near[0] || null} mapWidth={W} />
+        const near = here.filter((o, j) => j < idx && Math.abs(o.x - r.x) < fs.robot * 5.8 && Math.abs(o.y - r.y) < fs.robot * 3.4)
+        return <RobotMarker key={r.id} robot={r} selected={selectedId === r.id} onSelect={onSelect} fs={fs} stack={near.length} anchor={near[0] || null} mapWidth={W} />
       })}
       {pick && <NodePicker pick={pick} />}
       {live && humans.filter((h) => h.floor === code).map((h) => (
@@ -316,7 +373,7 @@ export function FloorMap({ map, robots = [], humans = [], selectedId, onSelect, 
           <circle r="10" fill="var(--accent)" stroke="var(--surface)" strokeWidth="2" />
           <circle cy="-2.8" r="2.6" fill="var(--accent-fg)" />
           <path d="M-5,5.2Q0,-1 5,5.2Z" fill="var(--accent-fg)" />
-          <text y="23" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="var(--accent)" style={halo}>
+          <text y={13 + fs.small} textAnchor="middle" fontSize={fs.small} fontWeight="700" fill="var(--accent)" style={halo}>
             {h.name}
           </text>
         </g>

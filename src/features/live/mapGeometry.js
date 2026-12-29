@@ -136,6 +136,54 @@ export function labelSide([x0, y0, x1, y1], door, locations, ownCode) {
   return blocked(other) ? prefer : other
 }
 
+const CHAR_W = 0.6 // bề rộng trung bình một ký tự so với cỡ chữ
+export const textWidth = (text, fs) => text.length * CHAR_W * fs
+/** Mã phòng, mã robot toàn chữ hoa và số nên rộng hơn chữ thường. */
+export const codeWidth = (code, fs) => textWidth(code, fs) * 1.18
+
+/** Ngắt chữ theo từ cho vừa bề rộng; một từ dài hơn cả dòng thì để nguyên. */
+export function wrapText(text, width, fs) {
+  const lines = []
+  for (const word of text.split(' ')) {
+    const last = lines.at(-1)
+    if (last && textWidth(`${last} ${word}`, fs) <= width) lines[lines.length - 1] = `${last} ${word}`
+    else lines.push(word)
+  }
+  return lines
+}
+
+/** Góc trên trái cho khung chữ w × h trong phòng: chỗ đầu tiên không đè lên vật cản nào, không có thì chỗ đè ít nhất. */
+export function labelSpot([x0, y0, x1, y1], w, h, obstacles, prefer = 'top') {
+  const pad = 8
+  const top = y0 + pad
+  const bottom = y1 - pad - h
+  let best = null
+  for (const y of prefer === 'bottom' ? [bottom, (top + bottom) / 2, top] : [top, (top + bottom) / 2, bottom])
+    for (const x of [x0 + pad, (x0 + x1 - w) / 2, x1 - pad - w]) {
+      const hit = obstacles.reduce((sum, [a, b, c, d]) => sum + Math.max(0, Math.min(x + w, c) - Math.max(x, a)) * Math.max(0, Math.min(y + h, d) - Math.max(y, b)), 0)
+      if (!best || hit < best.hit) best = { x, y, hit }
+    }
+  return best
+}
+
+/** Tên phòng (và mã, nếu đủ chỗ) đặt sao cho không bị robot đứng ở điểm dừng, trạm sạc hay tên robot che. */
+export function roomLabel(room, fs, obstacles) {
+  const [x0, , x1] = room.rect
+  const width = x1 - x0 - 16
+  let best = null
+  for (const [part, withCode] of [[1, true], [1, false], [0.8, true], [0.8, false], [0.6, true], [0.6, false]]) {
+    const lines = wrapText(room.name, width * part, fs.name)
+    const w = Math.max(...lines.map((line) => textWidth(line, fs.name)), withCode ? codeWidth(room.code, fs.code) : 0)
+    const h = lines.length * fs.name * 1.18 + (withCode ? fs.code * 1.3 : 0)
+    const spot = labelSpot(room.rect, w, h, obstacles, room.labelAt)
+    const fits = w <= width && h <= room.rect[3] - room.rect[1] - 8
+    const label = { ...spot, w, h, lines, code: withCode, hit: spot.hit + (fits ? 0 : 1e6) }
+    if (!label.hit) return label
+    if (!best || label.hit < best.hit) best = label
+  }
+  return best
+}
+
 /** Toàn bộ phần tĩnh của một tầng có khung phòng: khung, hành lang, phòng + cửa + tường. */
 export function floorLayout(map) {
   const size = mapSize(map)
