@@ -14,7 +14,8 @@ import missionTypes from '../../../test/fixtures/mission-types.json'
 import robotTypes from '../../../test/fixtures/robot-types.json'
 
 vi.mock('../../../services/api/apiClient', async () => (await import('../../../test/fakeApi')).apiClientMock)
-vi.mock('../../../utils/notify', () => ({ notify: vi.fn(), setNotifyNavigator: vi.fn() }))
+const { notify } = vi.hoisted(() => ({ notify: vi.fn() }))
+vi.mock('../../../utils/notify', () => ({ notify, setNotifyNavigator: vi.fn() }))
 
 const { ImportPanel } = await import('./ImportPanel')
 
@@ -29,6 +30,15 @@ beforeEach(() => {
     .on('GET', '/mission-types', missionTypes)
     .on('GET', '/robot-types', robotTypes)
 })
+
+// Bản nháp mà backend trả khi n dòng đúng đầu tiên đã có từ một file nhập trước đó
+const importedDraft = (n) => {
+  const before = { at: '09:12 ngày 28/12', fileName: 'yeu-cau-dot-9h12.xlsx' }
+  let left = n
+  const rows = draftWithErrors.rows.map((r) => (r.valid && left-- > 0 ? { ...r, imported: before } : r))
+  return { ...draftWithErrors, fileId: 'FILE-1', rows, summary: { ...draftWithErrors.summary, imported: n, newTasks: 3 - n } }
+}
+const commitUrl = `/imports/${draftWithErrors.id}/commit`
 
 const openFirstFile = async () => {
   await userEvent.click((await screen.findAllByRole('button', { name: 'Mở' }))[2]) // yeu-cau-dot-9h12.xlsx
@@ -75,6 +85,47 @@ describe('ImportPanel', () => {
 
     await waitFor(() => expect(location.current.pathname).toBe('/dispatch'))
     expect(fakeApi.called('POST', `/imports/${draftWithErrors.id}/commit`)).toHaveLength(1)
+  })
+
+  it('file có dòng đã nhập rồi: chỉ rõ dòng nào, từ file nào; nút chính chỉ tạo dòng mới', async () => {
+    fakeApi.on('POST', '/hospital-files/FILE-1/import', importedDraft(2)).on('POST', commitUrl, { ...committed, accepted: 1, skipped: 2, tasks: 1 })
+    const { location } = renderScreen(<ImportPanel />, { path: '/tasks/new' })
+    await openFirstFile()
+
+    expect(await screen.findByText('2 đã nhập rồi')).toBeTruthy()
+    expect(screen.getAllByText('Đã nhập lúc 09:12 ngày 28/12')).toHaveLength(2)
+    expect(screen.getAllByText('✓ Hợp lệ')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Tạo cả dòng đã nhập (3 nhiệm vụ)' })).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Chỉ tạo dòng mới (1 nhiệm vụ)' }))
+
+    await waitFor(() => expect(location.current.pathname).toBe('/dispatch'))
+    expect(fakeApi.called('POST', commitUrl).map((c) => c.body)).toEqual([{ includeImported: false }])
+    expect(notify).toHaveBeenCalledWith('Đã tạo 1 nhiệm vụ, bỏ qua 2 dòng đã nhập trước đó. Làm tiếp ở màn Điều phối.')
+  })
+
+  it('nhập lại nguyên file cũ: không còn nút tạo như thường, muốn tạo thêm phải nói rõ', async () => {
+    fakeApi.on('POST', '/hospital-files/FILE-1/import', importedDraft(3)).on('POST', commitUrl, committed)
+    renderScreen(<ImportPanel />, { path: '/tasks/new' })
+    await openFirstFile()
+
+    expect(await screen.findByText('Cả 3 dòng hợp lệ đã được nhập trước đó.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^(Tạo|Chỉ tạo)/ })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Vẫn tạo lại 3 nhiệm vụ' }))
+    await waitFor(() => expect(fakeApi.called('POST', commitUrl).map((c) => c.body)).toEqual([{ includeImported: true }]))
+  })
+
+  it('người khác vừa nhập cùng những dòng này: backend hỏi lại, bản nháp hiện dòng nào đã có', async () => {
+    fakeApi
+      .on('POST', '/hospital-files/FILE-1/import', { ...draftWithErrors, fileId: 'FILE-1' })
+      .on('POST', commitUrl, fail('IMPORT_DUPLICATE', '3 dòng giống hệt dòng đã nhập trước đó.'))
+      .on('GET', `/imports/${draftWithErrors.id}`, importedDraft(3))
+    const { location } = renderScreen(<ImportPanel />, { path: '/tasks/new' })
+    await openFirstFile()
+    await userEvent.click(await screen.findByRole('button', { name: 'Tạo 3 nhiệm vụ' }))
+
+    expect(await screen.findByRole('button', { name: 'Vẫn tạo lại 3 nhiệm vụ' })).toBeTruthy()
+    expect(fakeApi.called('POST', commitUrl).map((c) => c.body)).toEqual([undefined])
+    expect(location.current.pathname).toBe('/tasks/new')
   })
 
   it('mở file khác khi đang có bản nháp: bỏ bản nháp cũ trước', async () => {

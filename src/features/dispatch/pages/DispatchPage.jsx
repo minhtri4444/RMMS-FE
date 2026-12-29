@@ -15,9 +15,10 @@ import { notify } from '../../../utils/notify'
 import { PlanView } from '../components/PlanView'
 import { PlanHistory } from '../components/PlanHistory'
 import { ReleaseModal } from '../components/ReleaseModal'
+import { missingFrom } from '../missing'
 
 const SUB =
-  'AI gom các đơn cùng điểm lấy vào chuyến theo số ngăn robot, ưu tiên giao đúng hạn rồi rút ngắn quãng đường. Operator xem lại, điều chỉnh nếu cần rồi phát lệnh.'
+  'AI gom các đơn cùng điểm lấy vào chuyến theo số ngăn robot: đơn Khẩn đi trước, rồi tới giao đúng hạn, rồi giao sớm nhất. Operator xem lại, điều chỉnh nếu cần rồi phát lệnh.'
 
 // Khi chưa có kế hoạch: mỗi loại việc còn bao nhiêu đơn chờ và bao nhiêu robot rảnh
 function Overview({ waiting }) {
@@ -152,9 +153,11 @@ export function DispatchPage() {
     <>
       <PageHeader screen="dispatch">{SUB}</PageHeader>
       {paused && <PausedNote />}
-      <PlanView plan={plan.data} canEdit paused={paused} actions={actions} />
+      <PlanView plan={plan.data} missing={missingFrom(plan.data, queue.data.items)} canEdit paused={paused} actions={actions} />
       <PlanHistory />
-      {confirming && <ReleaseModal plan={confirming} busy={busy} onClose={() => setConfirming(null)} onConfirm={release} />}
+      {confirming && (
+        <ReleaseModal plan={confirming} missing={missingFrom(confirming, queue.data.items)} busy={busy} onClose={() => setConfirming(null)} onConfirm={release} />
+      )}
     </>
   )
 }

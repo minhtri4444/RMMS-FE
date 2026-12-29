@@ -1,7 +1,8 @@
 import { Clock, Package, RotateCcw, Route, Send, Trash2, Weight } from 'lucide-react'
 import { Chip, DueChip, PriorityChip, RobotTag } from '../../../components/ui/Chips'
 import { PRIORITIES, PRIORITY_LABEL } from '../../../constants/roles'
-import { formatKg } from '../../../utils/format'
+import { finishGap, fnum, formatKg } from '../../../utils/format'
+import { taskNames } from '../missing'
 
 function PrioritySelect({ task, onChange }) {
   return (
@@ -116,9 +117,10 @@ function TripCard({ trip, index, canEdit, fullByRobot, actions }) {
   )
 }
 
+// Hai bên chở cùng số đơn. Không lấy mét để chấm hơn thua: nhiều robot chạy song song thì tổng mét dài hơn mà vẫn xong sớm hơn.
 function Comparison({ plan }) {
   const isAi = plan.source === 'AI'
-  const distSavePct = isAi && plan.baseDistance > 0 ? Math.round(((plan.baseDistance - plan.distance) / plan.baseDistance) * 100) : 0
+  const gap = finishGap(plan)
   const cell = (win, label, value, base, extra) => (
     <div className={win ? 'win' : ''}>
       <span className="muted" style={{ fontSize: 12 }}>{label}</span>
@@ -130,38 +132,39 @@ function Comparison({ plan }) {
           </span>
         )}
       </b>
-      {extra && <span style={{ fontSize: 11.5, color: 'var(--ok)', fontWeight: 600 }}>{extra}</span>}
+      {extra && <span className={win ? '' : 'muted'} style={{ fontSize: 11.5, color: win ? 'var(--ok)' : undefined, fontWeight: 600 }}>{extra}</span>}
     </div>
   )
   return (
     <div className="card">
       <div className="trip-h" style={{ marginBottom: 10 }}>
-        <h2 style={{ margin: 0 }}>{plan.source === 'AI' ? 'Hiệu quả AI' : 'Thuật toán dự phòng'} vs xếp tuần tự</h2>
-        <Chip tone={plan.source === 'AI' ? 'accent' : 'warn'} plain>
-          {plan.source === 'AI' ? 'Tối ưu AI' : 'Dự phòng'}
+        <div>
+          <h2 style={{ margin: 0 }}>{isAi ? 'Kế hoạch AI' : 'Kế hoạch dự phòng'} so với xếp tuần tự</h2>
+          <span className="muted" style={{ fontSize: 12.5 }}>
+            Cùng {plan.tasksCount} đơn này. Xếp tuần tự: theo thứ tự tạo, đầy robot này mới tới robot kế.
+          </span>
+        </div>
+        <Chip tone={isAi ? 'accent' : 'warn'} plain>
+          {isAi ? 'Tối ưu AI' : 'Dự phòng'}
         </Chip>
       </div>
       <div className="cmp">
+        {cell(!!gap?.sooner, 'Chuyến cuối về trạm', plan.finish, plan.baseFinish, gap?.text)}
         {cell(plan.lateCount < plan.baseLateCount, 'Đơn trễ hạn', plan.lateCount, plan.baseLateCount)}
-        {cell(plan.late < plan.baseLate, 'Mức độ trễ ưu tiên', plan.late.toFixed(1), plan.baseLate.toFixed(1))}
-        {cell(
-          isAi && plan.distance < plan.baseDistance - 1,
-          'Tổng quãng đường',
-          `${plan.distance} m`,
-          `${plan.baseDistance} m`,
-          distSavePct > 0 ? `Tiết kiệm ${distSavePct}%` : null,
-        )}
-        {cell(false, 'Chuyến cuối về trạm', plan.finish, null)}
+        {cell(plan.late < plan.baseLate, 'Phút trễ, nhân mức ưu tiên', fnum(plan.late, 1), fnum(plan.baseLate, 1))}
+      </div>
+      <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>
+        Quãng đường {plan.distance} m, xếp tuần tự {plan.baseDistance} m
       </div>
     </div>
   )
 }
 
 function LateTable({ plan, canEdit, actions }) {
-  if (!plan.lateCount)
-    return plan.tasksCount ? (
-      <div className="note ok">Tất cả đơn có hạn đều giao đúng giờ.</div>
-    ) : null
+  if (!plan.lateCount) {
+    const hasDeadline = [...plan.trips.flatMap((t) => t.tasks), ...plan.waiting].some((t) => t.deadline || t.due)
+    return hasDeadline ? <div className="note ok">Tất cả đơn có hạn đều giao đúng giờ.</div> : null
+  }
   return (
     <div className="card" style={{ borderColor: 'var(--crit)' }}>
       <h2 style={{ color: 'var(--crit)' }}>{plan.lateCount} đơn dự kiến trễ hạn</h2>
@@ -199,7 +202,26 @@ function LateTable({ plan, canEdit, actions }) {
   )
 }
 
-export function PlanView({ plan, canEdit, paused = false, actions }) {
+// Đơn mới tự vào bản nháp chưa sửa. Bản đã chỉnh tay thì hệ thống giữ nguyên, nên phải nhắc ở đây.
+function MissingNote({ missing, edited, paused, onRedo }) {
+  const urgent = missing.filter((t) => t.priority === 'URGENT').length
+  return (
+    <div className={`note ${urgent ? 'crit' : 'warn'}`} role="status">
+      <span>
+        <b>
+          {missing.length} đơn chưa vào kế hoạch này{urgent > 0 && `, có ${urgent} đơn Khẩn`}
+        </b>
+        : {taskNames(missing)}.{edited && ' Kế hoạch đã chỉnh tay nên hệ thống giữ nguyên; lập lại thì phần chỉnh tay sẽ mất.'}
+      </span>
+      <button type="button" className="btn sm" onClick={onRedo} disabled={paused}>
+        <RotateCcw size={14} />
+        Lập lại với đơn mới
+      </button>
+    </div>
+  )
+}
+
+export function PlanView({ plan, missing = [], canEdit, paused = false, actions }) {
   const fullByRobot = Object.fromEntries(plan.trips.map((t) => [t.robotId, { used: t.tasks.length, slots: t.slots }]))
   return (
     <section className="planbox" aria-label="Kế hoạch đề xuất">
@@ -239,6 +261,7 @@ export function PlanView({ plan, canEdit, paused = false, actions }) {
         )}
       </div>
 
+      {canEdit && missing.length > 0 && <MissingNote missing={missing} edited={plan.adjust > 0} paused={paused} onRedo={actions.create} />}
       {plan.source === 'FALLBACK' && (
         <div className="note warn">
           <span>
@@ -246,7 +269,7 @@ export function PlanView({ plan, canEdit, paused = false, actions }) {
           </span>
         </div>
       )}
-      {plan.auto && (
+      {plan.auto && !missing.length && (
         <div className="note">
           <span>
             <b>Tự soạn sẵn</b> vì {plan.why.replace('Tự soạn vì ', '')}. Bấm <b>Phát lệnh</b> để cho robot chạy.

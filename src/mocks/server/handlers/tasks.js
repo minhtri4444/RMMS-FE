@@ -3,17 +3,13 @@ import { route } from '../router'
 import { bad, notFound, conflict, forbidden } from '../errors'
 import { historyTaskDto, taskDto, timelineDto } from '../dto'
 import { invalidate } from '../realtime'
+import { includeNew, replanIfNeeded } from '../draft'
 
 const { S } = sim
 const get = (id) => {
   const t = sim.task(id)
   if (!t) throw notFound('Nhiệm vụ không còn')
   return t
-}
-const replanIfNeeded = (why) => {
-  if (!S.plan) return
-  if (S.tasks.some(sim.isPend)) sim.draftPlan(why)
-  else S.plan = null
 }
 
 route('GET', '/tasks/queue', ({ query }) =>
@@ -156,6 +152,7 @@ route('POST', '/tasks/:id/redeliver', ({ params }) => {
   if (t.priority === 'NORMAL') t.priority = 'HIGH'
   sim.log('Giao lại', `${t.id} → hàng chờ (RESCHEDULED)`)
   sim.emit('info', `Operator đưa ${t.id} về hàng chờ để giao lại (RESCHEDULED, ưu tiên ${sim.PRI[t.priority]})`)
+  includeNew('Tự soạn vì có đơn cần giao lại')
   invalidate('tasks', 'plan')
   return { task: taskDto(t) }
 }, { roles: ['OPERATOR'] })

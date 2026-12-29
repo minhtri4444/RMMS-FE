@@ -282,6 +282,7 @@ export function robotDetailDto(r) {
       }).length
   const st = r.state === 'charging' && r.station ? sim.loc(r.station) : null
   const s = sim.robotStats(r)
+  const work = robotWork(r, s)
   return {
     robot: robotDto(r),
     typeName: T.name,
@@ -303,7 +304,7 @@ export function robotDetailDto(r) {
         }
       : null,
     events: S.logs.filter((l) => l.obj.includes(r.id)).slice(-6).reverse().map((e) => ({ t: e.t, act: e.act, obj: e.obj })),
-    today: { score: s.score, done: s.done, failed: s.failed, ontime: s.ontime, dlN: s.dlN, lateN: s.lateN, incidents: s.incs, incidentsOpen: s.incsOpen },
+    today: { ...work, incidents: s.incs, incidentsOpen: s.incsOpen },
     blockers: sim.robotBlockers(r),
   }
 }
@@ -382,8 +383,39 @@ export const planVersion = (p) => {
   return `L-${draftNo.get(p)}.${(p.adjust || 0) + 1}`
 }
 
+// Như Baseline của backend: đúng những đơn kế hoạch này chở, lấy theo thứ tự tạo, đầy robot này mới tới robot kế.
+// Tính một lần cho mỗi bản, để thời gian của hai bên cùng đếm từ một lúc.
+const baselines = new WeakMap()
+function baselineOf(p) {
+  const known = baselines.get(p)
+  if (known && known.adjust === p.adjust) return known
+  const carried = p.trips.flatMap((t) => t.taskIds).map(sim.task)
+  const robots = p.robotsAtPlan.map(sim.robot).filter(Boolean)
+  const b = { adjust: p.adjust, late: 0, dist: 0, pred: {}, duration: p.finish - (p.adjust ? S.simT : p.created), baseDuration: 0 }
+  const floors = new Set(S.tasks.filter((t) => sim.isPend(t) && (!p.floor || t.floor === p.floor)).map((t) => t.floor))
+  floors.forEach((floor) => {
+    const here = robots.filter((r) => r.floor === floor)
+    const mine = carried.filter((t) => t.floor === floor)
+    const e = sim.evaluate(sim.baselineAssign(mine, here), true, floor)
+    let { finish } = e
+    // Lượt đầu hết chỗ thì đơn này đi một chuyến riêng khi có robot về
+    mine.filter((t) => !e.pred[t.id].robotId).forEach((t) => {
+      const r = here.find((x) => x.type === sim.MTYPE[t.type].robot)
+      b.dist += sim.runTrip(r, [t], S.simT).dist
+      finish = Math.max(finish, e.pred[t.id].done + sim.tt(r.type, floor, t.dest, r.home))
+    })
+    b.late += e.late
+    b.dist += e.dist
+    b.baseDuration = Math.max(b.baseDuration, finish - S.simT)
+    Object.assign(b.pred, e.pred)
+  })
+  baselines.set(p, b)
+  return b
+}
+
 export function planDto(p) {
   const pend = S.tasks.filter(sim.isPend)
+  const base = baselineOf(p)
   const lateIds = Object.keys(p.reasons)
   const sameKind = (rid, type, floor, except) =>
     p.robotsAtPlan.filter((id) => {
@@ -414,15 +446,18 @@ export function planDto(p) {
     tasksCount: p.trips.reduce((a, t) => a + t.taskIds.length, 0),
     lateCount: lateIds.length,
     baseLateCount: pend.filter((t) => {
-      const b = p.base.pred[t.id]
+      const b = base.pred[t.id]
       const d = sim.dlSec(t)
       return b && d != null && b.done >= d + sim.GRACE
     }).length,
     late: +p.late.toFixed(1),
-    baseLate: +p.base.late.toFixed(1),
+    baseLate: +base.late.toFixed(1),
     distance: Math.round(p.dist),
-    baseDistance: Math.round(p.base.dist),
+    baseDistance: Math.round(base.dist),
     finish: clock(p.finish),
+    baseFinish: clock(p.finish + base.baseDuration - base.duration),
+    duration: Math.round(base.duration),
+    baseDuration: Math.round(base.baseDuration),
     stopSeconds: S.config.stopProd,
     trips: p.trips.map((t) => {
       const r = sim.robot(t.robotId)
@@ -471,12 +506,36 @@ export function planDto(p) {
 }
 
 // Lô của mô phỏng đều thuộc hôm nay
-const todayLabel = () => new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' })
+export const todayLabel = () => new Date().toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' })
 
 // "3/4 hoàn thành · 1 không thành công" của engine, thêm số đơn người giao tay sau phần hoàn thành như backend
 function batchResult(b) {
   const human = S.tasks.filter((t) => t.batchId === b.id && t.byHuman).length
   return human ? (b.result || '').replace('hoàn thành', `hoàn thành · ${human} người giao tay`) : b.result || ''
+}
+
+// Lô và ngày mẫu của mô phỏng chỉ có số mét: ước thời gian chạy theo mét để màn hình có số
+const SECONDS_PER_METRE = 5
+const batchPlans = (b) => ({
+  duration: b.duration ?? b.aiDist * SECONDS_PER_METRE,
+  baseDuration: b.baseDuration ?? b.simpleDist * SECONDS_PER_METRE,
+  late: b.late ?? 0,
+  baseLate: b.baseLate ?? 0,
+  distance: b.aiDist,
+  baseDistance: b.simpleDist,
+})
+const samplePlans = (d) => ({
+  duration: d.ai * SECONDS_PER_METRE,
+  baseDuration: d.sim * SECONDS_PER_METRE,
+  late: d.late * 4,
+  baseLate: d.late * 7,
+  distance: d.ai,
+  baseDistance: d.sim,
+})
+function sumPlans(list) {
+  const sum = { duration: 0, baseDuration: 0, late: 0, baseLate: 0, distance: 0, baseDistance: 0 }
+  list.forEach((x) => Object.keys(sum).forEach((k) => (sum[k] += x[k])))
+  return { ...sum, saving: sum.baseDuration ? 1 - sum.duration / sum.baseDuration : null }
 }
 
 export const batchDto = (b) => ({
@@ -488,8 +547,7 @@ export const batchDto = (b) => ({
   adjust: b.adjust || 0,
   trips: b.trips,
   tasks: b.tasks,
-  distance: b.aiDist,
-  baseDistance: b.simpleDist,
+  ...batchPlans(b),
   result: batchResult(b),
 })
 
@@ -611,11 +669,12 @@ export function reportDto(days) {
   const A = sim.repAgg(days)
   const I = A.inc
   const top = (x) => sim.LC_ORDER.map((k) => [k, x.cause[k] || 0]).sort((a, b) => b[1] - a[1])[0][0]
+  const plans = days.map((d) => sumPlans(d.sample ? [samplePlans(d)] : S.batches.map(batchPlans)))
   return {
     from: days[0].label,
     to: days[days.length - 1].label,
     sampleDays: days.filter((d) => d.sample).length,
-    days: days.map((d) => ({
+    days: days.map((d, i) => ({
       date: d.label,
       label: d.label,
       dow: d.dow,
@@ -627,9 +686,7 @@ export function reportDto(days) {
       fb: d.fb,
       adj: d.adj,
       adjB: d.adjB,
-      ai: d.ai,
-      sim: d.sim,
-      save: d.sim ? 1 - d.ai / d.sim : null,
+      plans: plans[i],
       completion: d.completion,
       avgMin: d.avgMin,
       dl: d.dl,
@@ -644,14 +701,12 @@ export function reportDto(days) {
       fb: A.fb,
       adj: A.adj,
       adjB: A.adjB,
-      ai: A.ai,
-      sim: A.sim,
+      plans: sumPlans(plans),
       completion: A.completion,
       avgMin: A.avgMin,
       dl: A.dl,
       late: A.late,
       ontime: A.ontime,
-      save: A.save,
       fbRate: A.fbRate,
       adjRate: A.adjRate,
       incN: A.incN,
@@ -677,23 +732,37 @@ export function reportDto(days) {
   }
 }
 
+// Như RobotWork của backend: chỉ đơn robot tự giao là xong. Đơn người phải giao tay là việc robot không làm được, nên kéo điểm xuống như đơn thất bại.
+function workOf({ done, byHuman, failed, dlN, lateN }, avail) {
+  const all = done + byHuman + failed
+  const ontime = dlN ? 1 - lateN / dlN : null
+  return { done, byHuman, failed, dlN, lateN, completion: all ? done / all : null, ontime, score: sim.mkScore(done, byHuman + failed, ontime, avail) }
+}
+function robotWork(r, stats) {
+  const finished = S.tasks.filter((t) => t.robotId === r.id && t.status === 'completed')
+  const own = finished.filter((t) => !t.byHuman)
+  const withDeadline = own.filter((t) => sim.dlSec(t) !== null)
+  return workOf(
+    { done: own.length, byHuman: finished.length - own.length, failed: stats.failed, dlN: withDeadline.length, lateN: withDeadline.filter(sim.isLate).length },
+    stats.avail,
+  )
+}
+
 // SC-23 Hiệu suất robot (pgPerf): robotStats từng robot và fleetStats
 export function perfDto(floor) {
   const F = sim.fleetStats((r) => floor === 'all' || r.floor === floor)
+  const works = F.rs.map(({ r, s }) => robotWork(r, s))
+  const sum = (key) => works.reduce((a, w) => a + w[key], 0)
+  const scored = works.filter((w) => w.score != null)
+  const { score: _mixed, ...fleet } = workOf({ done: sum('done'), byHuman: sum('byHuman'), failed: sum('failed'), dlN: sum('dlN'), lateN: sum('lateN') }, F.avail)
   return {
     floor,
-    robots: F.rs.map(({ r, s }) => ({
+    robots: F.rs.map(({ r, s }, i) => ({
       id: r.id,
       type: r.type,
       typeName: sim.RTYPE[r.type].name,
       floor: r.floor,
-      score: s.score,
-      done: s.done,
-      failed: s.failed,
-      dlN: s.dlN,
-      lateN: s.lateN,
-      completion: s.completion,
-      ontime: s.ontime,
+      ...works[i],
       avail: s.avail,
       dist: s.dist,
       trips: s.trips,
@@ -701,15 +770,10 @@ export function perfDto(floor) {
       incsOpen: s.incsOpen,
     })),
     fleet: {
-      score: F.score,
-      scoredN: F.scoredN,
-      count: F.rs.length,
-      done: F.done,
-      failed: F.failed,
-      dlN: F.dlN,
-      lateN: F.lateN,
-      completion: F.completion,
-      ontime: F.ontime,
+      ...fleet,
+      score: scored.length ? Math.round(scored.reduce((a, w) => a + w.score, 0) / scored.length) : null,
+      scoredN: scored.length,
+      count: works.length,
       avail: F.avail,
     },
     retired: S.retired.length,

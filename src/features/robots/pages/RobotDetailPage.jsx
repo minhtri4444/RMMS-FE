@@ -91,7 +91,7 @@ function PerfStrip({ t, sup }) {
       </div>
       <div className="rd-grid">
         <Mini l="Điểm" v={t.score == null ? '—' : t.score} sub={<RatingChip score={t.score} />} />
-        <Mini l="Hoàn thành" v={t.done} sub={t.failed ? `${t.failed} thất bại` : '0 thất bại'} />
+        <Mini l="Robot tự giao" v={t.done} sub={`${t.byHuman ? `${t.byHuman} người giao tay · ` : ''}${t.failed} thất bại`} />
         <Mini l="Đúng hạn" v={pctS(t.ontime)} sub={t.dlN ? `${t.dlN - t.lateN}/${t.dlN} đơn` : 'chưa có hạn'} />
         <Mini l="Sự cố" v={t.incidents} sub={t.incidentsOpen ? `${t.incidentsOpen} đang mở` : 'đã xử lý hết'} />
       </div>

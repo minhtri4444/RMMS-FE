@@ -21,6 +21,34 @@ it('mock: lịch sử điều phối ghi rõ lô có đơn người giao tay', a
   delete task.byHuman
 })
 
+it('mock: đơn mới tự vào bản nháp chưa sửa; bản đã chỉnh tay thì giữ nguyên', async () => {
+  const order = { department: 'F2-ICU', itemCode: 'TH-NORA', quantity: 5, priority: 'URGENT' }
+  const known = (plan) => [...plan.trips.flatMap((t) => t.tasks), ...plan.waiting].map((t) => t.id)
+  await call('POST', '/requests', order)
+  await call('POST', '/plans')
+
+  const added = (await call('POST', '/requests', order)).tasks[0].id
+  const plan = await call('GET', '/plans/current')
+  expect(known(plan)).toContain(added)
+  expect(plan.why).toBe('Tự soạn vì có đơn mới vào hàng chờ')
+
+  const task = plan.trips[0].tasks[0]
+  const edited = await call('PATCH', `/plans/current/tasks/${task.id}/priority`, { priority: 'HIGH' }, plan.version)
+  const later = (await call('POST', '/requests', order)).tasks[0].id
+  const kept = await call('GET', '/plans/current')
+  expect(kept.version).toBe(edited.version)
+  expect(known(kept)).not.toContain(later)
+})
+
+it('mock: so với xếp tuần tự trên cùng số đơn, và lô đã phát giữ lại số đó', async () => {
+  const plan = await call('POST', '/plans')
+  expect(plan.duration).toBeGreaterThan(0)
+  expect(plan.baseDuration).toBeGreaterThan(0)
+  expect(plan.baseFinish).toMatch(/^\d\d:\d\d$/)
+  const { batch } = await call('POST', '/plans/current/release', undefined, plan.version)
+  expect(batch).toMatchObject({ duration: plan.duration, baseDuration: plan.baseDuration, distance: plan.distance, baseDistance: plan.baseDistance })
+})
+
 it('mock: kế hoạch soạn lại hoặc vừa sửa thì phiên bản cũ bị từ chối, không phát lệnh nào', async () => {
   await call('POST', '/requests', { department: 'F2-ICU', itemCode: 'TH-NORA', quantity: 5, priority: 'URGENT' })
   const seen = await call('POST', '/plans')

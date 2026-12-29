@@ -29,12 +29,14 @@ const pct = (v) => (v == null ? null : Math.round(v * 1000) / 10)
 const round = (v) => (v == null ? null : Math.round(v * 10) / 10)
 const HEAD = [
   'Ngày', 'Thứ', 'Nhiệm vụ', 'Giao hàng', 'Hoàn thành (%)', 'Thời gian giao TB (phút)', 'Đơn có hạn đã giao', 'Đơn giao trễ', 'Đúng hạn (%)', 'Số lô',
-  'Lô dự phòng', 'Số lần chỉnh tay', 'Lô chỉnh tay', 'Quãng đường AI (m)', 'Quãng đường theo thứ tự nhập (m)', 'Tiết kiệm (%)', 'Sự cố', 'Sự cố đang mở',
+  'Lô dự phòng', 'Số lần chỉnh tay', 'Lô chỉnh tay', 'Thời gian chạy (phút)', 'Thời gian nếu xếp tuần tự (phút)', 'Xong sớm hơn (%)', 'Phút trễ dự kiến',
+  'Phút trễ nếu xếp tuần tự', 'Quãng đường (m)', 'Quãng đường nếu xếp tuần tự (m)', 'Sự cố', 'Sự cố đang mở',
 ]
 const dayRows = (r) =>
   r.days.map((d) => [
-    d.label, d.dow, d.tasks, d.deliv, pct(d.completion), round(d.avgMin), d.dl, d.late, pct(d.dl ? 1 - d.late / d.dl : null), d.bat, d.fb, d.adj, d.adjB, d.ai, d.sim,
-    pct(d.save), d.incN, d.incOpen,
+    d.label, d.dow, d.tasks, d.deliv, pct(d.completion), round(d.avgMin), d.dl, d.late, pct(d.dl ? 1 - d.late / d.dl : null), d.bat, d.fb, d.adj, d.adjB,
+    round(d.plans.duration / 60), round(d.plans.baseDuration / 60), pct(d.plans.saving), d.plans.late, d.plans.baseLate, d.plans.distance, d.plans.baseDistance, d.incN,
+    d.incOpen,
   ])
 
 const cell = (v) => {
@@ -62,10 +64,14 @@ async function xlsx(r) {
     ['Giao đúng hạn', pct(t.ontime)],
     ['Thời gian giao TB (phút)', round(t.avgMin)],
     [],
-    ['1. Điều phối'],
-    ['Quãng đường AI (m)', t.ai],
-    ['Quãng đường theo thứ tự nhập (m)', t.sim],
-    ['Quãng đường tiết kiệm', pct(t.save)],
+    ['1. Điều phối (dự kiến lúc phát lệnh, so với xếp tuần tự cùng số đơn)'],
+    ['Thời gian chạy (phút)', round(t.plans.duration / 60)],
+    ['Thời gian nếu xếp tuần tự (phút)', round(t.plans.baseDuration / 60)],
+    ['Xong sớm hơn (%)', pct(t.plans.saving)],
+    ['Phút trễ, nhân ưu tiên', t.plans.late],
+    ['Phút trễ nếu xếp tuần tự', t.plans.baseLate],
+    ['Quãng đường (m)', t.plans.distance],
+    ['Quãng đường nếu xếp tuần tự (m)', t.plans.baseDistance],
     ['Số lô', t.bat],
     ['Lô dùng thuật toán dự phòng', t.fb],
     ['Lô phải chỉnh tay', t.adjB],

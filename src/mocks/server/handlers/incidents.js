@@ -2,6 +2,7 @@ import * as sim from '../simulation'
 import { route } from '../router'
 import { bad, notFound, conflict } from '../errors'
 import { invalidate, withToasts } from '../realtime'
+import { includeNew } from '../draft'
 
 const { S } = sim
 const TONE = { ok: 'ok', acc: 'accent', warn: 'warn', crit: 'crit', '': 'muted' }
@@ -244,6 +245,7 @@ route('POST', '/incidents/:id/actions', ({ params, body }) => {
     else if (optionsOf(i).includes(a)) sim.sim.incOther({ id: i.id, a })
     else throw conflict('ACTION_NOT_ALLOWED', 'Cách xử lý không hợp lệ cho sự cố này')
   })
+  includeNew('Tự soạn vì có đơn được trả về')
   invalidate('incidents', 'tasks', 'trips', 'robots', 'events')
   return { incident: sim.inFloor(() => detailDto(i)), messages }
 }, OP)

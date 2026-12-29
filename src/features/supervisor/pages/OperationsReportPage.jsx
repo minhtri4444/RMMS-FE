@@ -11,13 +11,14 @@ import { useResource } from '../../../hooks/useResource'
 import { useCommand } from '../../../hooks/useCommand'
 import { usePolling } from '../../../hooks/usePolling'
 import { USE_MOCK } from '../../../services/api/apiClient'
-import { durF, fnum, minS, pctS } from '../../../utils/format'
+import { durF, durS, finishGap, fnum, minS, pctS } from '../../../utils/format'
 
-const DIST_SERIES = [
-  { name: 'Kế hoạch AI', color: 'var(--accent)', area: true },
-  { name: 'Theo thứ tự nhập', color: 'var(--gray-mark)' },
+const TIME_SERIES = [
+  { name: 'Kế hoạch đã phát', color: 'var(--accent)', area: true },
+  { name: 'Nếu xếp tuần tự', color: 'var(--gray-mark)' },
 ]
-const DIST_ARIA = 'Quãng đường mỗi ngày: AI và theo thứ tự nhập'
+const TIME_ARIA = 'Tổng số phút để chạy xong các lô mỗi ngày: kế hoạch đã phát và nếu xếp tuần tự'
+const minutes = (seconds) => Math.round(seconds / 60)
 
 export function OperationsReportPage() {
   const [n, setN] = useState(7)
@@ -74,12 +75,13 @@ function Report({ r }) {
   const days = r.days
   const n = days.length
   const A = r.totals
+  const P = A.plans
   const I = r.incidents
   const cats = days.map((d, i) => ({
     l: n > 14 ? d.label.slice(0, 2) : d.label,
     full: `${d.dow} ${d.label}${d.sample ? ' · mẫu' : d.today ? ' · hôm nay' : ''}`,
     now: i === days.length - 1,
-    f: `Tiết kiệm ${pctS(d.save)}`,
+    f: finishGap(d.plans)?.text,
   }))
   const topC = r.causes[0].count ? r.causes[0] : null
   const topD = r.departments[0]
@@ -94,21 +96,39 @@ function Report({ r }) {
       </div>
 
       <section className="card sec">
-        <SecHead n={1} title="Hiệu quả điều phối" sub="So sánh AI với xếp tuần tự theo thứ tự nhập." />
+        <SecHead n={1} title="Hiệu quả điều phối" sub="So thời gian chạy xong các lô với cách xếp tuần tự: cùng số đơn, lấy theo thứ tự tạo, đầy robot này mới tới robot kế." />
         <div className="rd-grid">
-          <Mini l="Tiết kiệm quãng đường" v={pctS(A.save)} sub={`${fnum(A.sim - A.ai)} m`} tone={A.save > 0 ? 'ok' : undefined} />
+          <Mini
+            l={P.saving < 0 ? 'Xong muộn hơn xếp tuần tự' : 'Xong sớm hơn xếp tuần tự'}
+            v={P.saving == null ? '—' : pctS(Math.abs(P.saving))}
+            sub={finishGap(P)?.text}
+            tone={P.saving > 0 ? 'ok' : undefined}
+          />
+          <Mini l="Phút trễ dự kiến" v={fnum(P.late)} sub={`xếp tuần tự ${fnum(P.baseLate)}, nhân mức ưu tiên`} tone={P.late < P.baseLate ? 'ok' : undefined} />
           <Mini l="Dùng dự phòng" v={pctS(A.fbRate)} sub={`${A.fb}/${A.bat} lô`} tone={A.fb > 0 ? 'warn' : undefined} />
           <Mini l="Lô chỉnh tay" v={pctS(A.adjRate)} sub={`${A.adjB}/${A.bat} lô`} />
           <Mini l="Lượt chỉnh tay" v={fnum(A.adj)} sub={`TB ${fnum(A.adj / Math.max(1, A.bat), 1)}/lô`} />
         </div>
-        <ChartLegend items={DIST_SERIES.map((se, j) => ({ name: se.name, color: se.color, val: fnum(j ? A.sim : A.ai) + ' m' }))} />
+        <ChartLegend items={TIME_SERIES.map((se, j) => ({ name: se.name, color: se.color, val: durS(j ? P.baseDuration : P.duration) }))} />
         <div className="ch-plot">
           {n <= 14 ? (
-            <ColumnChart cats={cats.map((c, i) => ({ ...c, v: [days[i].ai, days[i].sim] }))} series={DIST_SERIES} aria={DIST_ARIA} />
+            <ColumnChart
+              cats={cats.map((c, i) => ({ ...c, v: [minutes(days[i].plans.duration), minutes(days[i].plans.baseDuration)] }))}
+              series={TIME_SERIES}
+              aria={TIME_ARIA}
+            />
           ) : (
-            <LineChart cats={cats} series={DIST_SERIES.map((se, j) => ({ ...se, vals: days.map((d) => (j ? d.sim : d.ai)) }))} aria={DIST_ARIA} />
+            <LineChart
+              cats={cats}
+              series={TIME_SERIES.map((se, j) => ({ ...se, vals: days.map((d) => minutes(j ? d.plans.baseDuration : d.plans.duration)) }))}
+              aria={TIME_ARIA}
+            />
           )}
         </div>
+        <p className="ch-foot">
+          Đơn vị: phút. Quãng đường của các lô {fnum(P.distance)} m, xếp tuần tự {fnum(P.baseDistance)} m; nhiều robot chạy song song thì tổng mét có thể dài hơn mà vẫn xong
+          sớm hơn.
+        </p>
         <div className="tbl-wrap scroll-y">
           <table>
             <thead>
@@ -118,8 +138,8 @@ function Report({ r }) {
                 <th>Lô</th>
                 <th>Dự phòng</th>
                 <th>Chỉnh tay</th>
-                <th>Quãng đường AI</th>
-                <th>Tiết kiệm</th>
+                <th>Thời gian chạy</th>
+                <th>So với xếp tuần tự</th>
               </tr>
             </thead>
             <tbody>
@@ -136,9 +156,9 @@ function Report({ r }) {
                     <td className="num">{d.bat}</td>
                     <td className="num">{d.fb ? <b style={{ color: 'var(--warn)' }}>{d.fb}</b> : 0}</td>
                     <td className="num">{d.adj}</td>
-                    <td className="num">{d.ai} m</td>
+                    <td className="num">{d.bat ? durS(d.plans.duration) : '—'}</td>
                     <td className="num">
-                      <b style={d.save > 0 ? { color: 'var(--ok)' } : undefined}>{pctS(d.save)}</b>
+                      {d.bat ? <b style={d.plans.saving > 0 ? { color: 'var(--ok)' } : undefined}>{finishGap(d.plans).text}</b> : '—'}
                     </td>
                   </tr>
                 ))}

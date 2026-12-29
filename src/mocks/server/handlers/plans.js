@@ -75,7 +75,9 @@ route('POST', '/plans/current/release', ({ ifMatch }) => {
   if (!p.trips.length) throw conflict('PLAN_EMPTY', 'Kế hoạch chưa có chuyến nào')
   if (modeOf(p.floor) !== 'NORMAL') throw conflict('FLOOR_MAINTENANCE', 'Tầng đang bảo trì, chưa phát chuyến mới')
   const before = S.batches.length
+  const { duration, baseDuration, late, baseLate, baseDistance } = planDto(p)
   const ok = sim.release()
+  if (S.batches[before]) Object.assign(S.batches[before], { duration, baseDuration, late, baseLate, simpleDist: baseDistance })
   invalidate('plan', 'tasks', 'plans', 'robots', 'events')
   if (ok === false)
     throw new ApiError(409, 'PLAN_STALE', 'Có robot không còn sẵn sàng. Hệ thống đã lập lại kế hoạch, hãy xem lại trước khi phát lệnh.', { plan: current() })

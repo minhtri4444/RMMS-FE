@@ -30,6 +30,13 @@ export function durF(seconds) {
   return m + ' phút' + (r ? ' ' + r + ' giây' : '')
 }
 
+/** Kế hoạch xong sớm hay muộn hơn cách xếp tuần tự. null: lô cũ chưa lưu thời gian. */
+export function finishGap(plan) {
+  if (plan?.duration == null || plan.baseDuration == null) return null
+  const gap = Math.round(plan.baseDuration - plan.duration)
+  return { sooner: gap > 0, text: gap > 0 ? `Sớm hơn ${durF(gap)}` : gap < 0 ? `Muộn hơn ${durF(-gap)}` : 'Xong cùng lúc' }
+}
+
 const STATUS_VI = {
   PENDING: 'Chờ điều phối',
   ASSIGNED: 'Đã giao cho robot',

@@ -23,7 +23,9 @@ export const taskService = {
   },
   sampleImport: () => api.post('/imports/sample'), // chỉ có ở mock
   importHospitalFile: (fileId) => api.post(`/hospital-files/${fileId}/import`),
-  commitImport: (id) => api.post(`/imports/${id}/commit`),
+  // includeImported: tạo lại cả những dòng đã nhập trước đó. Để trống thì backend hỏi (409 IMPORT_DUPLICATE) nếu có dòng như vậy.
+  commitImport: (id, includeImported) => api.post(`/imports/${id}/commit`, includeImported === undefined ? undefined : { includeImported }),
+  importDraft: (id) => api.get(`/imports/${id}`),
   discardImport: (id) => api.delete(`/imports/${id}`),
   imports: () => api.get('/imports'),
   currentImport: () => api.get('/imports/current'),

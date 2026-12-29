@@ -36,7 +36,7 @@ export function RobotPerformancePage() {
 
   return (
     <>
-      <PageHeader screen="robotPerf">Điểm hiệu suất từng robot trong ngày (tính từ 06:00). Xếp điểm thấp lên đầu để dễ theo dõi.</PageHeader>
+      <PageHeader screen="robotPerf">Điểm hiệu suất từng robot trong ngày (tính từ 06:00), chỉ tính đơn robot tự giao. Xếp điểm thấp lên đầu để dễ theo dõi.</PageHeader>
       <div className="sup-toolbar">
         <span className="sup-tb-lbl">
           <Building2 size={15} aria-hidden="true" />
@@ -75,7 +75,7 @@ export function RobotPerformancePage() {
                   meter={F.score == null ? null : F.score}
                   meterClass={F.score == null ? '' : F.score >= 90 ? 'ok' : F.score >= 75 ? '' : F.score >= 60 ? 'warn' : 'crit'}
                 />
-                <GoalKpi icon={CheckCircle2} label="Hoàn thành" value={pctS(F.completion)} sub={`${F.done} xong · ${F.failed} lỗi · mục tiêu ${pctS(GOAL.done)}`} ratio={F.completion} goal={GOAL.done} />
+                <GoalKpi icon={CheckCircle2} label="Hoàn thành" value={pctS(F.completion)} sub={`${F.done} robot giao · ${F.byHuman ? `${F.byHuman} người giao tay · ` : ''}${F.failed} lỗi · mục tiêu ${pctS(GOAL.done)}`} ratio={F.completion} goal={GOAL.done} />
                 <GoalKpi
                   icon={Clock}
                   label="Giao đúng hạn"
@@ -137,7 +137,8 @@ export function RobotPerformancePage() {
                             <td className="num">
                               <CellPct value={s.completion} goal={GOAL.done} />
                               <div className="muted" style={{ fontSize: 12 }}>
-                                {s.done}/{s.done + s.failed}
+                                {s.done}/{s.done + s.byHuman + s.failed}
+                                {s.byHuman > 0 && ` · ${s.byHuman} giao tay`}
                               </div>
                             </td>
                             <td className="num">

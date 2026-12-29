@@ -1,5 +1,6 @@
 import { useResource } from '../../../hooks/useResource'
 import { Chip } from '../../../components/ui/Chips'
+import { durF, finishGap } from '../../../utils/format'
 
 const today = () => new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit' })
 
@@ -23,8 +24,8 @@ export function PlanHistory({ open = false }) {
               <th>Nguồn</th>
               <th>Chuyến</th>
               <th>Nhiệm vụ</th>
-              <th>Quãng đường</th>
-              <th>Tuần tự</th>
+              <th>Xong trong</th>
+              <th>So với xếp tuần tự</th>
               <th>Kết quả</th>
             </tr>
           </thead>
@@ -44,8 +45,13 @@ export function PlanHistory({ open = false }) {
                 </td>
                 <td className="num">{b.trips}</td>
                 <td className="num">{b.tasks}</td>
-                <td className="num">{b.distance} m</td>
-                <td className="num muted">{b.baseDistance} m</td>
+                <td className="num">{b.duration == null ? '—' : durF(b.duration)}</td>
+                <td>
+                  <span style={finishGap(b)?.sooner ? { color: 'var(--ok)', fontWeight: 600 } : undefined}>{finishGap(b)?.text ?? '—'}</span>
+                  <div className="muted" style={{ fontSize: 12 }}>
+                    {b.distance} m, tuần tự {b.baseDistance} m
+                  </div>
+                </td>
                 <td>{b.result}</td>
               </tr>
             ))}

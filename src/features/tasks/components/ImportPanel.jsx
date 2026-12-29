@@ -29,6 +29,40 @@ function SplitSummary({ row }) {
   )
 }
 
+// Dòng nào đã nhập rồi thì hỏi: chỉ tạo dòng mới, hay khoa cần thêm thật
+function CommitButtons({ summary, busy, onCommit }) {
+  const { tasks, newTasks, imported } = summary
+  if (!imported)
+    return (
+      <button type="button" className="btn pri" onClick={() => onCommit()} disabled={!summary.valid || busy}>
+        Tạo {tasks} nhiệm vụ
+      </button>
+    )
+  return (
+    <>
+      <button type="button" className="btn" onClick={() => onCommit(true)} disabled={busy}>
+        {newTasks ? `Tạo cả dòng đã nhập (${tasks} nhiệm vụ)` : `Vẫn tạo lại ${tasks} nhiệm vụ`}
+      </button>
+      {newTasks > 0 && (
+        <button type="button" className="btn pri" onClick={() => onCommit(false)} disabled={busy}>
+          Chỉ tạo dòng mới ({newTasks} nhiệm vụ)
+        </button>
+      )}
+    </>
+  )
+}
+
+function RowCheck({ row }) {
+  if (!row.valid) return <span style={{ color: 'var(--crit)', fontWeight: 500 }}>✕ {cleanUiText(row.error)}</span>
+  if (!row.imported) return <span style={{ color: 'var(--ok)', fontWeight: 600 }}>✓ Hợp lệ</span>
+  return (
+    <>
+      <span style={{ color: 'var(--warn)', fontWeight: 600 }}>Đã nhập lúc {row.imported.at}</span>
+      <div className="muted" style={{ fontSize: 12 }}>từ {row.imported.fileName}</div>
+    </>
+  )
+}
+
 function DraftTable({ draft, onDiscard, onCommit, busy }) {
   const { rows, summary } = draft
   return (
@@ -40,6 +74,7 @@ function DraftTable({ draft, onDiscard, onCommit, busy }) {
         </h2>
         <span className="actions">
           <Chip tone="ok">{summary.valid} hợp lệ</Chip>
+          {summary.imported > 0 && <Chip tone="warn">{summary.imported} đã nhập rồi</Chip>}
           {summary.invalid > 0 && <Chip tone="crit">{summary.invalid} lỗi</Chip>}
           <Chip tone="accent">{summary.tasks} nhiệm vụ</Chip>
         </span>
@@ -47,6 +82,12 @@ function DraftTable({ draft, onDiscard, onCommit, busy }) {
       {draft.warning && (
         <div className="note warn block" style={{ margin: '0 0 10px' }}>
           {draft.warning}
+        </div>
+      )}
+      {summary.imported > 0 && (
+        <div className="note warn block" style={{ margin: '0 0 10px' }}>
+          <b>{summary.newTasks ? `${summary.imported} dòng` : `Cả ${summary.imported} dòng hợp lệ`} đã được nhập trước đó.</b> Tạo lại thì khoa nhận hàng hai lần. Chỉ tạo
+          lại khi khoa cần thêm thật.
         </div>
       )}
       <div className="tbl-wrap">
@@ -90,11 +131,7 @@ function DraftTable({ draft, onDiscard, onCommit, busy }) {
                   <SplitSummary row={r} />
                 </td>
                 <td style={{ minWidth: 150 }}>
-                  {r.valid ? (
-                    <span style={{ color: 'var(--ok)', fontWeight: 600 }}>✓ Hợp lệ</span>
-                  ) : (
-                    <span style={{ color: 'var(--crit)', fontWeight: 500 }}>✕ {cleanUiText(r.error)}</span>
-                  )}
+                  <RowCheck row={r} />
                   {r.note && <div className="muted" style={{ fontSize: 12 }}>{r.note}</div>}
                 </td>
               </tr>
@@ -106,9 +143,7 @@ function DraftTable({ draft, onDiscard, onCommit, busy }) {
         <button type="button" className="btn" onClick={onDiscard}>
           Chọn file khác
         </button>
-        <button type="button" className="btn pri" onClick={onCommit} disabled={!summary.valid || busy}>
-          Tạo {summary.tasks} nhiệm vụ
-        </button>
+        <CommitButtons summary={summary} busy={busy} onCommit={onCommit} />
       </div>
     </div>
   )
@@ -162,13 +197,15 @@ export function ImportPanel() {
     setDraftFileId(null)
   }
 
-  const commit = async () => {
+  const commit = async (includeImported) => {
     setBusy(true)
     try {
-      await run('imports.commit', { id: draft.id })
+      await run('imports.commit', { id: draft.id, includeImported })
       setDraft(null)
       navigate(SCREENS.dispatch.path)
-    } catch {
+    } catch (err) {
+      // Người khác vừa nhập đúng những dòng này: tải lại bản nháp để thấy dòng nào đã có, rồi mới chọn
+      if (err.code === 'IMPORT_DUPLICATE') await taskService.importDraft(draft.id).then(setDraft, () => {})
       setBusy(false)
     }
   }
@@ -277,7 +314,7 @@ export function ImportPanel() {
               <th>Giờ</th>
               <th>Dòng</th>
               <th>Hợp lệ</th>
-              <th>Lỗi</th>
+              <th>Không tạo</th>
               <th>Nhiệm vụ</th>
             </tr>
           </thead>

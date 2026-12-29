@@ -150,6 +150,64 @@ describe('DispatchPage', () => {
     await waitFor(() => expect(fakeApi.called('GET', '/plans/current').length).toBeGreaterThan(1))
   })
 
+  it('đơn Khẩn tới sau khi kế hoạch đã chỉnh tay: nhắc đơn nào còn sót, lập lại thì đơn đó vào kế hoạch', async () => {
+    const late = { ...queue.items[0], id: 'NV-1007', departmentName: 'Khoa Nhi', priority: 'URGENT' }
+    const redone = { ...plan, version: 'L-105.1', waiting: [{ ...late, itemText: '', eta: '17:55', due: null, targets: [] }] }
+    fakeApi
+      .on('GET', '/plans/current', { ...plan, adjust: 1, auto: true, why: 'Tự soạn vì có đơn mới vào hàng chờ' })
+      .on('GET', '/tasks/queue?filter=wait', { ...queue, items: [...queue.items, late], pendingCount: 4 })
+      .on('POST', '/plans', redone)
+    renderScreen(<DispatchPage />, { path: '/dispatch' })
+
+    const note = await screen.findByRole('status')
+    expect(note.textContent).toMatch('1 đơn chưa vào kế hoạch này, có 1 đơn Khẩn: NV-1007 (Khoa Nhi)')
+    expect(note.textContent).toMatch('phần chỉnh tay sẽ mất')
+    expect(screen.queryByText('Tự soạn sẵn')).toBeNull() // không vừa báo thiếu đơn vừa mời phát lệnh
+    await userEvent.click(within(note).getByRole('button', { name: 'Lập lại với đơn mới' }))
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+    expect(fakeApi.called('POST', '/plans')).toHaveLength(1)
+  })
+
+  it('phát lệnh khi còn đơn Khẩn nằm ngoài kế hoạch: hộp xác nhận nói rõ trước khi gửi', async () => {
+    const urgent = { ...queue.items[0], id: 'NV-1007', departmentName: 'Khoa Nhi', priority: 'URGENT' }
+    fakeApi
+      .on('GET', '/plans/current', { ...plan, adjust: 1 })
+      .on('GET', '/tasks/queue?filter=wait', { ...queue, items: [...queue.items, urgent], pendingCount: 4 })
+      .on('POST', '/plans/current/release', released)
+    renderScreen(<DispatchPage />, { path: '/dispatch' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Phát lệnh (3)' }))
+
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.textContent).toMatch('1 đơn Khẩn không có trong kế hoạch này: NV-1007 (Khoa Nhi)')
+    expect(within(dialog).queryByRole('button', { name: 'Phát lệnh' })).toBeNull()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Vẫn phát lệnh' }))
+    await waitFor(() => expect(fakeApi.called('POST', '/plans/current/release')).toHaveLength(1))
+  })
+
+  it('mọi đơn ở hàng chờ đều có trong kế hoạch: không nhắc gì', async () => {
+    fakeApi.on('GET', '/plans/current', plan)
+    renderScreen(<DispatchPage />, { path: '/dispatch' })
+    await screen.findByRole('button', { name: 'Phát lệnh (3)' })
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('so với xếp tuần tự: chấm bằng giờ xong, đi nhiều mét hơn không bị coi là thua', async () => {
+    const card = (heading) => heading.closest('.card')
+    fakeApi.on('GET', '/plans/current', { ...plan, distance: 248, baseDistance: 175, finish: '17:43', baseFinish: '17:45', duration: 291, baseDuration: 424 })
+    const first = renderScreen(<DispatchPage />, { path: '/dispatch' })
+    const better = card(await screen.findByRole('heading', { name: 'Kế hoạch AI so với xếp tuần tự' }))
+    expect(within(better).getByText('Sớm hơn 2 phút 13 giây').closest('div').className).toBe('win')
+    expect(better.textContent).toMatch('Cùng 3 đơn này')
+    expect(better.textContent).toMatch('Quãng đường 248 m, xếp tuần tự 175 m')
+    expect(better.textContent).not.toMatch('Tiết kiệm')
+    first.unmount()
+
+    fakeApi.on('GET', '/plans/current', { ...plan, finish: '17:45', baseFinish: '17:43', duration: 424, baseDuration: 384 })
+    renderScreen(<DispatchPage />, { path: '/dispatch' })
+    const later = card(await screen.findByRole('heading', { name: 'Kế hoạch AI so với xếp tuần tự' }))
+    expect(within(later).getByText('Muộn hơn 40 giây').closest('div').className).toBe('')
+  })
+
   it('Bỏ kế hoạch: gửi lệnh huỷ nháp, nhiệm vụ vẫn ở hàng chờ', async () => {
     let current = plan
     fakeApi

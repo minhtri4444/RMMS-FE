@@ -21,6 +21,26 @@ it('mock: gửi lại cùng form trả đơn cũ, form khác giống hệt thì 
   expect(second.requestCode).not.toBe(first.requestCode)
 })
 
+it('mock: nhập lại file cũ thì hỏi, chọn chỉ tạo dòng mới hoặc tạo lại', async () => {
+  const open = () => call('POST', '/imports/sample')
+  const first = await open()
+  expect(first.summary).toMatchObject({ imported: 0, newTasks: first.summary.tasks })
+  await call('POST', `/imports/${first.id}/commit`)
+  const count = S.tasks.length
+
+  const again = await open()
+  expect(again.summary).toMatchObject({ imported: again.summary.valid, newTasks: 0 })
+  expect(again.rows.find((r) => r.valid).imported.fileName).toBe('yeu-cau-mau-khoa.xlsx')
+  const refused = { status: 409, code: 'IMPORT_DUPLICATE' }
+  await expect(call('POST', `/imports/${again.id}/commit`)).rejects.toMatchObject(refused)
+  await expect(call('POST', `/imports/${again.id}/commit`, { includeImported: false })).rejects.toMatchObject(refused) // không còn dòng nào mới
+  expect(S.tasks.length).toBe(count)
+
+  const more = await call('POST', `/imports/${again.id}/commit`, { includeImported: true })
+  expect(more).toMatchObject({ skipped: 0, tasks: first.summary.tasks })
+  expect(S.tasks.length).toBe(count + more.tasks)
+})
+
 it('mock: tầng bảo trì thì không lập được kế hoạch', async () => {
   await call('POST', '/floors/F2/maintenance', { enabled: true }, { role: 'admin' })
   await expect(call('POST', '/plans')).rejects.toMatchObject({ status: 409, code: 'FLOOR_MAINTENANCE' })

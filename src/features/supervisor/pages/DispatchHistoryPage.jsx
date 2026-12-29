@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Cpu, Route, Send } from 'lucide-react'
+import { Cpu, Send, Timer } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Pager } from '../../../components/ui/Pager'
 import { Chip, PriorityChip } from '../../../components/ui/Chips'
@@ -8,7 +8,7 @@ import { Loading, Resource } from '../../../components/ui/States'
 import { useResource } from '../../../hooks/useResource'
 import { usePolling } from '../../../hooks/usePolling'
 import { USE_MOCK } from '../../../services/api/apiClient'
-import { fnum, pctS } from '../../../utils/format'
+import { durF, finishGap, fnum, pctS } from '../../../utils/format'
 
 const today = () => new Date().toLocaleDateString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit' })
 
@@ -58,10 +58,9 @@ export function DispatchHistoryPage() {
           const items = data.items || []
           const totalBatches = items.length
           const aiCount = items.filter((b) => b.source === 'AI').length
-          const totalDist = items.reduce((s, b) => s + (Number(b.distance) || 0), 0)
-          const totalBase = items.reduce((s, b) => s + (Number(b.baseDistance) || 0), 0)
-          const savedM = Math.max(0, totalBase - totalDist)
-          const savedRatio = totalBase > 0 ? savedM / totalBase : null
+          const timed = items.filter((b) => b.duration != null && b.baseDuration != null)
+          const all = { duration: timed.reduce((s, b) => s + b.duration, 0), baseDuration: timed.reduce((s, b) => s + b.baseDuration, 0) }
+          const saving = all.baseDuration > 0 ? 1 - all.duration / all.baseDuration : null
           const aiRatio = totalBatches > 0 ? aiCount / totalBatches : null
           const filtered = source === 'ALL' ? items : items.filter((b) => (source === 'AI') === (b.source === 'AI'))
           const pages = Math.max(1, Math.ceil(filtered.length / PAGE))
@@ -88,11 +87,11 @@ export function DispatchHistoryPage() {
                   meterClass={aiRatio == null || aiRatio >= 0.8 ? 'ok' : 'warn'}
                 />
                 <Kpi
-                  icon={Route}
-                  tone={savedM > 0 ? 'ok' : 'accent'}
-                  label="Tiết kiệm quãng đường"
-                  value={savedRatio == null ? '—' : pctS(savedRatio)}
-                  sub={savedM > 0 ? `giảm ${fnum(savedM)} m so với xếp tuần tự` : 'chưa có chênh lệch'}
+                  icon={Timer}
+                  tone={saving > 0 ? 'ok' : 'accent'}
+                  label={saving < 0 ? 'Xong muộn hơn xếp tuần tự' : 'Xong sớm hơn xếp tuần tự'}
+                  value={saving == null ? '—' : pctS(Math.abs(saving))}
+                  sub={saving == null ? 'chưa có lô nào' : `${finishGap(all).text.toLowerCase()} trên ${timed.length} lô`}
                 />
               </div>
 
@@ -152,7 +151,13 @@ export function DispatchHistoryPage() {
                         <dt>Nguồn</dt><dd>{sel.source === 'AI' ? 'AI Scheduler' : 'Dự phòng (luật cố định)'}</dd>
                         <dt>Nhiệm vụ / chuyến</dt><dd>{sel.tasks} nhiệm vụ · {sel.trips} chuyến</dd>
                         <dt>Chỉnh tay</dt><dd>{sel.adjust}</dd>
-                        <dt>Quãng đường</dt><dd><b>{sel.distance} m</b> <span className="muted">/ xếp tuần tự {sel.baseDistance} m</span></dd>
+                        <dt>Xong trong</dt>
+                        <dd>
+                          <b>{sel.duration == null ? '—' : durF(sel.duration)}</b>{' '}
+                          {finishGap(sel) && <span className="muted">· {finishGap(sel).text.toLowerCase()} xếp tuần tự</span>}
+                        </dd>
+                        <dt>Phút trễ dự kiến</dt><dd>{fnum(sel.late, 1)} <span className="muted">/ xếp tuần tự {fnum(sel.baseLate, 1)}</span></dd>
+                        <dt>Quãng đường</dt><dd className="muted">{sel.distance} m / xếp tuần tự {sel.baseDistance} m</dd>
                         <dt>Kết quả</dt><dd>{sel.result}</dd>
                       </dl>
                       <h3 style={{ margin: '14px 0 8px', fontSize: 13 }}>Nhiệm vụ trong lô</h3>

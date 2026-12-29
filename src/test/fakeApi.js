@@ -5,15 +5,18 @@
 // Request chưa khai báo → lỗi "chưa giả", để test lộ ra màn hình đang gọi API nào ngoài dự kiến.
 // fakeApi.calls ghi lại mọi request theo thứ tự: { method, url, body, headers }.
 const routes = new Map()
+let patterns = [] // [method, RegExp, response]: URL có phần đổi theo ngày chạy test
 
 export const fakeApi = {
   calls: [],
   on(method, url, response) {
-    routes.set(`${method} ${url}`, response)
+    if (url instanceof RegExp) patterns.push([method, url, response])
+    else routes.set(`${method} ${url}`, response)
     return fakeApi
   },
   reset() {
     routes.clear()
+    patterns = []
     fakeApi.calls = []
   },
   called(method, url) {
@@ -33,8 +36,9 @@ export function fail(code, message, status = 409, extra = null) {
 async function request(method, url, body, options) {
   fakeApi.calls.push({ method, url, body, headers: options?.headers ?? {} })
   const key = `${method} ${url}`
-  if (!routes.has(key)) throw new Error(`Chưa giả API ${key}`)
-  const response = routes.get(key)
+  const pattern = patterns.find(([m, re]) => m === method && re.test(url))
+  if (!routes.has(key) && !pattern) throw new Error(`Chưa giả API ${key}`)
+  const response = routes.has(key) ? routes.get(key) : pattern[2]
   const data = typeof response === 'function' ? await response(body) : response
   // giống apiClient: mỗi lần trả một bản sao, màn hình sửa dữ liệu cũng không làm hỏng fixture
   return data === undefined ? null : structuredClone(data)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cleanUiText, durF, durS, formatDuration, minS, pctS } from './format'
+import { cleanUiText, durF, durS, finishGap, formatDuration, minS, pctS } from './format'
 
 // Cách viết thời gian / phần trăm trên mọi màn báo cáo
 describe('Định dạng số liệu', () => {
@@ -15,6 +15,13 @@ describe('Định dạng số liệu', () => {
     [600, '10 phút'],
     [7260, '2 giờ 1 phút'],
   ])('durS(%s) = %s', (s, text) => expect(durS(s)).toBe(text))
+
+  it('finishGap: kế hoạch xong sớm hay muộn hơn xếp tuần tự', () => {
+    expect(finishGap({ duration: 291, baseDuration: 424 })).toEqual({ sooner: true, text: 'Sớm hơn 2 phút 13 giây' })
+    expect(finishGap({ duration: 424, baseDuration: 384 })).toEqual({ sooner: false, text: 'Muộn hơn 40 giây' })
+    expect(finishGap({ duration: 300, baseDuration: 300 })).toEqual({ sooner: false, text: 'Xong cùng lúc' })
+    expect(finishGap({ duration: null, baseDuration: 300 })).toBeNull() // lô phát từ trước khi lưu thời gian
+  })
 
   it('durF ghi cả phút lẫn giây', () => {
     expect(durF(75)).toBe('1 phút 15 giây')
