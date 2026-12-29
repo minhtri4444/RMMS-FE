@@ -3,25 +3,12 @@ import { useSelector } from 'react-redux'
 import { Activity, AlertTriangle, Cpu, PauseCircle, PlusCircle } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { BatteryBar, RobotStateChips, RobotTag } from '../../../components/ui/Chips'
-import { robotBattery } from '../../../utils/robot'
+import { fleetState, robotBattery } from '../../../utils/robot'
 import { Kpi } from '../../../components/ui/Kpi'
 import { useResource } from '../../../hooks/useResource'
 import { useCommand } from '../../../hooks/useCommand'
 import { selectRobots } from '../../live/liveSlice'
 import { BlockedConfirm, RobotModal, RtypeModal } from '../components/AdminModals'
-
-function fleetState(robots) {
-  const c = { work: 0, charge: 0, idle: 0, maint: 0, fault: 0 }
-  robots.forEach((r) => {
-    const s = r.displayState
-    if (s === 'moving' || s === 'stopped' || s === 'returning') c.work++
-    else if (s === 'charging') c.charge++
-    else if (s === 'idle' || s === 'waiting') c.idle++
-    else if (s === 'maintenance') c.maint++
-    else if (s === 'fault' || s === 'offline') c.fault++
-  })
-  return c
-}
 
 function DeleteRobot({ robot, onClose }) {
   const run = useCommand()
@@ -30,7 +17,7 @@ function DeleteRobot({ robot, onClose }) {
   return (
     <BlockedConfirm title={`Xoá robot ${robot.id}?`} blockers={detail?.blockers} confirmLabel="Xoá robot" onClose={onClose} onConfirm={() => run('robots.remove', { id: robot.id }, { silent: true }).then(onClose)}>
       <p style={{ margin: 0 }}>
-        {robot.typeName} · {robot.floor}. Hôm nay đã làm {today ? today.done : '…'} nhiệm vụ.
+        {robot.typeName} · {robot.floor}. Hôm nay đã tự giao {today ? today.done : '…'} nhiệm vụ.
       </p>
       <p className="muted" style={{ margin: 0, fontSize: 13 }}>
         Gỡ khỏi đội và bản đồ; lịch sử vẫn giữ nguyên. Muốn nghỉ tạm hãy chọn “Tạm ngưng”.
@@ -73,7 +60,7 @@ export function RobotsPage() {
       </PageHeader>
       <div className="kpis">
         <Kpi icon={Cpu} label="Tổng robot" value={robots.length} sub={`${floors.length} tầng · ${types.length} loại`} />
-        <Kpi icon={Activity} label="Đang làm việc" value={fs.work} sub={`${fs.idle} sẵn sàng · ${fs.charge} sạc`} />
+        <Kpi icon={Activity} label="Đang làm việc" value={fs.work} sub={`${fs.idle} sẵn sàng · ${fs.charge} sạc${fs.wait ? ` · ${fs.wait} chờ kết nối` : ''}`} />
         <Kpi icon={PauseCircle} label="Tạm ngưng" value={susp} sub={susp ? 'không nhận việc mới' : 'đang hoạt động hết'} />
         <Kpi icon={AlertTriangle} label="Cần chú ý" value={attn} sub={attn ? `${fs.fault} lỗi · ${fs.maint} bảo trì` : 'ổn định'} color={fs.fault ? 'var(--crit)' : undefined} />
       </div>

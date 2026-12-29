@@ -43,11 +43,17 @@ const of = (type) => messages.filter((m) => m.type === type).map((m) => m.payloa
 const fire = (event, data = {}) => hub.handlers[event]({ data })
 const flush = () => vi.advanceTimersByTimeAsync(0)
 
+let floors
+let snapshot
+const joins = () => hub.conn.invoke.mock.calls.map(([, code]) => code)
+
 beforeEach(async () => {
   vi.useFakeTimers()
   Object.assign(hub, { joinFails: false, startFails: false })
+  floors = ['F2', 'F3']
+  snapshot = [robot('MED-01', '2026-12-20T08:00:00Z')]
   api.get.mockReset().mockImplementation(async (url) =>
-    url === '/floors' ? { items: [{ code: 'F2' }, { code: 'F3' }] } : { robots: [robot('MED-01', '2026-12-20T08:00:00Z')], humans: [] },
+    url === '/floors' ? { items: floors.map((code) => ({ code })) } : { robots: snapshot, humans: [] },
   )
   messages = []
   close = connectSignalr((type, payload) => messages.push({ type, payload }))
@@ -95,6 +101,41 @@ describe('signalrClient', () => {
     fire('robots.changed')
     await flush()
     expect(of('robots').at(-1).robots.map((r) => r.id)).toEqual(['MED-01'])
+  })
+
+  it('Admin thêm tầng: tự vào nhóm tầng mới rồi tải lại robot, không phải F5; tầng cũ không vào lại', async () => {
+    floors = ['F2', 'F3', 'F4']
+    snapshot = [...snapshot, robot('MED-04', '2026-12-20T08:00:02Z')]
+    fire('map.changed')
+    await flush()
+    expect(joins()).toEqual(['F2', 'F3', 'F4'])
+    expect(of('robots').at(-1).robots.map((r) => r.id)).toEqual(['MED-01', 'MED-04'])
+
+    fire('map.changed') // sửa bản đồ, không thêm tầng: không vào lại, không tải lại robot
+    fire('robots.changed')
+    await flush()
+    expect(joins()).toEqual(['F2', 'F3', 'F4'])
+  })
+
+  it('đăng ký robot ở tầng chưa vào nhóm: vào nhóm trước, tải ảnh chụp sau', async () => {
+    floors = ['F2', 'F3', 'F5']
+    const order = []
+    hub.conn.invoke.mockImplementation(async (_, code) => order.push(code))
+    api.get.mockImplementation(async (url) => {
+      if (url === '/floors') return { items: floors.map((code) => ({ code })) }
+      order.push('snapshot')
+      return { robots: snapshot, humans: [] }
+    })
+    fire('robots.changed')
+    await flush()
+    expect(order).toEqual(['F5', 'snapshot'])
+  })
+
+  it('kết nối lại: vào lại nhóm của mọi tầng, vì hub không nhớ nhóm của kết nối cũ', async () => {
+    hub.reconnecting()
+    hub.reconnected()
+    await flush()
+    expect(joins()).toEqual(['F2', 'F3', 'F2', 'F3'])
   })
 
   it('mất kết nối: báo đúng MỘT lần; có lại thì báo đã kết nối và tải lại toàn bộ dữ liệu', async () => {

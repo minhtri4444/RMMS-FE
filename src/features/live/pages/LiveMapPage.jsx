@@ -5,7 +5,7 @@ import { AlertTriangle, ArrowRight, BatteryCharging, Clock, Cpu } from 'lucide-r
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Resource } from '../../../components/ui/States'
 import { BatteryBar, Chip, RobotStateChips, RobotTag } from '../../../components/ui/Chips'
-import { robotBattery } from '../../../utils/robot'
+import { fleetState, robotBattery } from '../../../utils/robot'
 import { useResource } from '../../../hooks/useResource'
 import { usePolling } from '../../../hooks/usePolling'
 import { selectUser } from '../../auth/authSlice'
@@ -133,24 +133,28 @@ function IncidentCard({ robots }) {
 }
 
 function FleetStrip({ robots }) {
-  const working = robots.filter((r) => ['moving', 'stopped', 'returning'].includes(r.displayState)).length
-  const idle = robots.filter((r) => r.displayState === 'idle').length
-  const charging = robots.filter((r) => r.displayState === 'charging').length
-  const issues = robots.filter((r) => r.incident || !r.isConnected || r.displayState === 'fault').length
+  const fs = fleetState(robots)
+  const issues = robots.filter((r) => r.incident || ['fault', 'offline'].includes(r.displayState)).length
   return (
     <div className="fleet-strip">
       <span className="stat-pill">
         <i style={{ background: 'var(--accent)' }} />
-        Đang chạy <b>{working}</b>
+        Đang chạy <b>{fs.work}</b>
       </span>
       <span className="stat-pill">
         <i style={{ background: 'var(--ok)' }} />
-        Sẵn sàng <b>{idle}</b>
+        Sẵn sàng <b>{fs.idle}</b>
       </span>
       <span className="stat-pill">
         <i style={{ background: 'var(--st-charge)' }} />
-        Đang sạc <b>{charging}</b>
+        Đang sạc <b>{fs.charge}</b>
       </span>
+      {fs.wait > 0 && (
+        <span className="stat-pill">
+          <i style={{ background: 'var(--warn)' }} />
+          Chờ kết nối <b>{fs.wait}</b>
+        </span>
+      )}
       {issues > 0 && (
         <span className="stat-pill crit">
           <i style={{ background: 'var(--crit)' }} />

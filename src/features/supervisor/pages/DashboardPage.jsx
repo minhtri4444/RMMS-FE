@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { AlertTriangle, BatteryLow, CheckCircle2, ChevronRight, Clock, PlayCircle, ShieldCheck } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { BatteryBar, RobotStateChips, RobotTag } from '../../../components/ui/Chips'
-import { robotBattery } from '../../../utils/robot'
+import { fleetState, robotBattery } from '../../../utils/robot'
 import { Kpi } from '../../../components/ui/Kpi'
 import { GoalKpi } from '../../../components/ui/Report'
 import { GOAL } from '../../../constants/goals'
@@ -16,21 +16,7 @@ import { durS, pctS } from '../../../utils/format'
 import { selectClock, selectRobots } from '../../live/liveSlice'
 
 const pad = (h) => String(h).padStart(2, '0')
-const MUTED_JOB = { returning: 'Về trạm', charging: 'Đang sạc', maintenance: 'Bảo trì', suspended: 'Tạm ngưng', fault: 'Báo lỗi' }
-
-function fleetState(robots) {
-  const c = { work: 0, charge: 0, idle: 0, maint: 0, fault: 0, susp: 0 }
-  robots.forEach((r) => {
-    const s = r.displayState
-    if (s === 'moving' || s === 'stopped' || s === 'returning') c.work++
-    else if (s === 'charging') c.charge++
-    else if (s === 'idle' || s === 'waiting') c.idle++
-    else if (s === 'maintenance') c.maint++
-    else if (s === 'fault' || s === 'offline') c.fault++
-    else if (s === 'suspended') c.susp++
-  })
-  return c
-}
+const MUTED_JOB = { returning: 'Về trạm', charging: 'Đang sạc', maintenance: 'Bảo trì', suspended: 'Tạm ngưng', fault: 'Báo lỗi', waiting: 'Chưa nối lần nào' }
 
 function RobotJob({ robot: r, job }) {
   if (job) {
@@ -51,6 +37,7 @@ function FleetBar({ total, fs, attention }) {
     { key: 'work', label: 'Đang chạy', count: fs.work, color: 'var(--st-work)' },
     { key: 'idle', label: 'Sẵn sàng', count: fs.idle, color: 'var(--st-idle)' },
     { key: 'charge', label: 'Đang sạc', count: fs.charge, color: 'var(--st-charge)' },
+    { key: 'wait', label: 'Chờ kết nối', count: fs.wait, color: 'var(--warn)' },
     { key: 'attn', label: 'Cần chú ý', count: attention, color: 'var(--crit)' },
   ]
   return (
@@ -64,7 +51,7 @@ function FleetBar({ total, fs, attention }) {
       </div>
       <div className="fleet-pills">
         {segs
-          .filter((s) => s.count > 0 || s.key !== 'attn')
+          .filter((s) => s.count > 0 || !['wait', 'attn'].includes(s.key))
           .map((s) => (
             <span key={s.key} className={`fleet-pill${s.key === 'attn' && s.count > 0 ? ' crit' : ''}`}>
               <i style={{ background: s.color }} />

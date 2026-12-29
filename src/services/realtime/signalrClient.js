@@ -36,6 +36,7 @@ export function connectSignalr(onMessage) {
   let humans = []
   const pending = new Set()
   const robots = new Map()
+  const asked = new Set() // tầng đã xin vào nhóm trong kết nối hiện tại
 
   const emitRobots = () => !closed && onMessage('robots', { robots: [...robots.values()], humans })
 
@@ -72,9 +73,23 @@ export function connectSignalr(onMessage) {
     emitRobots()
   })
   Object.entries(KEYS).forEach(([event, keys]) => hub.on(event, () => invalidate(keys)))
+
+  // Vào nhóm của mọi tầng được phép xem mà chưa vào; hub từ chối tầng không thuộc quyền (Operator chỉ có tầng của mình)
+  const joinFloors = async () => {
+    const { items } = await api.get('/floors')
+    const codes = items.map((f) => f.code).filter((code) => !asked.has(code))
+    codes.forEach((code) => asked.add(code))
+    const joined = await Promise.allSettled(codes.map((code) => hub.invoke('JoinFloor', code)))
+    return joined.some((r) => r.status === 'fulfilled')
+  }
+
   // người được cử giao tay chỉ có trong ảnh chụp GET /robots (humans), không có trong robot.updated
+  ;['incident.created', 'incident.updated'].forEach((event) => hub.on(event, () => loadSnapshot().catch(() => {})))
+  // Tầng vừa thêm: robot.updated chỉ gửi cho nhóm của tầng, không vào nhóm thì robot tầng đó đứng im cho tới khi tải lại trang.
+  // Tải ảnh chụp sau khi đã vào nhóm, vì robot có thể nối trong lúc chưa nghe.
+  hub.on('map.changed', () => joinFloors().then((joined) => joined && loadSnapshot()).catch(() => {}))
   // robot mới đăng ký hoặc vừa xoá: ảnh chụp mới thêm hoặc bỏ robot đó
-  ;['incident.created', 'incident.updated', 'robots.changed'].forEach((event) => hub.on(event, () => loadSnapshot().catch(() => {})))
+  hub.on('robots.changed', () => joinFloors().catch(() => {}).then(loadSnapshot).catch(() => {}))
   hub.on('toast', ({ data }) => !closed && onMessage('toast', data))
 
   const notifyLost = () => {
@@ -83,11 +98,9 @@ export function connectSignalr(onMessage) {
     onMessage('toast', { message: 'Mất kết nối tới máy chủ, vị trí robot trên màn hình có thể đã cũ', kind: 'crit' })
   }
 
-  // Vào nhóm của mọi tầng được phép xem; hub từ chối tầng không thuộc quyền (Operator chỉ có tầng của mình)
   const join = async () => {
-    const { items } = await api.get('/floors')
-    const joined = await Promise.allSettled(items.map((f) => hub.invoke('JoinFloor', f.code)))
-    if (!joined.some((r) => r.status === 'fulfilled')) throw new Error('Không vào được tầng nào')
+    asked.clear() // kết nối mới thì hub không còn nhớ nhóm cũ
+    if (!(await joinFloors())) throw new Error('Không vào được tầng nào')
     await loadSnapshot()
     if (lost) {
       lost = false
