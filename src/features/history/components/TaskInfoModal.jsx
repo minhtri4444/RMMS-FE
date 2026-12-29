@@ -64,7 +64,7 @@ export function TaskInfoModal({ task: t, onClose }) {
             {t.deadline && (
               <tr>
                 <td className="muted">Hạn giao</td>
-                <td>{t.deadline}</td>
+                <td>{t.deadlineText || t.deadline}</td>
               </tr>
             )}
             {t.userNote && (

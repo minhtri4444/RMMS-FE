@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { fakeApi, fail } from '../../../test/fakeApi'
 import { renderScreen } from '../../../test/renderScreen'
@@ -55,4 +55,53 @@ it('đơn giống hệt vừa tạo: hỏi lại, bấm Vẫn tạo đơn mới 
   expect(await screen.findByText(/YC-2/)).toBeTruthy()
   expect(screen.queryByRole('alert')).toBeNull()
   expect(sent()).toHaveLength(2)
+})
+
+it('gõ giờ đã qua trong hôm nay: nói rõ là ngày mai trước khi tạo', async () => {
+  fakeApi.on('POST', '/requests/preview', (body) => ({ ...preview, deadline: body.deadline || null, deadlineText: body.deadline ? (body.deadline < '23:11' ? `${body.deadline} sáng mai` : body.deadline) : null }))
+  renderScreen(<SingleRequestForm />)
+  await create()
+  const time = screen.getByLabelText(/Hạn giao/)
+  fireEvent.change(time, { target: { value: '08:00' } })
+  expect(await screen.findByText('Hiểu là 08:00 sáng mai')).toBeTruthy()
+  fireEvent.change(time, { target: { value: '23:30' } })
+  expect(screen.queryByText(/Hiểu là/)).toBeNull()
+  await waitFor(() => expect(fakeApi.called('POST', '/requests/preview').at(-1).body.deadline).toBe('23:30'))
+  expect(screen.queryByText(/Hiểu là/)).toBeNull()
+})
+
+it('gõ thừa số 0 thành đơn rất lớn: hỏi lại trước khi tạo, sửa số lượng thì thôi hỏi', async () => {
+  const parts = (n) => Array.from({ length: n }, () => ({ quantity: 10, weightKg: 5 }))
+  fakeApi.on('POST', '/requests/preview', (body) => ({ ...preview, parts: parts(Math.ceil(body.quantity / 10)) })).on('POST', '/requests', made('YC-9'))
+  renderScreen(<SingleRequestForm />)
+  await create()
+  const quantity = screen.getByLabelText(/Số lượng/)
+  fireEvent.change(quantity, { target: { value: '110' } })
+  await userEvent.click(await screen.findByRole('button', { name: 'Tạo 11 nhiệm vụ' }))
+  expect(screen.getByRole('alert').textContent).toMatch('tách thành 11 nhiệm vụ')
+  expect(sent()).toHaveLength(0)
+
+  fireEvent.change(quantity, { target: { value: '100' } })
+  expect(screen.queryByRole('alert')).toBeNull()
+  await userEvent.click(await screen.findByRole('button', { name: 'Tạo 10 nhiệm vụ' }))
+  expect(await screen.findByText(/YC-9/)).toBeTruthy()
+
+  fireEvent.change(quantity, { target: { value: '110' } })
+  await userEvent.click(await screen.findByRole('button', { name: 'Tạo 11 nhiệm vụ' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Vẫn tạo 11 nhiệm vụ' }))
+  await waitFor(() => expect(sent()).toHaveLength(2))
+})
+
+it('mẫu xét nghiệm chỉ chọn được phòng xét nghiệm, đổi lại loại khác thì có đủ các khoa', async () => {
+  const lab = { code: 'F2-LAB', name: 'Phòng xét nghiệm', floor: 'F2', floorName: 'Tầng 2', kind: 'DEPT' }
+  fakeApi.on('GET', '/locations?kind=DEPT', { items: [...departments.items, lab] })
+  renderScreen(<SingleRequestForm />)
+  await create()
+  const names = () => [...screen.getByLabelText('Khoa nhận').options].map((o) => o.textContent)
+  expect(names()).toEqual(['Hồi sức tích cực', 'Phòng xét nghiệm'])
+  await userEvent.selectOptions(screen.getByLabelText('Loại nhiệm vụ'), 'SPECIMEN_TRANSPORT')
+  expect(names()).toEqual(['Phòng xét nghiệm'])
+  await waitFor(() => expect(fakeApi.called('POST', '/requests/preview').at(-1).body.department).toBe('F2-LAB'))
+  await userEvent.selectOptions(screen.getByLabelText('Loại nhiệm vụ'), 'SUPPLY_DELIVERY')
+  expect(names()).toHaveLength(2)
 })

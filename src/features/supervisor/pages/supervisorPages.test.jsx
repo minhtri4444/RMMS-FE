@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { fakeApi } from '../../../test/fakeApi'
 import { renderScreen, USERS } from '../../../test/renderScreen'
 import history from '../../../test/fixtures/plans-history.json'
 import floors from '../../../test/fixtures/floors.json'
+import { dayBack } from '../../../utils/days'
 
 vi.mock('../../../services/api/apiClient', async () => (await import('../../../test/fakeApi')).apiClientMock)
 vi.mock('../../../utils/notify', () => ({ notify: vi.fn(), setNotifyNavigator: vi.fn() }))
@@ -58,6 +60,11 @@ describe('Màn của Supervisor', () => {
     expect(saving.textContent).toMatch('31%Sớm hơn 2 phút 13 giây')
     expect(screen.queryByText(/Tiết kiệm/)).toBeNull()
     expect(screen.getByText(/Quãng đường của các lô 248 m, xếp tuần tự 175 m/)).toBeTruthy()
+
+    // xem riêng hôm nay của một tầng
+    await userEvent.click(screen.getByRole('button', { name: 'Hôm nay' }))
+    await userEvent.click(within(screen.getByRole('group', { name: 'Tầng' })).getByRole('button', { name: 'F3' }))
+    await waitFor(() => expect(fakeApi.calls.at(-1).url).toBe(`/reports/operations?from=${dayBack(0)}&to=${dayBack(0)}&floor=F3`))
   })
 
   it('Hiệu suất robot: đơn người giao tay ghi riêng, không cộng vào phần robot giao', async () => {
@@ -73,19 +80,35 @@ describe('Màn của Supervisor', () => {
     expect(kpi('Hoàn thành')).toMatch('2 robot giao · 1 người giao tay · 1 lỗi')
   })
 
+  const overview = {
+    kpi: { total: 0, done: 0, failed: 0, run: 0, queue: 0, dlN: 0, lateN: 0, ontime: null },
+    incidents: [],
+    incidentsToday: 0,
+    overdue: [],
+    lowBat: 20,
+    series: [{ key: 'MEDICINE_DELIVERY', name: 'Giao thuốc', color: 'var(--accent)' }],
+    byHour: [{ h: 8, v: [0] }],
+    nowHour: 8,
+    jobs: {},
+  }
+
+  it('Tổng quan: đúng hạn dưới mục tiêu hoặc có đơn thất bại thì không nói "vận hành ổn định"', async () => {
+    fakeApi.on('GET', '/dashboard/overview', { ...overview, kpi: { ...overview.kpi, total: 8, done: 7, failed: 1, dlN: 7, lateN: 2, ontime: 5 / 7 } })
+    const first = show(<DashboardPage />)
+    expect(await screen.findByText('Đúng hạn 71%, dưới mục tiêu 90%')).toBeTruthy()
+    expect(screen.getByText('· 2 trong 7 đơn có hạn giao trễ')).toBeTruthy()
+    expect(screen.getByText('1 đơn hôm nay giao không thành công')).toBeTruthy()
+    expect(screen.queryByText(/vận hành ổn định/)).toBeNull()
+    first.unmount()
+
+    fakeApi.on('GET', '/dashboard/overview', { ...overview, kpi: { ...overview.kpi, total: 7, done: 7, dlN: 7, lateN: 0, ontime: 1 } })
+    show(<DashboardPage />)
+    expect(await screen.findByText(/vận hành ổn định/)).toBeTruthy()
+  })
+
   it('Tổng quan: robot vừa đăng ký, chưa nối lần nào thì đếm là chờ kết nối', async () => {
     const robot = (id, displayState) => ({ id, displayState, typeName: 'Xe thuốc', floor: 'F4', color: 'var(--r-med)', stateLabel: '', stateTone: 'muted', isConnected: displayState === 'idle', battery: 100 })
-    fakeApi.on('GET', '/dashboard/overview', {
-      kpi: { total: 0, done: 0, failed: 0, run: 0, queue: 0, dlN: 0, lateN: 0, ontime: null },
-      incidents: [],
-      incidentsToday: 0,
-      overdue: [],
-      lowBat: 20,
-      series: [{ key: 'MEDICINE_DELIVERY', name: 'Giao thuốc', color: 'var(--accent)' }],
-      byHour: [{ h: 8, v: [0] }],
-      nowHour: 8,
-      jobs: {},
-    })
+    fakeApi.on('GET', '/dashboard/overview', overview)
     show(<DashboardPage />, { robots: [robot('MED-01', 'idle'), robot('MED-04', 'waiting'), robot('SUP-04', 'waiting')] })
     const bar = (await screen.findByText('Chờ kết nối')).parentElement
     expect(bar.textContent).toMatch(/Chờ kết nối\D*2/)

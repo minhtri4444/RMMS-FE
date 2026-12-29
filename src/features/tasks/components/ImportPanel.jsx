@@ -123,7 +123,7 @@ function DraftTable({ draft, onDiscard, onCommit, busy }) {
                   </div>
                   <div className="muted" style={{ fontSize: 12 }}>
                     <span className="mono">{r.itemCode}</span>
-                    {r.deadline ? ` · hạn ${r.deadline}` : ''}
+                    {r.deadline ? ` · hạn ${r.deadlineText || r.deadline}` : ''}
                   </div>
                 </td>
                 <td className="nw">{PRIORITY_LABEL[r.priority] ? <PriorityChip priority={r.priority} /> : r.priority}</td>

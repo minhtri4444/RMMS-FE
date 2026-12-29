@@ -19,7 +19,7 @@ export function TripsPage() {
               {data.active.length ? data.active.map((t) => <TripCard key={t.id} trip={t} lowBattery={data.lowBattery} />) : <div className="empty">Không có chuyến nào đang chạy.</div>}
             </div>
             <div className="card tbl-wrap">
-              <h2>Chuyến đã kết thúc ({data.finished.length})</h2>
+              <h2>Chuyến đã kết thúc gần đây ({data.finished.length})</h2>
               <table>
                 <thead>
                   <tr>
@@ -38,8 +38,8 @@ export function TripsPage() {
                       <td className="mono">{t.id}</td>
                       <td>{t.robotId}</td>
                       <td>{t.kindName}</td>
-                      <td className="num">{t.start || '—'}</td>
-                      <td className="num">{t.end || '—'}</td>
+                      <td className="num nw">{t.start || '—'}</td>
+                      <td className="num nw">{t.end || '—'}</td>
                       <td className="num">{t.stops || '—'}</td>
                       <td>{t.status === 'COMPLETED' ? <Chip tone="ok">Hoàn thành</Chip> : <Chip tone="crit">Dừng do sự cố</Chip>}</td>
                     </tr>

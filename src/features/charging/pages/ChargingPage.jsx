@@ -11,6 +11,7 @@ import { useResource } from '../../../hooks/useResource'
 import { SCREENS } from '../../../constants/navigation'
 import { ROLES } from '../../../constants/roles'
 import { LOCATION_KIND } from '../../../constants/locations'
+import { BATTERY } from '../../../constants/battery'
 import { selectRole } from '../../auth/authSlice'
 import { selectRobots } from '../../live/liveSlice'
 
@@ -21,7 +22,7 @@ const durS = (s) => {
   const m = Math.floor((s % 3600) / 60)
   return h ? `${h}g ${m}p` : m ? `${m} phút` : `${s} s`
 }
-const etaTo90 = (r) => Math.max(0, (90 - r.battery) / 0.05)
+const secondsToFull = (r) => Math.max(0, (BATTERY.full - r.battery) / BATTERY.chargePerSecond)
 
 export function ChargingPage() {
   const navigate = useNavigate()
@@ -47,16 +48,20 @@ export function ChargingPage() {
           )
         }
       >
-        Trạng thái cổng sạc theo tầng. Khi trạm nhà đầy, robot tự sang trạm khác cùng tầng còn trống và sạc tới 90%.
+        Trạng thái cổng sạc theo tầng. Robot luôn sạc ở trạm nhà của mình và tự sạc tới {BATTERY.full}%. Trạm nhà hết cổng thì robot chờ tới lượt.
       </PageHeader>
       <Resource state={stations}>
         {(data) => {
           const all = data.items
           const name = (code) => all.find((s) => s.code === code)?.name || code
-          const at = (code) => robots.filter((r) => r.displayState === 'charging' && r.station === code)
+          // Lượt sạc còn xếp hàng ở trạm đã hết cổng là đang chờ cổng, ở trạm còn cổng là đang trên đường tới
+          const waiting = all.filter((s) => s.used >= s.ports).flatMap((s) => s.queued.map((q) => q.robot))
+          const isWaiting = (r) => r.waitingForPort || waiting.includes(r.id)
+          const isCharging = (r) => r.displayState === 'charging' && !isWaiting(r)
+          const at = (code) => robots.filter((r) => isCharging(r) && r.station === code)
           const tot = all.reduce((a, s) => a + s.ports, 0)
-          const charging = robots.filter((r) => r.displayState === 'charging')
-          const wait = robots.filter((r) => r.waitingForPort)
+          const charging = robots.filter(isCharging)
+          const wait = robots.filter(isWaiting)
           const full = all.filter((s) => s.ports - at(s.code).length <= 0).length
           const toward = (r) => all.find((s) => s.queued.some((q) => q.robot === r.id))
           const L = all.filter((s) => s.floor === floor)
@@ -64,7 +69,7 @@ export function ChargingPage() {
             <>
               <div className="kpis">
                 <Kpi icon={BatteryCharging} label="Cổng đang dùng" value={`${charging.length} / ${tot}`} sub={`${all.length} trạm · ${floors.length} tầng`} />
-                <Kpi icon={AlertTriangle} label="Trạm đã đầy" value={full} sub={full ? 'robot sẽ chuyển trạm' : 'tất cả còn cổng'} color={full ? 'var(--warn)' : undefined} />
+                <Kpi icon={AlertTriangle} label="Trạm đã đầy" value={full} sub={full ? 'robot tới sau chờ ở trạm nhà' : 'tất cả còn cổng'} color={full ? 'var(--warn)' : undefined} />
                 <Kpi icon={Clock} label="Chờ cổng sạc" value={wait.length} sub={wait.length ? wait.map((r) => r.id).join(', ') : 'không có'} />
                 <Kpi icon={BatteryLow} label={`Pin thấp (< ${lowBat}%)`} value={robots.filter((r) => r.battery < lowBat).length} sub="tự về sạc" />
               </div>
@@ -123,7 +128,7 @@ export function ChargingPage() {
                               <BatteryBar value={robotBattery(r)} threshold={lowBat} showPct />
                             </span>
                             <span className="num muted" style={{ fontSize: 12 }}>
-                              ~{durS(etaTo90(r))}
+                              ~{durS(secondsToFull(r))}
                             </span>
                           </span>
                         </div>
@@ -165,14 +170,14 @@ export function ChargingPage() {
                           <td>{r.floor}</td>
                           <td>{r.homeName || name(r.home)}</td>
                           <td>
-                            {r.displayState === 'charging' && r.station ? (
+                            {isWaiting(r) ? (
+                              <Chip tone="warn" plain>chờ cổng</Chip>
+                            ) : r.displayState === 'charging' && r.station ? (
                               <>
                                 <b>{name(r.station)}</b> {r.station !== r.home && <Chip tone="warn" plain>trạm khác</Chip>}
                               </>
                             ) : to ? (
                               <span className="muted">tới {to.name}</span>
-                            ) : r.waitingForPort ? (
-                              <Chip tone="warn" plain>chờ cổng</Chip>
                             ) : (
                               <span className="muted">—</span>
                             )}

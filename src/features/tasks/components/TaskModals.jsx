@@ -48,6 +48,7 @@ export function EditTaskModal({ task, onClose }) {
         <label className="f">
           Hạn giao
           <input type="time" value={form.deadline} onChange={set('deadline')} />
+          {task.deadlineText && task.deadlineText !== task.deadline && form.deadline === task.deadline && <span className="muted" style={{ fontSize: 12 }}>Hiện là {task.deadlineText}</span>}
         </label>
         <label className="f" style={{ gridColumn: '1/-1' }}>
           Ghi chú

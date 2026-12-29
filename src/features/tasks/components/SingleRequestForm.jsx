@@ -10,6 +10,7 @@ import { createFormKey } from '../../../utils/formKey'
 import { notify } from '../../../utils/notify'
 import { SplitCells } from './SplitCells'
 
+const ASK_ABOVE = 10 // tách ra nhiều nhiệm vụ hơn số này thì hỏi lại, đề phòng gõ thừa số 0
 const EMPTY = { missionType: '', itemCode: '', quantity: '10', department: '', priority: 'NORMAL', deadline: '', note: '' }
 
 export function SingleRequestForm() {
@@ -21,14 +22,16 @@ export function SingleRequestForm() {
   const [preview, setPreview] = useState(null)
   const [created, setCreated] = useState(null)
   const [busy, setBusy] = useState(false)
-  const [duplicate, setDuplicate] = useState(null) // đơn giống hệt vừa tạo: { body, message }
+  const [question, setQuestion] = useState(null) // hỏi lại trước khi tạo (đơn quá lớn, hoặc giống hệt đơn vừa tạo): { body, message, confirm, options }
   const [formKey] = useState(createFormKey)
 
   const types = useMemo(() => (missionTypes ? missionTypes.items.filter((m) => m.mode === 'BATCH' && m.enabled) : []), [missionTypes])
   const missionType = form.missionType || types[0]?.code || ''
   const typeItems = useMemo(() => (items ? items.items.filter((i) => i.missionType === missionType) : []), [items, missionType])
   const item = typeItems.find((i) => i.code === form.itemCode) || typeItems[0]
-  const depts = departments ? departments.items : []
+  // Mẫu xét nghiệm chỉ giao tới phòng xét nghiệm của tầng (mã tận cùng -LAB, cùng luật với backend)
+  const onlyLab = types.find((m) => m.code === missionType)?.pickupKind === 'SPECIMEN'
+  const depts = useMemo(() => (departments ? departments.items : []).filter((d) => !onlyLab || d.code.toUpperCase().endsWith('-LAB')), [departments, onlyLab])
   const department = depts.find((d) => d.code === form.department)?.code || depts[0]?.code || ''
   const floors = [...new Map(depts.map((d) => [d.floor, d.floorName])).entries()]
   const maxQty = items?.maxPerRow ?? 200
@@ -53,16 +56,20 @@ export function SingleRequestForm() {
     }
   }, [run, body])
 
-  const submit = async (confirmDuplicate) => {
+  const submit = async ({ many = false, confirmDuplicate = false } = {}) => {
+    if (parts.length > ASK_ABOVE && !many) {
+      setQuestion({ body, message: `Đơn này tách thành ${parts.length} nhiệm vụ. Kiểm tra lại số lượng trước khi tạo.`, confirm: `Vẫn tạo ${parts.length} nhiệm vụ`, options: { many: true } })
+      return
+    }
     setBusy(true)
     try {
       const res = await run('requests.create', { ...body, key: formKey.of(body), ...(confirmDuplicate && { confirmDuplicate }) }, { silent: true })
       formKey.done()
-      setDuplicate(null)
+      setQuestion(null)
       setCreated({ count: res.tasks.length, code: res.requestCode })
       setForm((f) => ({ ...f, quantity: '10', note: '', deadline: '' }))
     } catch (err) {
-      if (err.code === 'REQUEST_DUPLICATE') setDuplicate({ body, message: err.message })
+      if (err.code === 'REQUEST_DUPLICATE') setQuestion({ body, message: err.message, confirm: 'Vẫn tạo đơn mới', options: { many, confirmDuplicate: true } })
       else notify(err.message, 'crit')
     } finally {
       setBusy(false)
@@ -70,7 +77,9 @@ export function SingleRequestForm() {
   }
 
   const parts = preview?.valid ? preview.parts : []
-  const asking = duplicate?.body === body // sửa form thì thôi hỏi
+  const asking = question?.body === body // sửa form thì thôi hỏi
+  // Giờ đã qua trong hôm nay được hiểu là ngày mai: nói ra trước khi tạo đơn
+  const otherDay = preview?.deadline && preview.deadline === form.deadline && preview.deadlineText !== form.deadline ? preview.deadlineText : null
 
   return (
     <div className="grid g2">
@@ -132,6 +141,7 @@ export function SingleRequestForm() {
           <label className="f">
             Hạn giao (tuỳ chọn)
             <input type="time" value={form.deadline} onChange={set('deadline')} />
+            {otherDay && <span style={{ color: 'var(--warn)', fontSize: 12 }}>Hiểu là {otherDay}</span>}
           </label>
           <label className="f" style={{ gridColumn: '1/-1' }}>
             Ghi chú
@@ -186,20 +196,20 @@ export function SingleRequestForm() {
             <RotateCcw size={14} />
             Làm lại
           </button>
-          <button type="button" className="btn pri" onClick={() => submit(false)} disabled={!parts.length || busy || asking}>
+          <button type="button" className="btn pri" onClick={() => submit()} disabled={!parts.length || busy || asking}>
             <PlusCircle size={15} />
             Tạo {parts.length || ''} nhiệm vụ
           </button>
         </div>
         {asking && (
           <div className="note warn" style={{ marginTop: 12 }} role="alert">
-            <span>{duplicate.message}</span>
+            <span>{question.message}</span>
             <span className="actions">
-              <button type="button" className="btn sm" onClick={() => setDuplicate(null)} disabled={busy}>
+              <button type="button" className="btn sm" onClick={() => setQuestion(null)} disabled={busy}>
                 Thôi
               </button>
-              <button type="button" className="btn sm pri" onClick={() => submit(true)} disabled={busy}>
-                Vẫn tạo đơn mới
+              <button type="button" className="btn sm pri" onClick={() => submit(question.options)} disabled={busy}>
+                {question.confirm}
               </button>
             </span>
           </div>

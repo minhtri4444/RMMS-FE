@@ -4,6 +4,7 @@ import { bad, notFound, conflict, forbidden } from '../errors'
 import { historyTaskDto, taskDto, timelineDto } from '../dto'
 import { invalidate } from '../realtime'
 import { includeNew, replanIfNeeded } from '../draft'
+import { hasToday } from '../days'
 
 const { S } = sim
 const get = (id) => {
@@ -60,7 +61,7 @@ route('GET', '/tasks', ({ query, user }) =>
       return { items: rows.slice((page - 1) * size, page * size).map(taskDto), page, pageSize: size, total: rows.length }
     }
     const pool = S.tasks.filter(
-      (t) => mine(t) && found(t) && (['completed', 'cancelled'].includes(t.status) || t.status === 'failed' || t.requeued || (t.fails && t.fails.length)),
+      (t) => hasToday(query) && mine(t) && found(t) && (['completed', 'cancelled'].includes(t.status) || t.status === 'failed' || t.requeued || (t.fails && t.fails.length)),
     )
     const st = (t) => sim.mst(t)[2]
     const tabs = [

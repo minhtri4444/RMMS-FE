@@ -86,7 +86,7 @@ function TripCard({ trip, index, canEdit, fullByRobot, actions }) {
               <br />
               <span className="muted" style={{ fontSize: 12 }}>
                 Ngăn {k + 1} · {x.note} · {formatKg(x.weightKg)}
-                {x.deadline ? ` · hạn ${x.deadline}` : ''} · dự kiến {x.eta}
+                {x.deadline ? ` · hạn ${x.deadlineText || x.deadline}` : ''} · dự kiến {x.eta}
               </span>
             </span>
             <span className="actions" style={{ gridColumn: 2, marginTop: 4 }}>
@@ -120,6 +120,7 @@ function TripCard({ trip, index, canEdit, fullByRobot, actions }) {
 // Hai bên chở cùng số đơn. Không lấy mét để chấm hơn thua: nhiều robot chạy song song thì tổng mét dài hơn mà vẫn xong sớm hơn.
 function Comparison({ plan }) {
   const isAi = plan.source === 'AI'
+  const edited = plan.adjust > 0
   const gap = finishGap(plan)
   const cell = (win, label, value, base, extra) => (
     <div className={win ? 'win' : ''}>
@@ -139,13 +140,13 @@ function Comparison({ plan }) {
     <div className="card">
       <div className="trip-h" style={{ marginBottom: 10 }}>
         <div>
-          <h2 style={{ margin: 0 }}>{isAi ? 'Kế hoạch AI' : 'Kế hoạch dự phòng'} so với xếp tuần tự</h2>
+          <h2 style={{ margin: 0 }}>{edited ? 'Kế hoạch đã chỉnh tay' : isAi ? 'Kế hoạch AI' : 'Kế hoạch dự phòng'} so với xếp tuần tự</h2>
           <span className="muted" style={{ fontSize: 12.5 }}>
             Cùng {plan.tasksCount} đơn này. Xếp tuần tự: theo thứ tự tạo, đầy robot này mới tới robot kế.
           </span>
         </div>
         <Chip tone={isAi ? 'accent' : 'warn'} plain>
-          {isAi ? 'Tối ưu AI' : 'Dự phòng'}
+          {edited ? `${isAi ? 'AI' : 'Dự phòng'} đề xuất, người đã chỉnh` : isAi ? 'Tối ưu AI' : 'Dự phòng'}
         </Chip>
       </div>
       <div className="cmp">
@@ -187,7 +188,7 @@ function LateTable({ plan, canEdit, actions }) {
                 <td className="mono">{x.id}</td>
                 <td>{x.departmentName}</td>
                 <td>{canEdit ? <PrioritySelect task={x} onChange={actions.setPriority} /> : <PriorityChip priority={x.priority} />}</td>
-                <td className="num">{x.deadline}</td>
+                <td className="num nw">{x.deadlineText || x.deadline}</td>
                 <td className="num">{x.eta}</td>
                 <td>
                   <Chip tone="crit" plain>{x.lateMinutes}'</Chip>

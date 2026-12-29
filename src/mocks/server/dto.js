@@ -354,6 +354,7 @@ export function taskDto(t) {
     floor: t.floor,
     priority: t.priority,
     deadline: t.deadline || null,
+    deadlineText: t.deadline || null, // mô phỏng chỉ có hôm nay
     late: !!sim.isLate(t),
     waitedSeconds: Math.max(0, Math.round(S.simT - t.createdT)),
     score: wait ? { level: sp.lv, deadline: sp.dl, wait: sp.w, requeue: t.requeued ? 15 : 0, total: sp.total } : null,
@@ -432,6 +433,7 @@ export function planDto(p) {
       itemText: sim.tItem(x),
       weightKg: sim.tKg(x),
       deadline: x.deadline || null,
+      deadlineText: x.deadline || null,
       eta: clock(p.pred[id].done),
       due: due(p.pred[id].done, sim.dlSec(x)),
     }
@@ -490,6 +492,7 @@ export function planDto(p) {
         departmentName: sim.locName(x.dest),
         priority: x.priority,
         deadline: x.deadline,
+        deadlineText: x.deadline,
         eta: clock(p.pred[id].done),
         lateMinutes: p.reasons[id].late,
         why: p.reasons[id].why,
@@ -613,6 +616,7 @@ export function historyTaskDto(t) {
     floor: d.floor,
     priority: d.priority,
     deadline: d.deadline,
+    deadlineText: d.deadlineText,
     status: d.status,
     statusLabel: d.statusLabel,
     statusTone: d.statusTone,

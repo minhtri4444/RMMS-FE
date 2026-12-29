@@ -208,6 +208,18 @@ describe('DispatchPage', () => {
     expect(within(later).getByText('Muộn hơn 40 giây').closest('div').className).toBe('')
   })
 
+  it('kế hoạch đã chỉnh tay không còn mang nhãn Tối ưu AI; hạn ngày mai được nói rõ', async () => {
+    const [trip, ...others] = plan.trips
+    const [task, ...rest] = trip.tasks
+    const due = { ...task, deadline: '08:00', deadlineText: '08:00 sáng mai' }
+    fakeApi.on('GET', '/plans/current', { ...plan, adjust: 1, trips: [{ ...trip, tasks: [due, ...rest] }, ...others] })
+    renderScreen(<DispatchPage />, { path: '/dispatch' })
+    const card = (await screen.findByRole('heading', { name: 'Kế hoạch đã chỉnh tay so với xếp tuần tự' })).closest('.card')
+    expect(within(card).getByText('AI đề xuất, người đã chỉnh')).toBeTruthy()
+    expect(screen.queryByText('Tối ưu AI')).toBeNull()
+    expect(screen.getByText(/hạn 08:00 sáng mai · dự kiến/)).toBeTruthy()
+  })
+
   it('Bỏ kế hoạch: gửi lệnh huỷ nháp, nhiệm vụ vẫn ở hàng chờ', async () => {
     let current = plan
     fakeApi

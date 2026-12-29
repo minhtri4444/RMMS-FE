@@ -61,13 +61,15 @@ const initialsOf = (name) => {
   return parts.length >= 2 ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase() : parts[0].slice(0, 2).toUpperCase()
 }
 
-// Số nhắc việc cạnh tên màn hình: file bệnh viện chưa mở, kế hoạch chờ phát lệnh, yêu cầu đặt lại mật khẩu
+// Số nhắc việc cạnh tên màn hình: file bệnh viện chưa mở, kế hoạch chờ phát lệnh, yêu cầu đặt lại mật khẩu, sự cố đang mở
 function useBadges(role) {
   const isOp = role === ROLES.OPERATOR
   const files = useResource('hospitalFiles', undefined, { skip: !isOp }).data
   const plan = useResource('plans.current', undefined, { skip: !isOp }).data
   const resets = useResource('users.resetRequests', undefined, { skip: role !== ROLES.ADMIN }).data
-  const incidents = useSelector(selectRobots).filter((r) => r.incident).length
+  // Sự cố của robot có ngay theo robot trực tiếp; sự cố của hệ thống (AI, broker, lịch) không gắn robot nào nên phải hỏi danh sách
+  const open = useResource('incidents', undefined, { skip: role === ROLES.ADMIN }).data?.stats?.open ?? 0
+  const incidents = Math.max(open, useSelector(selectRobots).filter((r) => r.incident).length)
   const newFiles = files ? files.items.filter((f) => !f.imported).length : 0
   return {
     incidents: incidents ? { text: incidents } : null,

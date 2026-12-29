@@ -132,9 +132,9 @@ function detailDto(i) {
         i.type === 'WRONG_SLOT'
           ? { label: 'Đã giao bù xong', after: null, hint: null }
           : {
-              label: `Đã lấy hết hàng và giao tay xong, robot ${low ? 'về sạc' : 'đi bảo trì'}`,
+              label: `${h.mode === 'route' ? 'Đã làm nốt các điểm còn lại' : 'Đã lấy hết hàng và giao tay xong'}, robot ${low ? 'về sạc' : 'đi bảo trì'}`,
               after: low ? 'CHARGE' : 'MAINTENANCE',
-              hint: `Không xuất kho lần 2. Lấy hết hàng ra khỏi robot rồi robot mới đi${low ? ' sạc' : ' bảo trì'} (B2).`,
+              hint: h.mode === 'route' ? null : `Không xuất kho lần 2. Lấy hết hàng ra khỏi robot rồi robot mới đi${low ? ' sạc' : ' bảo trì'} (B2).`,
             },
     }
   }

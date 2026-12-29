@@ -134,7 +134,7 @@ export function QueuePage() {
                       </td>
                       <td className="num nw">
                         <div>
-                          {t.deadline || '—'} {t.late && <Chip tone="crit" plain>trễ</Chip>}
+                          {t.deadlineText || t.deadline || '—'} {t.late && <Chip tone="crit" plain>trễ</Chip>}
                         </div>
                         {t.status !== 'DELIVERY_FAILED' && (
                           <div className="muted" style={{ fontSize: 12 }}>

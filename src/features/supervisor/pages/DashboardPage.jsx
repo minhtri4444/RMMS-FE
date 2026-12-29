@@ -1,6 +1,6 @@
 import { useSelector } from 'react-redux'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, BatteryLow, CheckCircle2, ChevronRight, Clock, PlayCircle, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, BatteryLow, CheckCircle2, ChevronRight, Clock, PackageX, PlayCircle, ShieldCheck } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { BatteryBar, RobotStateChips, RobotTag } from '../../../components/ui/Chips'
 import { fleetState, robotBattery } from '../../../utils/robot'
@@ -89,7 +89,8 @@ export function DashboardPage() {
           const lowB = robots.filter((r) => r.lowBattery)
           const fs = fleetState(robots)
           const attention = fs.maint + fs.fault + fs.susp
-          const hasAlerts = d.incidents.length || d.overdue.length || lowB.length
+          const belowGoal = T.dlN > 0 && T.ontime < GOAL.ontime
+          const hasAlerts = d.incidents.length || d.overdue.length || lowB.length || T.failed || belowGoal
           return (
             <>
               {hasAlerts ? (
@@ -125,6 +126,33 @@ export function DashboardPage() {
                       </button>
                     </div>
                   )}
+                  {belowGoal && (
+                    <div className="alert-row warn">
+                      <span className="alert-msg">
+                        <Clock size={16} className="alert-ic" aria-hidden="true" />
+                        <span>
+                          <b>Đúng hạn {pctS(T.ontime)}, dưới mục tiêu {pctS(GOAL.ontime)}</b>{' '}
+                          <span className="muted">· {T.lateN} trong {T.dlN} đơn có hạn giao trễ</span>
+                        </span>
+                      </span>
+                      <button type="button" className="btn sm" onClick={() => navigate(SCREENS.opsReport.path)}>
+                        Báo cáo
+                      </button>
+                    </div>
+                  )}
+                  {T.failed > 0 && (
+                    <div className="alert-row warn">
+                      <span className="alert-msg">
+                        <PackageX size={16} className="alert-ic" aria-hidden="true" />
+                        <span>
+                          <b>{T.failed} đơn hôm nay giao không thành công</b>
+                        </span>
+                      </span>
+                      <button type="button" className="btn sm" onClick={() => navigate(SCREENS.taskHistory.path)}>
+                        Lịch sử
+                      </button>
+                    </div>
+                  )}
                   {lowB.length > 0 && (
                     <div className="alert-row warn">
                       <span className="alert-msg">
@@ -143,7 +171,7 @@ export function DashboardPage() {
               ) : (
                 <div className="status-ok-banner">
                   <ShieldCheck size={17} aria-hidden="true" />
-                  <span>Hệ thống vận hành ổn định — không sự cố đang mở, không đơn quá hạn, pin toàn đội trên ngưỡng.</span>
+                  <span>Hệ thống vận hành ổn định: không sự cố đang mở, không đơn quá hạn hay giao không thành công, pin toàn đội trên ngưỡng.</span>
                 </div>
               )}
               <div className="kpis">

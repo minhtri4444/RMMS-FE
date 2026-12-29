@@ -67,7 +67,7 @@ function tripDto(tr) {
     replacesBrokenRobot: tr.kind === 'REASSIGN',
     robot: robotDto(r),
     slots,
-    sensorText: slots ? (pk && pk.done ? 'cảm biến: ' + sim.fkg(sim.loadKg(r)) : 'chưa nạp hàng') : null,
+    sensorText: slots ? (!(pk && pk.done) ? 'chưa nạp hàng' : sim.loadKg(r) > 0 ? `còn hàng, khoảng ${sim.fkg(sim.loadKg(r))}` : 'không còn hàng') : null,
     stops,
   }
 }

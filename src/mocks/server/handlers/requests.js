@@ -33,6 +33,7 @@ function rowDto(r) {
     quantity: r.qty,
     priority: r.pri,
     deadline: r.deadline || null,
+    deadlineText: r.deadline || null,
     note: r.note || '',
     missionType: r.type || null,
     typeName: r.type ? sim.MTYPE[r.type].name : null,
@@ -192,9 +193,15 @@ route('POST', '/hospital-files/:id/import', ({ params }) => {
   return newDraft(f.name, f.rows.map((q, i) => [i + 2, q]), { fileRef: f.id, warn: '' })
 }, { roles: ['OPERATOR'] })
 
-route('GET', '/hospital-files', () => ({
+// Như backend: file có dòng của tầng nào thì tầng đó thấy; không nhận ra khoa nào thì tầng nào cũng thấy
+const forFloor = (f, floor) => {
+  const floors = f.rows.map((q) => sim.loc(q.dest)?.floor).filter(Boolean)
+  return !floor || !floors.length || floors.includes(floor)
+}
+
+route('GET', '/hospital-files', ({ user }) => ({
   items: S.files
-    .filter((f) => f.arrived)
+    .filter((f) => f.arrived && forFloor(f, user.floor))
     .map((f) => ({ id: f.id, fileName: f.name, from: f.from, receivedAt: clock(f.at), rows: f.rows.length, imported: !!f.opened }))
     .reverse(),
 }), { roles: ['OPERATOR'] })

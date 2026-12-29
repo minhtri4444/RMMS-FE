@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CalendarRange, CheckCircle2, Clock, Download, Layers, Timer } from 'lucide-react'
+import { Building2, CalendarRange, CheckCircle2, Clock, Download, Layers, Timer } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Chip } from '../../../components/ui/Chips'
 import { Kpi } from '../../../components/ui/Kpi'
@@ -22,10 +22,13 @@ const minutes = (seconds) => Math.round(seconds / 60)
 
 export function OperationsReportPage() {
   const [n, setN] = useState(7)
-  const state = useResource('supervisor.report', { days: n })
+  const floors = useResource('floors').data?.items || []
+  const [picked, setPicked] = useState('all')
+  const floor = picked !== 'all' && floors.length && !floors.some((f) => f.code === picked) ? 'all' : picked
+  const state = useResource('supervisor.report', { days: n, floor })
   usePolling(state.reload, 4000)
   const run = useCommand()
-  const exportAs = (format) => run('reports.export', { days: n, format }).catch(() => {})
+  const exportAs = (format) => run('reports.export', { days: n, floor, format }).catch(() => {})
 
   return (
     <>
@@ -54,12 +57,28 @@ export function OperationsReportPage() {
           Khoảng thời gian
         </span>
         <div className="seg-tabs" role="group" aria-label="Khoảng thời gian">
-          {[7, 14, 30].map((v) => (
+          {[1, 7, 14, 30].map((v) => (
             <button key={v} type="button" className={n === v ? 'on' : ''} onClick={() => setN(v)}>
-              {v} ngày
+              {v === 1 ? 'Hôm nay' : `${v} ngày`}
             </button>
           ))}
         </div>
+        {/* dữ liệu mẫu của mock không chia theo tầng */}
+        {!USE_MOCK && (
+          <>
+            <span className="sup-tb-lbl">
+              <Building2 size={15} aria-hidden="true" />
+              Tầng
+            </span>
+            <div className="seg-tabs" role="group" aria-label="Tầng">
+              {[['all', 'Tất cả'], ...floors.map((f) => [f.code, f.code])].map(([k, v]) => (
+                <button key={k} type="button" className={floor === k ? 'on' : ''} onClick={() => setPicked(k)}>
+                  {v}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
         {state.data?.sampleDays > 0 && (
           <span className="chip plain" style={{ marginLeft: 'auto' }}>
             {state.data.sampleDays} ngày trước là dữ liệu mẫu
@@ -89,7 +108,7 @@ function Report({ r }) {
   return (
     <>
       <div className="kpis">
-        <Kpi icon={Layers} tone="accent" label="Tổng nhiệm vụ" value={fnum(A.tasks)} sub={`${fnum(A.deliv)} giao hàng · TB ${fnum(A.tasks / n, 1)}/ngày`} />
+        <Kpi icon={Layers} tone="accent" label="Tổng nhiệm vụ" value={fnum(A.tasks)} sub={`${fnum(A.deliv)} giao hàng${n > 1 ? ` · TB ${fnum(A.tasks / n, 1)}/ngày` : ''}`} />
         <GoalKpi icon={CheckCircle2} label="Hoàn thành" value={pctS(A.completion)} sub={`mục tiêu ${pctS(GOAL.done)}`} ratio={A.completion} goal={GOAL.done} />
         <GoalKpi icon={Clock} label="Giao đúng hạn" value={pctS(A.ontime)} sub={`mục tiêu ${pctS(GOAL.ontime)}`} ratio={A.ontime} goal={GOAL.ontime} />
         <Kpi icon={Timer} tone="accent" label="Thời gian giao TB" value={minS(A.avgMin == null ? null : A.avgMin * 60)} sub="từ lúc tạo đến khi giao" />
