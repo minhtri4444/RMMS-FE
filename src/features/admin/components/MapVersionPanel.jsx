@@ -63,6 +63,7 @@ export function MapVersionPanel({ floor, map, admin, deny }) {
   const edges = map?.edges || []
   const locked = edges.filter((e) => e.blocked)
   const [modeLabel, modeTone] = MODE[floor.mode] || MODE.NORMAL
+  const replacing = versions.some((v) => v.status === 'DRAFT') && versions.some((v) => v.status === 'PUBLISHED')
   const sample = buildSampleJson(floor.code)
   const sampleText = JSON.stringify(sample, null, 2)
 
@@ -167,6 +168,13 @@ export function MapVersionPanel({ floor, map, admin, deny }) {
           ))}
         </div>
       )}
+      {replacing && floor.mode !== 'MAINTENANCE' && (
+        <div className="note block" style={{ marginTop: 10 }}>
+          {floor.mode === 'DRAINING'
+            ? 'Đang chờ các chuyến chạy xong. Khi tầng ghi “Đang bảo trì” thì phát hành được bản nháp.'
+            : 'Tầng này đang chạy theo bản đồ cũ. Muốn phát hành bản nháp: bấm “Bảo trì tầng”, chờ các chuyến đang chạy xong rồi bấm “Phát hành”.'}
+        </div>
+      )}
       {versions.length > 0 && (
         <div className="tbl-wrap" style={{ marginTop: 10 }}>
           <table>
@@ -201,7 +209,7 @@ export function MapVersionPanel({ floor, map, admin, deny }) {
                   </td>
                   <td>
                     {v.status === 'DRAFT' && (
-                      <button type="button" className="btn sm pri" onClick={() => act('maps.publish', { floor: floor.code, version: v.version })}>
+                      <button type="button" className="btn sm pri" onClick={() => act('maps.publish', { floor: floor.code, version: v.version, maintenance: floor.mode !== 'NORMAL' })}>
                         Phát hành
                       </button>
                     )}

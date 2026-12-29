@@ -4,6 +4,7 @@ import { route } from '../router'
 import { ApiError, bad, conflict } from '../errors'
 import { itemDto, missionTypeDto, logDto, mqttDto } from '../dto'
 import { invalidate } from '../realtime'
+import { hasToday } from '../days'
 
 const { S, MTYPE, RTYPE, PRI } = sim
 const ADMIN = { roles: ['ADMIN'] }
@@ -197,7 +198,7 @@ function logsOf(query) {
   return S.logs
     .map((l, i) => logDto(l, i))
     .reverse()
-    .filter((l) => (who === 'all' || l.who === who) && (act === 'all' || l.act === act) && (!q || (l.obj + ' ' + l.act + ' ' + l.who).toLowerCase().includes(q)))
+    .filter((l) => hasToday(query) && (who === 'all' || l.who === who) && (act === 'all' || l.act === act) && (!q || (l.obj + ' ' + l.act + ' ' + l.who).toLowerCase().includes(q)))
 }
 
 route('GET', '/logs', ({ query }) => {

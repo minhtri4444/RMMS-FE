@@ -6,6 +6,7 @@ import { Loading } from '../../../components/ui/States'
 import { useResource } from '../../../hooks/useResource'
 import { useCommand } from '../../../hooks/useCommand'
 import { LOCATION_KIND } from '../../../constants/locations'
+import { BATTERY } from '../../../constants/battery'
 import { MtypeModal } from '../components/AdminModals'
 
 const small = { fontSize: 12.5 }
@@ -42,10 +43,8 @@ const Num = ({ label, value, onChange, ...rest }) => (
 )
 
 function AssumptionCard({ config, types, robotTypes, items }) {
-  const drain = 0.012 * 60
-  const chg = 0.05 * 60
-  const runMin = Math.round(100 / drain)
-  const chgMin = Math.round((90 - config.lowBat) / chg)
+  const range = Math.floor(10 / BATTERY.drainPerMeter) * 10
+  const chargeSeconds = Math.round((BATTERY.full - config.lowBat) / BATTERY.chargePerSecond)
   const ex = items.find((i) => i.code === 'TH-NACL') || items[0]
   const exQ = ex ? ex.capPerSlot * 2 + Math.max(1, Math.floor(ex.capPerSlot / 2)) : 0
   const exP = ex ? splitQty(exQ, ex.capPerSlot) : []
@@ -164,7 +163,8 @@ function AssumptionCard({ config, types, robotTypes, items }) {
             <b>Xác nhận giao hàng:</b> cảm biến báo ngăn trống hoàn toàn mới ghi Hoàn thành; nút “Đã lấy hàng” giúp đi ngay, quên bấm tự đi sau 15 giây.
           </li>
           <li>
-            <b>Pin:</b> hao {drain.toFixed(2).replace('.', ',')}%/phút (~{runMin} phút từ 100%), sạc {chg}%/phút ({config.lowBat}% → 90% mất ~{chgMin} phút).
+            <b>Pin:</b> hao {String(BATTERY.drainPerMeter).replace('.', ',')}% mỗi mét (đầy pin đi được khoảng {range} m), sạc {BATTERY.chargePerSecond}% mỗi giây (
+            {config.lowBat}% → {BATTERY.full}% mất khoảng {chargeSeconds} giây). Bản mô phỏng sạc nhanh hơn robot thật để dễ theo dõi.
           </li>
         </ul>
       </div>
@@ -246,8 +246,7 @@ function ConfigBody({ config: c, types, robotTypes, items, floors, locations }) 
         <table>
           <thead>
             <tr>
-              <th>Mã</th>
-              <th>Tên</th>
+              <th>Loại nhiệm vụ</th>
               <th>Robot</th>
               <th>Điểm lấy hàng</th>
               <th>Cách nhận</th>
@@ -260,12 +259,12 @@ function ConfigBody({ config: c, types, robotTypes, items, floors, locations }) 
           <tbody>
             {types.map((m) => (
               <tr key={m.code} className={m.enabled ? '' : 'off'}>
-                <td className="mono">{m.code}</td>
-                <td>
+                <td style={{ minWidth: 170 }}>
                   <b>{m.name}</b>
+                  <div className="mono muted" style={{ fontSize: 11.5 }}>{m.code}</div>
                   <div className="muted" style={{ fontSize: 12 }}>{m.description || ''}</div>
                 </td>
-                <td>
+                <td className="rt-wrap">
                   <RobotTag color={(robotTypes.find((t) => t.code === m.robotType) || {}).color} label={(robotTypes.find((t) => t.code === m.robotType) || {}).name || m.robotType} />
                 </td>
                 <td style={small}>
@@ -291,7 +290,7 @@ function ConfigBody({ config: c, types, robotTypes, items, floors, locations }) 
                 </td>
                 <td className="num">{m.today}</td>
                 <td>
-                  <div className="t-act">
+                  <div className="t-act" style={{ flexWrap: 'wrap' }}>
                     <button type="button" className="btn sm" onClick={() => setEdit(m.code)}>
                       Sửa
                     </button>

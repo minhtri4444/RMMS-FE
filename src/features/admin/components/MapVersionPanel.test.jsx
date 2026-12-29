@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { fakeApi, fail } from '../../../test/fakeApi'
 import { renderScreen } from '../../../test/renderScreen'
@@ -23,8 +23,8 @@ const onlyPublished = { items: versions.items.filter((v) => v.status === 'PUBLIS
 
 // Admin → Tầng & bản đồ → "Bản đồ dẫn đường": tải file JSON lên thành bản nháp, rồi phát hành.
 // Phản hồi lấy từ backend thật: file hỏng → 400; bản nháp dời Phòng thuốc → phát hành bị chặn 409.
-const show = ({ admin = true, deny = vi.fn() } = {}) => {
-  renderScreen(<MapVersionPanel floor={floor} map={map} admin={admin} deny={deny} />, { user: ADMIN, path: '/admin/floors' })
+const show = ({ admin = true, deny = vi.fn(), mode = 'NORMAL' } = {}) => {
+  renderScreen(<MapVersionPanel floor={{ ...floor, mode }} map={map} admin={admin} deny={deny} />, { user: ADMIN, path: '/admin/floors' })
   return deny
 }
 const upload = (name, text) => userEvent.upload(document.getElementById('navIn-F2'), new File([text], name, { type: 'application/json' }))
@@ -81,6 +81,28 @@ describe('MapVersionPanel', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Phát hành' }))
     await waitFor(() => expect(notify).toHaveBeenCalledWith('Đã phát hành bản đồ F2 bản 2'))
     await waitFor(() => expect(fakeApi.called('GET', '/floors/F2/map-versions').length).toBeGreaterThan(1))
+  })
+
+  it('tầng đang chạy: nói trước phải bảo trì, bấm Phát hành thì hiện đúng lý do backend trả về', async () => {
+    const reason = 'Tầng đang có 1 chuyến chạy nên chưa phát hành được. Bấm “Bảo trì tầng”, chờ các chuyến này xong rồi phát hành.'
+    fakeApi.on('GET', '/floors/F2/map-versions', versions).on('POST', '/floors/F2/map-versions/2/publish', fail('MAP_NEEDS_MAINTENANCE', reason, 409))
+    show()
+    expect(await screen.findByText(/Muốn phát hành bản nháp: bấm “Bảo trì tầng”/)).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Phát hành' }))
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(reason, 'crit'))
+    expect(screen.getByText('Đang dùng')).toBeTruthy()
+  })
+
+  it('đang chờ chuyến cuối: báo chưa phát hành được; đã bảo trì thì hết nhắc và phát hành xong nhắc tắt bảo trì', async () => {
+    fakeApi.on('GET', '/floors/F2/map-versions', versions).on('POST', '/floors/F2/map-versions/2/publish', { version: 2 })
+    fakeApi.on('GET', '/floors', floors).on('GET', '/floors/F2/map', map)
+    show({ mode: 'DRAINING' })
+    expect(await screen.findByText(/Đang chờ các chuyến chạy xong/)).toBeTruthy()
+    cleanup()
+    show({ mode: 'MAINTENANCE' })
+    await userEvent.click(await screen.findByRole('button', { name: 'Phát hành' }))
+    await waitFor(() => expect(notify).toHaveBeenCalledWith('Đã phát hành bản đồ F2 bản 2. Tầng còn đang bảo trì, bấm “Tắt bảo trì” để chạy lại'))
+    expect(screen.queryByText(/Muốn phát hành bản nháp|Đang chờ các chuyến/)).toBeNull()
   })
 
   it('không phải Admin: bấm bảo trì tầng bị chặn ngay, không gọi máy chủ', async () => {

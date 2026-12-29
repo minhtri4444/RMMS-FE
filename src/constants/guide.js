@@ -82,7 +82,7 @@ export const TIPS = {
     'Loại robot chỉnh ở màn Robot; danh mục mặt hàng chỉnh ở màn Danh mục hàng.',
   ],
   charging: [
-    'Robot sạc tới khoảng 90–95% thì nhận việc lại. Bản mô phỏng sạc nhanh hơn thật để dễ theo dõi.',
+    'Robot tự sạc tới 95% rồi nhận việc lại; bấm Gửi đi sạc thì sạc tới 100%. Bản mô phỏng sạc nhanh hơn thật để dễ theo dõi.',
     'Robot dưới ngưỡng pin thấp sẽ không nhận chuyến mới và tự về trạm sạc.',
   ],
   schedules: ['Tới giờ chạy mà robot bận hoặc pin thấp, hệ thống chờ tối đa theo cấu hình trước khi báo Operator.'],

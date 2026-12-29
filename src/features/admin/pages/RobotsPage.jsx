@@ -204,6 +204,7 @@ export function RobotsPage() {
       {(modal?.k === 'robot' || modal?.k === 'robotEdit') && (
         <RobotModal
           robot={modal.robot}
+          robots={robots}
           fresh={!modal.robot || (admin?.fresh || []).includes(modal.robot.id)}
           taken={new Set([...robots.map((r) => r.id), ...retired.map((x) => x.id)])}
           floors={floors}

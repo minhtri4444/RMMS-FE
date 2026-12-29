@@ -41,7 +41,8 @@ route('GET', '/locations', ({ query, user }) =>
 )
 
 route('GET', '/items', ({ query }) => ({
-  items: S.items.filter((i) => !i.off && (!query.missionType || i.type === query.missionType)).map(itemDto),
+  // như backend: không ghi active thì chỉ trả mặt hàng đang dùng
+  items: S.items.filter((i) => !!i.off === (String(query.active) === 'false') && (!query.missionType || i.type === query.missionType)).map(itemDto),
   maxPerRow: sim.QMAX,
   templateVersion: sim.TPL_VER,
 }))

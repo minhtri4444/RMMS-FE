@@ -131,8 +131,8 @@ export function UsersPage() {
                   <tbody>
                     {list.map((u) => (
                       <tr key={u.id}>
-                        <td className="nw">
-                          <b>{u.fullName}</b> {u.isMe && <Chip tone="accent" plain>bạn</Chip>}{' '}
+                        <td>
+                          <b className="nw">{u.fullName}</b> {u.isMe && <Chip tone="accent" plain>bạn</Chip>}{' '}
                           {u.fixed && <Chip plain title="Tài khoản Administrator mặc định">cố định</Chip>}
                           <div className="mono muted" style={{ fontSize: 12 }}>{u.username}</div>
                         </td>

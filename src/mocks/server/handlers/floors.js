@@ -213,6 +213,15 @@ route('POST', '/floors/:code/map-versions/:version/publish', ({ params }) => {
   })
   if (moved.length)
     throw conflict('MAP_WORLD_MISMATCH', `Bản đồ mới dời ${moved.join(', ')} khỏi chỗ cũ, robot Webots sẽ đi lệch. Giữ nguyên toạ độ các điểm đã có rồi tải lại.`, { references: moved })
+  // Tầng đã có bản đồ: chỉ đổi đường đi khi đang bảo trì và không còn chuyến chạy
+  if (nav.versions.some((x) => x.status === 'PUBLISHED')) {
+    const n = activeTrips(f.code)
+    if (nav.mode === 'NORMAL')
+      throw conflict('MAP_NEEDS_MAINTENANCE', n
+        ? `Tầng đang có ${n} chuyến chạy nên chưa phát hành được. Bấm “Bảo trì tầng”, chờ các chuyến này xong rồi phát hành.`
+        : 'Tầng đang nhận chuyến mới nên chưa phát hành được. Bấm “Bảo trì tầng” rồi phát hành lại.')
+    if (n) throw conflict('MAP_NEEDS_MAINTENANCE', `Còn ${n} chuyến đang chạy trên tầng. Chờ các chuyến này xong rồi phát hành.`)
+  }
   nav.versions.forEach((x) => {
     if (x.status === 'PUBLISHED') x.status = 'ARCHIVED'
   })

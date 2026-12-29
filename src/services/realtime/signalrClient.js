@@ -8,7 +8,7 @@ const INVALIDATE_MS = 300
 // Sự kiện của hub /hubs/ops → nhóm dữ liệu cần tải lại (cùng tên với tags trong các file *Resources.js)
 const KEYS = {
   'task.updated': ['tasks', 'schedules'],
-  'trip.updated': ['trips', 'tasks', 'plans', 'schedules'],
+  'trip.updated': ['trips', 'tasks', 'plans', 'schedules', 'floors'], // floors: chuyến cuối xong thì tầng chuyển sang đang bảo trì
   'incident.created': ['incidents'],
   'incident.updated': ['incidents'],
   'plan.drafted': ['plan'],

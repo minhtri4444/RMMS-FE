@@ -26,7 +26,7 @@ defineCommand('floors.delete', { run: ({ code }) => adminService.deleteFloor(cod
 defineCommand('maps.upload', { run: ({ floor, file }) => adminService.uploadMap(floor, file), invalidates: refresh })
 defineCommand('maps.publish', {
   run: ({ floor, version }) => adminService.publishMap(floor, version),
-  success: (_r, a) => `Đã phát hành bản đồ ${a.floor} bản ${a.version}`,
+  success: (_r, a) => `Đã phát hành bản đồ ${a.floor} bản ${a.version}${a.maintenance ? '. Tầng còn đang bảo trì, bấm “Tắt bảo trì” để chạy lại' : ''}`,
   invalidates: refresh,
 })
 defineCommand('maps.edge', {

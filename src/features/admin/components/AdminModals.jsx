@@ -276,7 +276,7 @@ function nextRobotId(type, taken) {
 }
 
 // robotModal() của engine. Robot đã có lịch sử (không nằm trong fresh) thì không đổi loại và tầng (BR-29).
-export function RobotModal({ robot, fresh = true, taken, floors, types, locations, onClose }) {
+export function RobotModal({ robot, robots = [], fresh = true, taken, floors, types, locations, onClose }) {
   const run = useCommand()
   const edit = !!robot
   const [form, setForm] = useState(() => {
@@ -290,6 +290,8 @@ export function RobotModal({ robot, fresh = true, taken, floors, types, location
   const T = types.find((t) => t.code === form.type) || {}
   const homes = homesFor(form.type, T.homeKind, form.floor, locations)
   const home = homes.some((h) => h.code === form.home) ? form.home : homes[0]?.code || ''
+  const station = homes.find((h) => h.code === home)
+  const sharing = robots.filter((r) => r.home === home && r.id !== robot?.id).map((r) => r.id)
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
   const setType = (e) => {
     const type = e.target.value
@@ -369,13 +371,19 @@ export function RobotModal({ robot, fresh = true, taken, floors, types, location
           Robot đã có lịch sử vận hành nên không đổi loại và tầng (BR-29). Cần chuyển tầng thì xoá rồi đăng ký lại.
         </p>
       )}
+      {station?.ports != null && sharing.length >= station.ports && (
+        <div className="note warn" role="status">
+          {station.name} chỉ có {station.ports} cổng và đã là nhà của {sharing.join(', ')}. Thêm robot này thì sẽ có lúc robot phải chờ cổng sạc. Nên chọn trạm khác hoặc
+          tăng số cổng ở màn Vị trí &amp; điểm dừng.
+        </div>
+      )}
       {!homes.length && (
         <div className="note warn">
           Tầng này chưa có điểm “{T.homeLabel}” ({LOCATION_KIND[T.homeKind]}). Thêm điểm đó ở màn Vị trí &amp; điểm dừng trước.
         </div>
       )}
       <p className="muted" style={hint}>
-        Số ngăn lấy theo loại robot, sửa ở màn Loại nhiệm vụ &amp; luật.{edit ? '' : ' Robot mới gửi trạng thái đầu tiên thì chuyển sang Sẵn sàng.'}
+        Số ngăn lấy theo loại robot, sửa ở bảng “Loại robot” của màn này.{edit ? '' : ' Robot mới gửi trạng thái đầu tiên thì chuyển sang Sẵn sàng.'}
       </p>
       <ModalFooter error={error} onClose={onClose} onSubmit={submit} submitLabel={edit ? 'Lưu' : 'Đăng ký'} busy={busy} disabled={!homes.length} />
     </Modal>
@@ -463,10 +471,21 @@ export function RtypeModal({ type: t, onClose }) {
   )
 }
 
-// itemModal() của engine
-export function ItemModal({ item: i, missionType: m, robotType: rt, onClose }) {
+// itemModal() của engine; không có item là thêm mới (mã và loại nhiệm vụ chỉ nhập được lúc thêm)
+export function ItemModal({ item: i, types, robotTypes, onClose }) {
   const run = useCommand()
-  const [form, setForm] = useState({ name: i.name, unit: i.unit, kg: String(i.kg), cap: String(i.capPerSlot), pack: i.pack || '', lim: i.limitedBy || '' })
+  const [form, setForm] = useState({
+    code: i?.code ?? '',
+    type: i?.missionType ?? types.find((t) => t.enabled)?.code ?? '',
+    name: i?.name ?? '',
+    unit: i?.unit ?? '',
+    kg: i ? String(i.kg) : '',
+    cap: i ? String(i.capPerSlot) : '',
+    pack: i?.pack || '',
+    lim: i?.limitedBy || '',
+  })
+  const m = types.find((t) => t.code === form.type)
+  const rt = robotTypes.find((t) => t.code === m?.robotType)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
@@ -476,8 +495,9 @@ export function ItemModal({ item: i, missionType: m, robotType: rt, onClose }) {
     setBusy(true)
     setError('')
     try {
-      await run('items.update', {
-        code: i.code,
+      await run(i ? 'items.update' : 'items.create', {
+        code: i ? i.code : form.code.trim().toUpperCase(),
+        ...(i ? {} : { missionType: form.type }),
         name: form.name.trim(),
         unit: form.unit.trim(),
         kg: num(form.kg),
@@ -493,11 +513,30 @@ export function ItemModal({ item: i, missionType: m, robotType: rt, onClose }) {
   }
 
   return (
-    <Modal title="Sửa mặt hàng" onClose={onClose}>
+    <Modal title={i ? 'Sửa mặt hàng' : 'Thêm mặt hàng'} onClose={onClose}>
       <p className="muted" style={{ margin: '-8px 0 0', fontSize: 12.5 }}>
-        <span className="mono">{i.code}</span> · {m?.name} · {rt?.name}: ngăn {rt?.slotSize || ''}, tối đa {rt?.slotKg} kg mỗi ngăn.
+        {i && <><span className="mono">{i.code}</span> · {m?.name} · </>}
+        {rt?.name}: ngăn {rt?.slotSize || ''}, tối đa {rt?.slotKg} kg mỗi ngăn.
       </p>
       <div className="form">
+        {!i && (
+          <>
+            <label className="f">
+              Mã mặt hàng
+              <input value={form.code} onChange={set('code')} maxLength={20} placeholder="VD: TH-IBU" style={{ textTransform: 'uppercase' }} />
+            </label>
+            <label className="f">
+              Loại nhiệm vụ
+              <select value={form.type} onChange={set('type')}>
+                {types.map((t) => (
+                  <option key={t.code} value={t.code}>
+                    {t.name}{t.enabled ? '' : ' (đang tắt)'}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
         <label className="f">
           Tên mặt hàng
           <input value={form.name} onChange={set('name')} maxLength={50} />
@@ -524,9 +563,10 @@ export function ItemModal({ item: i, missionType: m, robotType: rt, onClose }) {
         </label>
       </div>
       <p className="muted" style={hint}>
-        Tối đa mỗi ngăn × khối lượng một đơn vị phải ≤ {rt?.slotKg} kg. Đổi sức chứa chỉ áp dụng cho các dòng nhập sau; đơn đã tạo giữ nguyên.
+        Tối đa mỗi ngăn × khối lượng một đơn vị phải ≤ {rt?.slotKg} kg.{' '}
+        {i ? 'Đổi sức chứa chỉ áp dụng cho các dòng nhập sau; đơn đã tạo giữ nguyên.' : 'Mã và loại nhiệm vụ không đổi được sau khi thêm.'}
       </p>
-      <ModalFooter error={error} onClose={onClose} onSubmit={submit} submitLabel="Lưu" busy={busy} />
+      <ModalFooter error={error} onClose={onClose} onSubmit={submit} submitLabel={i ? 'Lưu' : 'Thêm mặt hàng'} busy={busy} />
     </Modal>
   )
 }

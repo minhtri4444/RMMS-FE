@@ -1,29 +1,42 @@
 import { useState } from 'react'
-import { FileSpreadsheet, Package } from 'lucide-react'
+import { FileSpreadsheet, Package, PlusCircle } from 'lucide-react'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Kpi } from '../../../components/ui/Kpi'
 import { Loading } from '../../../components/ui/States'
+import { Chip } from '../../../components/ui/Chips'
+import { useCommand } from '../../../hooks/useCommand'
 import { useResource } from '../../../hooks/useResource'
 import { formatKg } from '../../../utils/format'
 import { ItemModal } from '../components/AdminModals'
 
 export function ItemsPage() {
+  const run = useCommand()
   const data = useResource('items').data
+  const off = (useResource('items.off').data?.items || []).map((i) => ({ ...i, off: true }))
   const types = (useResource('missionTypes').data?.items || []).filter((m) => m.mode === 'BATCH')
   const robotTypes = useResource('robotTypes').data?.items || []
-  const [edit, setEdit] = useState(null)
+  const [modal, setModal] = useState(null) // 'new' hoặc mã mặt hàng đang sửa
   if (!data) return <Loading />
   const items = data.items
+  // hai danh sách tải riêng: vừa bật hoặc tắt xong, một mặt hàng có thể nằm trong cả hai trong chốc lát
+  const all = [...items, ...off.filter((o) => !items.some((i) => i.code === o.code))]
   const rtOf = (m) => robotTypes.find((t) => t.code === m.robotType) || {}
-  const editing = edit && items.find((i) => i.code === edit)
-  const editType = editing && types.find((m) => m.code === editing.missionType)
+  const editing = all.find((i) => i.code === modal)
   return (
     <>
-      <PageHeader screen="items">
+      <PageHeader
+        screen="items"
+        actions={
+          <button type="button" className="btn pri" disabled={!types.length} onClick={() => setModal('new')}>
+            <PlusCircle size={15} />
+            Thêm mặt hàng
+          </button>
+        }
+      >
         Danh mục hàng hoá được phép vận chuyển và sức chứa tối đa cho mỗi ngăn robot.
       </PageHeader>
       <div className="kpis">
-        <Kpi icon={Package} label="Tổng mặt hàng" value={items.length} sub={types.map((m) => m.name + ': ' + items.filter((i) => i.missionType === m.code).length).join(' · ')} />
+        <Kpi icon={Package} label="Mặt hàng đang dùng" value={items.length} sub={types.map((m) => m.name + ': ' + items.filter((i) => i.missionType === m.code).length).join(' · ') + (off.length ? ` · ${off.length} đang tắt` : '')} />
         <Kpi icon={FileSpreadsheet} label="File mẫu Excel" value={data.templateVersion} sub="tự cập nhật khi đổi danh mục" />
       </div>
       <div className="card tbl-wrap">
@@ -53,19 +66,24 @@ export function ItemsPage() {
                     </span>
                   </td>
                 </tr>
-                {items.filter((i) => i.missionType === m.code).map((i) => (
-                  <tr key={i.code}>
+                {all.filter((i) => i.missionType === m.code).map((i) => (
+                  <tr key={i.code} className={i.off ? 'off' : ''}>
                     <td className="mono nw">{i.code}</td>
-                    <td><b>{i.name}</b></td>
+                    <td><b>{i.name}</b>{i.off && <> <Chip plain>Đang tắt</Chip></>}</td>
                     <td className="muted" style={{ fontSize: 12.5 }}>{i.pack}</td>
                     <td className="num nw">{formatKg(i.kg)} / {i.unit}</td>
                     <td className="num nw"><b>{i.capPerSlot}</b> {i.unit}</td>
                     <td className="num nw">{formatKg(i.fullSlotKg)} <span className="muted">· {i.slotLoadPct}%</span></td>
                     <td className="muted" style={{ fontSize: 12.5 }}>{i.limitedBy}</td>
-                    <td style={{ textAlign: 'right' }}>
-                      <button type="button" className="btn sm" onClick={() => setEdit(i.code)}>
-                        Sửa
-                      </button>
+                    <td>
+                      <div className="t-act">
+                        <button type="button" className="btn sm" onClick={() => setModal(i.code)}>
+                          Sửa
+                        </button>
+                        <button type="button" className="btn sm" onClick={() => run('items.toggle', { code: i.code, active: !!i.off }).catch(() => {})}>
+                          {i.off ? 'Bật' : 'Tắt'}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -74,7 +92,7 @@ export function ItemsPage() {
           })}
         </table>
       </div>
-      {editing && <ItemModal item={editing} missionType={editType} robotType={editType && rtOf(editType)} onClose={() => setEdit(null)} />}
+      {(editing || modal === 'new') && <ItemModal item={editing} types={types} robotTypes={robotTypes} onClose={() => setModal(null)} />}
     </>
   )
 }

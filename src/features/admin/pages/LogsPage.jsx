@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSelector } from 'react-redux'
 import { Download } from 'lucide-react'
+import { DayFilter } from '../../../components/ui/DayFilter'
 import { PageHeader } from '../../../components/ui/PageHeader'
 import { Pager } from '../../../components/ui/Pager'
 import { Loading } from '../../../components/ui/States'
@@ -8,6 +9,7 @@ import { useResource } from '../../../hooks/useResource'
 import { useCommand } from '../../../hooks/useCommand'
 import { usePolling } from '../../../hooks/usePolling'
 import { ROLES } from '../../../constants/roles'
+import { rangeOfPick } from '../../../utils/days'
 import { selectRole } from '../../auth/authSlice'
 
 const PAGE_SIZE = 50
@@ -18,6 +20,7 @@ export function LogsPage() {
   const role = useSelector(selectRole)
   const [who, setWho] = useState('all')
   const [act, setAct] = useState('all')
+  const [day, setDay] = useState('all')
   const [text, setText] = useState('')
   const [q, setQ] = useState('')
   const [pageNo, setPageNo] = useState(1)
@@ -32,7 +35,7 @@ export function LogsPage() {
     }, 300)
     return () => clearTimeout(t)
   }, [text, q])
-  const filter = { who, act, q }
+  const filter = { who, act, q, ...rangeOfPick(day) }
   const { data, reload } = useResource('logs', { ...filter, page: pageNo, pageSize: PAGE_SIZE })
   // Chỉ trang mới nhất tự cập nhật; đang đọc trang cũ thì để yên, không cho dòng mới đẩy bảng trôi đi
   usePolling(reload, 3000, pageNo === 1)
@@ -56,6 +59,7 @@ export function LogsPage() {
         {'Ai làm gì, lúc nào. Ghi cả thao tác của người dùng lẫn sự kiện hệ thống.' + (role === ROLES.SUPERVISOR ? ' Bạn đang xem ở chế độ chỉ xem.' : '')}
       </PageHeader>
       <div className="fbar">
+        <DayFilter anyDay value={day} onChange={(v) => refilter(setDay, v)} />
         <label className="f" style={rowLabel}>
           Người thao tác
           <select value={who} onChange={(e) => refilter(setWho, e.target.value)}>
@@ -86,7 +90,7 @@ export function LogsPage() {
         <table>
           <thead>
             <tr>
-              <th>Giờ</th>
+              <th>Lúc</th>
               <th>Người / hệ thống</th>
               <th>Vai trò</th>
               <th>Hành động</th>
@@ -96,7 +100,7 @@ export function LogsPage() {
           <tbody>
             {L.map((l) => (
               <tr key={l.id}>
-                <td className="mono">{l.t}</td>
+                <td className="mono nw">{l.t}</td>
                 <td>{l.who}</td>
                 <td className="muted">{l.role}</td>
                 <td>{l.act}</td>
