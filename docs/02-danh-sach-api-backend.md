@@ -168,7 +168,7 @@ Màn SC-03 Tầng & bản đồ, SC-04 Vị trí & điểm dừng; bản đồ c
 | GET | `/floors/{floorCode}/map` | Tất cả | Bản đồ đang phát hành: `version`, `background`, `sizeM [rộng, cao]`, vị trí, `nodes [{code, type, x, y}]` (px), `edges [{code, from, to, length (m), bidirectional, blocked, reason}]`; mã cạnh là `from~to` |
 | POST | `/floors/{floorCode}/map-versions` | Admin | Tải file bản đồ mới (multipart `file`, JSON mét: `widthM, heightM, corridorY, nodes [{code, nodeType, x, y}], edges [{from, to, distanceMeters, isBidirectional}]`) thành bản nháp. Lỗi D1: 400 `MAP_INVALID` kèm `errors`. Trả 201 `{version, warnings, affectedLocations}` (D2 và điểm mới chưa có trong world Webots) |
 | GET | `/floors/{floorCode}/map-versions` | Admin | Lịch sử bản đồ của tầng: `{items: [{version, status, nodes, edges, importedAt, importedBy, publishedAt}]}`, mới nhất trước |
-| POST | `/floors/{floorCode}/map-versions/{versionNo}/publish` | Admin | Phát hành bản nháp. Từ chối: `MAP_VERSION_NOT_DRAFT`; thiếu điểm của vị trí đang dùng 409 `MAP_NODE_IN_USE`; đổi kích thước tầng hoặc dời điểm đã có quá 0,05 m 409 `MAP_WORLD_MISMATCH` (world Webots dựng theo bản đang dùng). Cả hai kèm `references`. Phát hành xong gửi `map.changed` |
+| POST | `/floors/{floorCode}/map-versions/{versionNo}/publish` | Admin | Phát hành bản nháp. Từ chối: `MAP_VERSION_NOT_DRAFT`; thiếu điểm của vị trí đang dùng 409 `MAP_NODE_IN_USE`; đổi kích thước tầng hoặc dời điểm đã có quá 0,05 m 409 `MAP_WORLD_MISMATCH` (world Webots dựng theo bản đang dùng). Cả hai kèm `references`. Tầng đã có bản đồ mà chưa bảo trì hoặc còn chuyến đang chạy: 409 `MAP_NEEDS_MAINTENANCE` (bản đồ đầu tiên của tầng mới thì không cần). Phát hành xong gửi `map.changed` |
 | PATCH | `/floors/{floorCode}/edges/{edgeCode}` | Admin | Khoá hoặc mở một đoạn đường tạm thời (D3), không cần file mới. Body `{blocked, reason}`, trả `{code, blocked, reason}`. Kế hoạch mới tìm đường vòng; điểm không còn đường tới thì nhiệm vụ ở lại hàng chờ (`MAP_NO_ROUTE`) |
 | POST | `/floors/{floorCode}/maintenance` | Admin | Bật hoặc tắt bảo trì tầng `{enabled}`: ngừng lập kế hoạch và phát chuyến mới (409 `FLOOR_MAINTENANCE`), chuyến đang chạy làm nốt (D4). Trả `{floor, operationMode, activeTripCount}` |
 | GET | `/locations` | Tất cả | Vị trí; lọc `floor`, `kind`. Dùng cho ô chọn khoa, điểm lấy. Riêng Admin thêm `usedBy` (cột “Đang được dùng”) và `blockers` (lý do chưa xoá được) |
@@ -210,7 +210,7 @@ Màn SC-08 Danh mục hàng, SC-06 Loại nhiệm vụ & luật. Danh mục hàn
 
 | Method | Endpoint | Vai trò | Mô tả |
 | --- | --- | --- | --- |
-| GET | `/items` | Tất cả | Danh mục hàng: mã, tên, loại việc, đơn vị, đóng gói, kg mỗi đơn vị, sức chứa tối đa mỗi ngăn (`capPerSlot`), giới hạn bởi gì. Lọc `missionType`, `active` |
+| GET | `/items` | Tất cả | Danh mục hàng: mã, tên, loại việc, đơn vị, đóng gói, kg mỗi đơn vị, sức chứa tối đa mỗi ngăn (`capPerSlot`), giới hạn bởi gì. Lọc `missionType`, `active`: không ghi thì chỉ trả mặt hàng đang dùng, `active=false` thì chỉ trả mặt hàng đã tắt (SC-08 dùng để bật lại) |
 | POST | `/items` | Admin | Thêm mặt hàng; kiểm tra `capPerSlot × kg ≤ tải mỗi ngăn` của loại robot |
 | PUT | `/items/{code}` | Admin | Sửa mặt hàng; đơn đã tạo không bị chia lại |
 | PATCH | `/items/{code}/status` | Admin | Ngừng hoặc bật lại một mặt hàng |
@@ -223,7 +223,7 @@ Màn SC-08 Danh mục hàng, SC-06 Loại nhiệm vụ & luật. Danh mục hàn
 Hình request và response (phiên 7c). Lỗi là ProblemDetails: mã ở `type`, câu tiếng Việt của engine ở `detail`.
 
 - `POST /items`, `PUT /items/{code}`: `{code, missionType, name, unit, pack, kg, capPerSlot, limitedBy}` (`code`, `missionType` chỉ dùng khi thêm; khi sửa không đổi được). Trả `{item, active, changed}`, `item` đúng hình một dòng của `GET /items`. Kiểm tra theo thứ tự `saveItem`: tên, đơn vị; tên trùng (`ITEMS_DUPLICATE_NAME`); `0 < kg ≤ 30`; `capPerSlot` số nguyên 1–500 (`ITEMS_CAPACITY_INVALID`); `capPerSlot × kg ≤ tải mỗi ngăn` của loại robot, nếu vượt trả 409 `ITEMS_OVER_SLOT` với câu “8 chai × 0,55 kg = 4,4 kg, vượt 4 kg mỗi ngăn của Xe thuốc. Giảm tối đa mỗi ngăn xuống 7.”. Không đổi gì: `changed:false`.
-- `PATCH /items/{code}/status`: `{active}`. Trả `{item, active, changed}`. Mặt hàng tắt không còn trong `GET /items`.
+- `PATCH /items/{code}/status`: `{active}`. Trả `{item, active, changed}`. Mặt hàng tắt không còn trong `GET /items` (chỉ còn khi hỏi `?active=false`), không đặt và không nhập Excel được; đơn đã tạo vẫn giao.
 - `GET /mission-types`: mỗi loại thêm `pickupKind`, `pickups` (tầng → `{code, name}` hoặc rỗng), `pickupOf` (các điểm chọn được theo tầng) và `today` (số nhiệm vụ hôm nay).
 - `PUT /mission-types/{type}`: `{name, robotType, description, pickups:{F2:"F2-PHARM", F3:""}, confirmTimeout}`; `confirmTimeout` 30–1800 giây (“Thời gian chờ khoa lấy hàng phải từ 30 đến 1800 giây”). Trả `{missionType, changed, schedules}`. Lỗi `MISSION_TYPES_DUPLICATE_NAME`, `MISSION_TYPES_ROBOT_NO_SLOTS`, `MISSION_TYPES_ITEM_OVER_SLOT`, `MISSION_TYPES_PICKUP_LOCATION_NOT_FOUND`.
 - `PATCH /mission-types/{type}/status`: `{active}`. Còn nhiệm vụ chưa xong thì 409 `MISSION_TYPES_ACTIVE_WORK_EXISTS`. Khi tắt, `schedules` là số lịch định kỳ sẽ không chạy (ScheduleWorker bỏ qua loại đang tắt).
@@ -245,7 +245,7 @@ Màn SC-10 Tạo nhiệm vụ. Import đi theo 2 bước: **tải lên để ki�
 | POST | `/imports/{importId}/commit` | Operator | Tạo nhiệm vụ từ các dòng hợp lệ; lô thành COMMITTED, ghi số dòng nhận, loại, số nhiệm vụ sinh ra. Có dòng giống hệt dòng đã nhập trước đó (cùng mã yêu cầu, khoa, món, số lượng; không có mã thì giống cả dòng trong 12 giờ qua; đơn đã huỷ hết thì không tính) mà không nói rõ: 409 `IMPORT_DUPLICATE`, chưa tạo gì. Gửi lại kèm `{includeImported: false}` để chỉ tạo dòng mới, `true` để tạo cả dòng đã nhập. Trả `{id, status, fileName, accepted, skipped, rejected, tasks}` |
 | DELETE | `/imports/{importId}` | Operator | Bỏ lô đang DRAFT |
 | GET | `/imports` | Operator, Supervisor | Lịch sử import; lọc `date`, `status` |
-| GET | `/hospital-files` | Operator | Hộp thư file bệnh viện gửi xuống (tên file, người gửi, giờ, đã import chưa) |
+| GET | `/hospital-files` | Operator | Hộp thư file bệnh viện gửi xuống (tên file, người gửi, giờ, đã import chưa); chỉ file có dòng giao cho tầng của mình |
 | POST | `/hospital-files/{fileId}/import` | Operator | Import thẳng một file trong hộp thư; kết quả giống `POST /imports` |
 
 Ví dụ kết quả `POST /imports`:
@@ -271,17 +271,19 @@ Ví dụ kết quả `POST /imports`:
 
 Màn SC-12 Hàng chờ, SC-19 Lịch sử nhiệm vụ. Một nhiệm vụ = một ngăn = một món cho một khoa.
 
+Hạn giao có hai trường: `deadline` luôn là `HH:mm` (ô nhập giờ và phép so sánh đọc nó), `deadlineText` là câu để hiển thị: cùng ngày thì `11:00`, ngày mai thì `08:00 sáng mai`, ngày khác thì `30/12 08:00`. Màn hình hiện `deadlineText`.
+
 | Method | Endpoint | Vai trò | Mô tả |
 | --- | --- | --- | --- |
 | GET | `/tasks/queue` | Operator, Supervisor | Nhiệm vụ chờ phát lệnh (PENDING, RESCHEDULED): đơn Khẩn đứng đầu, còn lại xếp theo điểm ưu tiên, kèm từng thành phần điểm (mức, hạn, chờ, giao lại), dự kiến trễ. Lọc `floor`, `type` |
 | GET | `/tasks` | Tất cả | Tìm nhiệm vụ: lọc `status` (nhiều giá trị), `floor`, `type`, `department`, `robotId` (mã robot), `requestCode`, `importId`, `from`, `to`, `q`. Trả `{items, page, pageSize, total}`. Với `view=history` trả dạng Lịch sử (xem dưới) |
 | GET | `/tasks/{id}` | Tất cả | Chi tiết: món, số lượng, kg, khoa, ngăn, robot, chuyến, số lần thất bại, sự cố liên quan, người giao tay |
-| GET | `/tasks/{id}/timeline` | Tất cả | Dòng thời gian `{items:[{t:"HH:mm", text, detail}]}`, câu như `mTimeline`: tạo, phát lệnh, rời điểm lấy, tới khoa, cảm biến báo trống, thất bại (lý do), hàng về điểm lấy, giao lại, giao tay, huỷ. Tầng khác: 403 `FLOOR_FORBIDDEN`; không có: 404 `NOT_FOUND` |
+| GET | `/tasks/{id}/timeline` | Tất cả | Dòng thời gian `{items:[{t, text, detail}]}` (`t` là "HH:mm", ngày khác thì "dd/MM HH:mm"), câu như `mTimeline`: tạo, phát lệnh, rời điểm lấy, tới khoa, cảm biến báo trống, thất bại (lý do), hàng về điểm lấy, giao lại, giao tay, huỷ. Tầng khác: 403 `FLOOR_FORBIDDEN`; không có: 404 `NOT_FOUND` |
 | PUT | `/tasks/{id}` | Operator | Sửa khi còn PENDING/RESCHEDULED: số lượng (≤ sức chứa ngăn), ưu tiên, hạn giao, ghi chú. Lỗi `TASK_NOT_PENDING` nếu đã phát lệnh (C4) |
 | POST | `/tasks/{id}/cancel` | Operator | Huỷ kèm lý do. Chỉ khi PENDING/RESCHEDULED (C4), hoặc DELIVERY\_FAILED và hàng đã về kho (A1) |
 | POST | `/tasks/{id}/redeliver` | Operator | Giao lại đơn DELIVERY\_FAILED đã về kho → RESCHEDULED. Trả cảnh báo nếu đã thất bại 2 lần |
 
-**Lịch sử (SC-19), `GET /tasks?view=history`** (phiên 7d): tham số `tab` ∈ `all`, `COMPLETED`, `COMPLETED_BY_HUMAN`, `DELIVERY_FAILED` (từng giao không thành công), `RESCHEDULED`, `CANCELLED`, `sched` (sinh từ lịch); `q` (mã, mã yêu cầu, mã hoặc tên hàng); `from`, `to` (ngày, mặc định hôm nay giờ Việt Nam; `from > to` là 400 `VALIDATION`). Tập gốc như `pgMHist`: nhiệm vụ đã kết thúc, hoặc từng thất bại, hoặc từng được giao lại. Trả `{tab, tabs:[{key, label, count}], items}` (không phân trang); mỗi item là nhiệm vụ như `/tasks` (`id`, `itemText`, `department`, `status`, `statusLabel`, `robotId`, `slot`…) thêm `failCount`, `createdAt`, `doneAt` (HH:mm), `pickupName`, `cancelReason`, `failReason`. Operator chỉ thấy tầng mình.
+**Lịch sử (SC-19), `GET /tasks?view=history`** (phiên 7d): tham số `tab` ∈ `all`, `COMPLETED`, `COMPLETED_BY_HUMAN`, `DELIVERY_FAILED` (từng giao không thành công), `RESCHEDULED`, `CANCELLED`, `sched` (sinh từ lịch); `q` (mã, mã yêu cầu, mã hoặc tên hàng); `from`, `to` (ngày, mặc định hôm nay giờ Việt Nam; `from > to` là 400 `VALIDATION`). Tập gốc như `pgMHist`: nhiệm vụ đã kết thúc, hoặc từng thất bại, hoặc từng được giao lại. Trả `{tab, tabs:[{key, label, count}], items}` (không phân trang); mỗi item là nhiệm vụ như `/tasks` (`id`, `itemText`, `department`, `status`, `statusLabel`, `robotId`, `slot`…) thêm `failCount`, `createdAt`, `doneAt` (HH:mm, ngày khác thì dd/MM HH:mm), `pickupName`, `cancelReason`, `failReason`. Operator chỉ thấy tầng mình.
 
 Trường `actions` trong kết quả `GET /tasks/{id}` liệt kê thao tác được phép (`EDIT`, `CANCEL`, `REDELIVER`) để frontend bật/tắt nút, không phải tự suy từ trạng thái.
 
@@ -300,7 +302,7 @@ Màn SC-11 Điều phối, SC-17 Chuyến đang chạy, SC-22 Lịch sử điề
 | POST | `/plans/current/release` | Operator | Phát lệnh: kiểm tra lại robot (phải còn AVAILABLE, `isConnected`), chuyến PLANNED → DISPATCHED, robot → ON\_TRIP, nhiệm vụ → ASSIGNED, gửi MQTT `order`. Nếu có robot không còn sẵn sàng: 409 `PLAN_STALE` kèm kế hoạch mới đã lập lại |
 | GET | `/plans` | Operator, Supervisor | Lịch sử các lần điều phối: giờ, người phát, tầng, nguồn, số chuyến, số đơn, số lần chỉnh tay, trễ dự kiến so với thực tế. Lọc `floor`, `from`, `to` |
 | GET | `/plans/{planId}` | Operator, Supervisor | Chi tiết một lần điều phối đã phát |
-| GET | `/trips` | Tất cả | Chuyến; lọc `status` (DISPATCHED và IN\_PROGRESS cho SC-17; COMPLETED, ABORTED cho bảng chuyến đã kết thúc), `kind` (DELIVERY, REASSIGN, WASTE, CLEAN), `robotId`, `floor`, `from`, `to` |
+| GET | `/trips` | Tất cả | Chuyến đang chạy và 50 chuyến kết thúc gần nhất; lọc `status` (DISPATCHED và IN\_PROGRESS cho SC-17; COMPLETED, ABORTED cho bảng chuyến đã kết thúc), `kind` (DELIVERY, REASSIGN, WASTE, CLEAN), `robotId`, `floor`, `from`, `to` |
 | GET | `/trips/{tripId}` | Tất cả | Chi tiết chuyến: `status`, điểm dừng, điểm hiện tại, từng ngăn (nhiệm vụ, cảm biến báo còn hàng hay trống, lúc nào trống) |
 
 Các lệnh ghi vào `/plans/current` (chuyển đơn, đổi ưu tiên, bỏ chuyến, bỏ kế hoạch, phát lệnh) nhận `If-Match: "<version>"`. Nháp đã sửa hoặc đã được soạn lại: 409 `PLAN_CHANGED`, không ghi gì. Không gửi `If-Match` thì hiểu là bản nháp hiện tại.
@@ -391,7 +393,7 @@ Tổng quan và báo cáo (phiên 7e). Mã lỗi: `REPORT_INVALID_QUERY` "Khoả
 - `GET /plans/{code}` (mã `L-…`, Operator tầng mình, Supervisor) → `{batch, tasks:[{id, destName, priority, robotId, chips:[{text, tone, plain, title}]}]}`; 404 `NOT_FOUND` "Không có lô điều phối này", 403 `FLOOR_FORBIDDEN`. `GET /plans` có thêm `date` (dd/MM) trong mỗi lô.
 
 Nhật ký (phiên 7c):
-- `GET /logs?who=&act=&q=&from=&to=&page=&pageSize=`: `who` là tên hiển thị (hoặc “Hệ thống”), `act` là nhãn tiếng Việt, `q` tìm không phân biệt hoa thường trong người, hành động, đối tượng: gõ đúng mã đang hiện (`NV-…`, `CH-…`, `MED-…`), mã chuyến ra mọi dòng của chuyến đó, không tìm trong GUID bị ẩn. Mặc định 300 dòng mỗi trang, dòng mới nhất ở trang 1; màn SC-07 gọi 50 dòng mỗi trang. Trả `{items:[{id, t:"HH:mm", at, who, role, act, obj}], total, page, pageSize, actors[], actions[]}`. `obj` là mã công khai hoặc câu mô tả, không có GUID. Không trả dòng `AUTH_REFRESH`.
+- `GET /logs?who=&act=&q=&from=&to=&page=&pageSize=`: `who` là tên hiển thị (hoặc “Hệ thống”), `act` là nhãn tiếng Việt, `q` tìm không phân biệt hoa thường trong người, hành động, đối tượng: gõ đúng mã đang hiện (`NV-…`, `CH-…`, `MED-…`), mã chuyến ra mọi dòng của chuyến đó, không tìm trong GUID bị ẩn. Mặc định 300 dòng mỗi trang, dòng mới nhất ở trang 1; màn SC-07 gọi 50 dòng mỗi trang. Trả `{items:[{id, t, at, who, role, act, obj}], total, page, pageSize, actors[], actions[]}`. `t` là HH:mm, dòng của ngày khác là dd/MM HH:mm; `at` là thời điểm đầy đủ. `obj` là mã công khai hoặc câu mô tả, không có GUID; dòng huỷ nhiệm vụ có lý do, dòng cử người có tên người được cử. Không trả dòng `AUTH_REFRESH`.
 - `GET /logs/export` cùng bộ lọc: CSV UTF-8 có BOM, dấu phẩy, CRLF, mọi ô văn bản đặt trong nháy kép; ô bắt đầu bằng `= + - @` có thêm `'` để Excel không chạy công thức. Cột: Thời điểm (yyyy-MM-dd HH:mm:ss giờ máy chủ), Người / hệ thống, Vai trò, Hành động, Đối tượng. Tên file `RMMS_nhat-ky_yyyyMMdd-HHmm.csv`. Quá 50.000 dòng: 409 `LOG_EXPORT_LIMIT_EXCEEDED` “Quá 50.000 dòng. Hãy lọc bớt rồi xuất lại.”.
 
 ## 12. Realtime cho frontend và cầu nối MQTT

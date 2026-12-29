@@ -168,7 +168,7 @@ Frontend chưa gọi nhóm này; cột response nêu điểm phải chú ý khi 
 | `DELETE /floors/{floorCode}` | | 204 | `FLOOR_IN_USE` + `references` | A | – | Có (7a) | `FloorsController.cs` |
 | `POST /floors/{floorCode}/map-versions` | multipart `file` | `{version, warnings, affectedLocations}` | `MAP_INVALID` + `errors` | A | – | Có (7a) | `MapsController.cs` |
 | `GET /floors/{floorCode}/map-versions` | | `{items}` | – | A | – | Có (7a) | `MapsController.cs` |
-| `POST /floors/{floorCode}/map-versions/{versionNo}/publish` | số bản | bản đã phát hành | `MAP_VERSION_NOT_DRAFT`, `MAP_NODE_IN_USE`, `MAP_WORLD_MISMATCH` | A | – | Có (7a) | `MapsController.cs` |
+| `POST /floors/{floorCode}/map-versions/{versionNo}/publish` | số bản | bản đã phát hành | `MAP_VERSION_NOT_DRAFT`, `MAP_NODE_IN_USE`, `MAP_WORLD_MISMATCH`, `MAP_NEEDS_MAINTENANCE` | A | – | Có (7a) | `MapsController.cs` |
 | `PATCH /floors/{floorCode}/edges/{edgeCode}` | mã `from~to`, `{blocked, reason}` | `{code, blocked, reason}` | `NOT_FOUND` | A | – | Có (7a) | `MapsController.cs` |
 | `POST /floors/{floorCode}/maintenance` | `{enabled}` | `{floor, operationMode, activeTripCount}`; kế hoạch, lịch, sự cố đều xét | – | A | – | Có (7a) | `MapsController.cs` |
 | `POST /locations` | `x,y` px hoặc `mapNodeCode`, `ports` | vị trí | `LOCATION_DUPLICATE_*`, `MAP_NODE_NOT_FOUND` | A | – | Có (7a) | `LocationsController.cs` |
@@ -190,7 +190,7 @@ Frontend chưa gọi nhóm này; cột response nêu điểm phải chú ý khi 
 | `POST /robots/{code}/back-to-service` | | `{robot}`, MQTT `ACTIVATE` | `ROBOTS_NOT_IN_MAINTENANCE`, `ROBOTS_OFFLINE` | O | có | Có (7b), cần 028 | `RobotsController.cs` |
 | `POST /items` | `code, missionType, name, unit, pack, kg, capPerSlot, limitedBy` | 201 `{item, active, changed}` | `ITEMS_DUPLICATE_*`, `ITEMS_CAPACITY_INVALID`, `ITEMS_OVER_SLOT` (kèm gợi ý) | A | – | Có (7c) | `ItemsController.cs` |
 | `PUT /items/{code}` | như trên, mã và loại việc không đổi | `{item, active, changed}` | như trên, `ITEMS_NOT_FOUND` | A | – | Có (7c) | `ItemsController.cs` |
-| `PATCH /items/{code}/status` | `{active}` | `{item, active, changed}` | `ITEMS_NOT_FOUND` | A | – | Có (7c), web chưa có nút | `ItemsController.cs` |
+| `PATCH /items/{code}/status` | `{active}` | `{item, active, changed}` | `ITEMS_NOT_FOUND` | A | – | Có (7c); web có nút từ 29/12/2026 | `ItemsController.cs` |
 | `PUT /mission-types/{type}` | `name, robotType, description, pickups{tầng: mã}, confirmTimeout` | `{missionType, changed, schedules}` | `MISSION_TYPES_*` | A | – | Có (7c) | `MissionTypesController.cs` |
 | `PATCH /mission-types/{type}/status` | `{active}` | `{missionType, changed, schedules}`; lịch của loại tắt không chạy | `MISSION_TYPES_ACTIVE_WORK_EXISTS` | A | – | Có (7c) | `MissionTypesController.cs` |
 | `PUT /config` | cùng hình `GET /config` | `{config, changed}`; có hiệu lực ngay | `CONFIG_INVALID_REQUEST` | A | – | Có (7c) | `ConfigurationController.cs` |
@@ -550,7 +550,7 @@ Thay cho kết luận ở 1.6 của nhóm này. Script `025` đã chạy trên b
   - pin, khối lượng, tải trọng, trạm nhà, `moveTargets`, `targets` theo loại robot, `lateRows`, `busy`, `due`;
   - ngăn `EMPTY`/`LOADED`/`FAILED_ONBOARD`, `sensorText`;
   - điểm dừng: `now` "Đang tới · ~hh:mm" hoặc "Chờ khoa lấy hàng · còn m:ss", giờ dự kiến dời theo giờ phát lệnh;
-  - 10 chuyến đã kết thúc, `lowBattery`;
+  - 50 chuyến đã kết thúc gần nhất, `lowBattery`;
   - `robot` của chuyến là `robotDto` như `GET /robots`.
 - **Lỗi** là ProblemDetails có câu tiếng Việt của mock (`PLAN_NOT_FOUND`, `NOT_FOUND`, `VALIDATION`…). Supervisor/Admin gọi `GET /plans/current` không có `floor` thì nhận 204.
 - **BR-14 và tự soạn (dự phòng):**
@@ -988,7 +988,8 @@ duyệt; CHƯA chạy trên bản thử và database chung (`BE/docs/database-se
 - **Lệnh `SKIP`:** A5 "Đi với phần đã có" gửi `SKIP {orderId, stopSeqs}` trước `CONFIRM`; robot bỏ điểm và đi qua các điểm còn lại.
 - **Toast** (SignalR `toast {message, kind, screen}`) cho việc hệ thống tự sinh, như mock: sự cố tạo hoặc xử lý không do người
   (SC-16, `crit` khi nghiêm trọng hoặc loại Hệ thống), lịch tới giờ và lịch chờ robot, kế hoạch nháp tự lập (`draft`, SC-11), file
-  bệnh viện tới (`file`, SC-10, kèm `import.received`), yêu cầu đặt lại mật khẩu (chỉ Admin, SC-02, kèm `passwordReset.requested`).
+  bệnh viện tới (`file`, SC-10, kèm `import.received`), yêu cầu đặt lại mật khẩu (chỉ Admin, SC-02, kèm `passwordReset.requested`),
+  từ 29/12/2026 thêm chuyến giao xong điểm cuối (SC-17: "MED-01 xong chuyến CH-315: giao được 4/4 đơn, đang về trạm").
   Thao tác của người dùng vẫn trả `messages` trong response, không đẩy toast.
 - File bệnh viện của dữ liệu demo có giờ nhận rải sau lúc seed; `HospitalFileArrivalWorker` báo khi tới giờ. Kịch bản demo `FILE`
   chép một file mới với giờ nhận là bây giờ.
@@ -1043,6 +1044,7 @@ và lệnh RETURN `addStop`). Ba màn chuyển sang kiểu A, giữ giao diện 
   theo đó. Điểm không còn đường tới: nhiệm vụ ở lại hàng chờ (kế hoạch), lịch báo `MAP_NO_ROUTE`.
 - Bảo trì tầng (`DRAINING`, `MAINTENANCE`): kế hoạch, lịch, giao lại khi sự cố đều không phát chuyến mới (`FLOOR_MAINTENANCE`).
   `DRAINING` hết chuyến chạy thì đọc ra `MAINTENANCE`.
+- Từ 29/12/2026: tầng đã có bản đồ thì chỉ phát hành bản mới khi đang bảo trì và không còn chuyến chạy (`MAP_NEEDS_MAINTENANCE`).
 - SC-04 ở real mode: bấm lên bản đồ gửi `x, y` (px); backend gắn vào điểm STOP/CHARGER còn trống gần nhất (≤ 3 m) của bản đồ
   đang dùng. Không có thì `MAP_NODE_NOT_FOUND`. Bản đồ seed không có điểm trống: muốn thêm điểm phải tải và phát hành bản có điểm mới.
 - Xoá tầng, xoá vị trí là xoá mềm (`IsActive = false`), lịch định kỳ của tầng xoá theo như engine (docs/02 nói chặn).
