@@ -1327,11 +1327,11 @@ Sửa: lưu bản cũ trước rồi mới lưu bản mới, trong cùng transac
 | --- | --- | --- | --- |
 | Ngày | ngày mô phỏng từ 06:00 (`DAY0`) | ngày Việt Nam: số đếm trọn ngày (00:00–24:00); độ sẵn sàng và byHour từ 06:00 | đơn tạo 00:00–06:00 được đếm |
 | "Trong ngày" (Tổng quan, Hiệu suất) | mọi đơn trong `S.tasks` (mô phỏng chỉ có một ngày) | đơn tạo hôm nay, đóng hôm nay, hoặc còn mở từ ngày trước | đơn chuyển từ hôm trước vẫn hiện (vd. NV-0110 quá hạn) |
-| Xong | `completed` | `COMPLETED` + `COMPLETED_BY_HUMAN` | giao tay tính là xong |
+| Xong | `completed` | `COMPLETED` + `COMPLETED_BY_HUMAN` | giao tay tính là xong. Riêng Hiệu suất robot (28/12/2026): `done` chỉ là `COMPLETED`, giao tay đếm riêng ở `byHuman` và tính là việc robot không làm được |
 | Trễ | `isLate`: giao ≥ hạn + 60 s | như engine; lúc giao = lúc robot tới khoa (`ArrivedAt`), không có thì `CompletedAt` | – |
 | Nguyên nhân trễ | INCIDENT → WAIT_ROBOT → WAIT_PLAN → TRANSIT | như engine: sự cố gắn đơn/chuyến; từng `DispatchPlanTask` `WAITING`; chờ phát lệnh dài hơn thời gian giao | – |
 | Quãng đường | đo khi robot chạy | dự kiến: `DispatchPlanTrip.EstimatedDistanceM`; chuyến không có kế hoạch (định kỳ) lấy độ dài đường home → điểm dừng → home trên đồ thị bản đồ; chỉ chuyến `COMPLETED` | không phải quãng đường đo |
-| Theo thứ tự nhập (báo cáo) | `sim` của lô | `BaselineDistanceM`, không có thì `EstimatedDistanceM` | AI có thể dài hơn (vd. L-151: 155 m so với 101 m), tiết kiệm âm |
+| So với xếp tuần tự (báo cáo, từ 28/12/2026) | ước theo mét của lô | `plans`: thời gian chạy và phút trễ của đúng những đơn lô đó chở, xếp theo thứ tự tạo; mét chỉ ghi kèm | trước đó so bằng mét nên AI trông như thua (vd. L-151: 155 m so với 101 m), dù AI tối ưu thời gian |
 | Độ sẵn sàng | thời gian lỗi, mất kết nối, bảo trì trong mô phỏng | cửa sổ max(06:00, ngày tạo robot) → bây giờ; lỗi từ telemetry (`ERROR`, kể cả dòng cuối trước 06:00); bảo trì, tạm ngưng từ nhật ký lệnh + telemetry; mất kết nối từ sự cố `DISCONNECTED` (robot mất kết nối không có sự cố mở thì tính từ `LastHeartbeatAt`); robot "Chờ kết nối" → trống | robot không chạy Webots cả ngày có sẵn sàng 0 % (robot F3 khi chỉ mở F2) |
 | Điểm | `mkScore` 0,4/0,25/0,35, đổi trọng số | như engine, làm tròn AwayFromZero | – |
 | Robot đã xoá | `retired` mọi tầng | đếm mọi robot `DecommissionedAt` (mọi tầng) | – |
