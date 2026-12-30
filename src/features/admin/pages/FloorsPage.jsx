@@ -256,7 +256,7 @@ export function FloorsPage() {
     const u = f.usage || {}
     const bl = []
     if (list.length <= 1) bl.push('Đây là tầng duy nhất của bệnh viện')
-    if (u.robots) bl.push(`Còn ${u.robots} robot gắn với tầng này. Xoá robot trước.`)
+    if (u.robots) bl.push(`Còn ${u.robots} robot gắn với tầng này. Ngừng dùng robot trước.`)
     if (u.openTasks) bl.push(`Còn ${u.openTasks} nhiệm vụ chưa xong trên tầng này`)
     return bl
   }

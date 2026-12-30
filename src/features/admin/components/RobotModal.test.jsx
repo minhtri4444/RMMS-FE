@@ -36,3 +36,12 @@ it('sửa robot đang ở trạm: không tính chính nó', () => {
   show([me], me)
   expect(screen.queryByRole('status')).toBeNull()
 })
+
+it('đăng ký mới: nhắc mã phải trùng tên trong robot; sửa thì không nhắc vì mã không đổi được', () => {
+  const { unmount } = show([])
+  expect(screen.getByText(/Mã phải trùng từng ký tự với tên cài trong robot/)).toBeTruthy()
+  unmount()
+  const me = at('SUP-01', 'SUPPLY_CART', 'F2-CS-ST')
+  show([me], me)
+  expect(screen.queryByText(/Mã phải trùng/)).toBeNull()
+})

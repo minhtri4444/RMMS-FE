@@ -53,15 +53,20 @@ route('POST', '/robots', ({ body }) => {
   if (!/^[A-Z0-9][A-Z0-9_-]{1,19}$/.test(id)) throw bad('VALIDATION', 'Mã robot gồm 2 đến 20 ký tự: chữ, số, gạch ngang (VD: MED-04)')
   if (sim.robotIdTaken(id))
     throw S.retired.some((x) => x.id === id)
-      ? conflict('ROBOTS_CODE_RETIRED', 'Mã này thuộc một robot đã xoá. Dùng mã khác để lịch sử không bị lẫn.')
+      ? conflict('ROBOTS_CODE_RETIRED', 'Mã này thuộc một robot đã ngừng dùng. Mở bảng “Robot đã ngừng dùng” rồi bấm “Dùng lại”.')
       : conflict('ROBOTS_DUPLICATE_CODE', 'Mã robot đã tồn tại')
   const h = checkHome(type, body.floor, body.home)
   sim.addRobot(id, type, body.floor, h.code, 100, note(body.note))
+  sim.log('Đăng ký robot', `${id} · ${type} · ${body.floor}`)
+  return { robot: dto(waitForFirstState(id)) }
+}, ADMIN)
+
+// Robot mới, hoặc robot vừa được dùng lại, chờ gửi trạng thái đầu tiên rồi mới Sẵn sàng
+function waitForFirstState(id) {
   const r = sim.robot(id)
   r.state = 'waiting'
   r.added = true
   sim.placeHome()
-  sim.log('Đăng ký robot', `${id} · ${type} · ${body.floor}`)
   setTimeout(() => {
     const x = sim.robot(id)
     if (!x || x.state !== 'waiting') return
@@ -72,8 +77,8 @@ route('POST', '/robots', ({ body }) => {
     changed()
   }, 2500)
   changed()
-  return { robot: dto(r) }
-}, ADMIN)
+  return r
+}
 
 route('PUT', '/robots/:id', ({ params, body }) => {
   const r = getRobot(params.id)
@@ -81,7 +86,7 @@ route('PUT', '/robots/:id', ({ params, body }) => {
   const type = fresh && RTYPE[body.type] ? body.type : r.type
   const floor = fresh && S.floors.some((f) => f.code === body.floor) ? body.floor : r.floor
   if (!fresh && ((body.type && body.type !== r.type) || (body.floor && body.floor !== r.floor)))
-    throw conflict('ROBOTS_HAS_HISTORY', 'Robot đã có lịch sử vận hành nên không đổi loại và tầng (BR-29). Cần chuyển tầng thì xoá rồi đăng ký lại.')
+    throw conflict('ROBOTS_HAS_HISTORY', 'Robot đã có lịch sử vận hành nên không đổi loại và tầng (BR-29). Cần robot ở tầng khác thì đăng ký robot mới, mã khác.')
   const h = checkHome(type, floor, body.home)
   const n = note(body.note)
   const ch = []
@@ -100,10 +105,25 @@ route('PUT', '/robots/:id', ({ params, body }) => {
 route('DELETE', '/robots/:id', ({ params }) => {
   const r = getRobot(params.id)
   const bl = sim.robotBlockers(r)
-  if (bl.length) throw conflict('ROBOTS_IN_USE', `Chưa xoá được ${r.id}: ${bl.join(', ')}`, { references: bl })
+  if (bl.length) throw conflict('ROBOTS_IN_USE', `Chưa ngừng dùng được ${r.id}: ${bl.join(', ')}`, { references: bl })
   withToasts(() => sim.retireRobot(r.id))
+  S.logs[S.logs.length - 1].act = 'Ngừng dùng robot'
   changed()
   return null
+}, ADMIN)
+
+route('POST', '/robots/:id/restore', ({ params }) => {
+  if (sim.robot(params.id)) throw conflict('ROBOTS_NOT_RETIRED', `${params.id} vẫn đang ở trong đội`)
+  const x = S.retired.find((v) => v.id === params.id)
+  if (!x) throw notFound('Robot không còn trong đội')
+  if (!S.floors.some((f) => f.code === x.floor)) throw conflict('ROBOTS_FLOOR_DELETED', `Tầng ${x.floor} đã bị xoá nên không dùng lại được ${x.id}`)
+  const homes = homesFor(x.type, RTYPE[x.type].homeKind, x.floor, S.locs.map(locationDto))
+  const home = homes.find((h) => h.code === x.home) || homes[0]
+  if (!home) throw conflict('ROBOTS_HOME_MISSING', `Tầng ${x.floor} không còn điểm “${RTYPE[x.type].homeLabel}”. Thêm điểm đó ở màn Vị trí & điểm dừng rồi bấm “Dùng lại” ${x.id}.`)
+  S.retired.splice(S.retired.indexOf(x), 1)
+  sim.addRobot(x.id, x.type, x.floor, home.code, 100, x.note || '')
+  sim.log('Dùng lại robot', x.id)
+  return { robot: dto(waitForFirstState(x.id)) }
 }, ADMIN)
 
 route('POST', '/robots/:id/suspend', ({ params, user }) => {

@@ -265,7 +265,7 @@ export function EdgeLockModal({ floor, edge, onClose }) {
 }
 
 const RPFX = { MED_CART: 'MED', SUPPLY_CART: 'SUP', WASTE_CART: 'WASTE', CLEAN_BOT: 'CLEAN' }
-// nextRobotId() của engine: mã kế tiếp chưa dùng (kể cả mã của robot đã xoá)
+// nextRobotId() của engine: mã kế tiếp chưa dùng (kể cả mã của robot đã ngừng dùng)
 function nextRobotId(type, taken) {
   const p = RPFX[type] || String(type).split('_')[0]
   let n = 1
@@ -366,9 +366,14 @@ export function RobotModal({ robot, robots = [], fresh = true, taken, floors, ty
           <input value={form.note} onChange={set('note')} maxLength={80} placeholder="VD: Robot dự phòng, thay pin tháng 11" />
         </label>
       </div>
+      {!edit && (
+        <div className="note block">
+          <b>Mã phải trùng từng ký tự với tên cài trong robot</b> (bản mô phỏng: tên robot trong Webots). Hệ thống chỉ nhận ra robot bằng mã này, đăng ký xong không đổi được. Chọn đúng tầng robot đang đứng.
+        </div>
+      )}
       {edit && !fresh && (
         <p className="muted" style={hint}>
-          Robot đã có lịch sử vận hành nên không đổi loại và tầng (BR-29). Cần chuyển tầng thì xoá rồi đăng ký lại.
+          Robot đã có lịch sử vận hành nên không đổi loại và tầng (BR-29). Cần robot ở tầng khác thì đăng ký robot mới, mã khác.
         </p>
       )}
       {station?.ports != null && sharing.length >= station.ports && (

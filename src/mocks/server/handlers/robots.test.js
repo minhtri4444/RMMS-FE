@@ -50,3 +50,18 @@ it('mock: sai lệnh, khác tầng hoặc mất kết nối thì từ chối gi�
   off.connected = false
   await expect(send(off.id, 'STOP')).rejects.toMatchObject({ status: 409, code: 'ROBOTS_OFFLINE' })
 })
+
+it('mock: ngừng dùng rồi dùng lại: robot về đội, chờ kết nối, giữ ghi chú; mã đã ngừng không đăng ký mới được', async () => {
+  const admin = S.users.find((u) => u.role === 'admin')
+  const ask = (method, url, data) => mockRequest({ method, url, data, token: tokenFor(admin), headers: {} })
+  const body = { id: 'MED-77', type: 'MED_CART', floor: 'F2', home: 'F2-CS-PH', note: 'Giữ lại' }
+  await ask('POST', '/robots', body)
+  await expect(ask('POST', '/robots/MED-77/restore')).rejects.toMatchObject({ status: 409, code: 'ROBOTS_NOT_RETIRED' })
+  await ask('DELETE', '/robots/MED-77')
+  expect(S.logs.at(-1)).toMatchObject({ act: 'Ngừng dùng robot' })
+  await expect(ask('POST', '/robots', body)).rejects.toMatchObject({ status: 409, code: 'ROBOTS_CODE_RETIRED' })
+
+  const { robot } = await ask('POST', '/robots/MED-77/restore')
+  expect(robot).toMatchObject({ id: 'MED-77', floor: 'F2', displayState: 'waiting', note: 'Giữ lại' })
+  expect((await ask('GET', '/robots')).retired.map((x) => x.id)).not.toContain('MED-77')
+})

@@ -10,17 +10,18 @@ import { useCommand } from '../../../hooks/useCommand'
 import { selectRobots } from '../../live/liveSlice'
 import { BlockedConfirm, RobotModal, RtypeModal } from '../components/AdminModals'
 
-function DeleteRobot({ robot, onClose }) {
+// Không xoá hẳn robot: mã và lịch sử giữ nguyên, lúc nào cũng dùng lại được.
+function RetireRobot({ robot, onClose }) {
   const run = useCommand()
   const detail = useResource('robots.detail', { id: robot.id }).data
   const today = detail?.today
   return (
-    <BlockedConfirm title={`Xoá robot ${robot.id}?`} blockers={detail?.blockers} confirmLabel="Xoá robot" onClose={onClose} onConfirm={() => run('robots.remove', { id: robot.id }, { silent: true }).then(onClose)}>
+    <BlockedConfirm title={`Ngừng dùng ${robot.id}?`} blockers={detail?.blockers} confirmLabel="Ngừng dùng" onClose={onClose} onConfirm={() => run('robots.remove', { id: robot.id }, { silent: true }).then(onClose)}>
       <p style={{ margin: 0 }}>
         {robot.typeName} · {robot.floor}. Hôm nay đã tự giao {today ? today.done : '…'} nhiệm vụ.
       </p>
       <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-        Gỡ khỏi đội và bản đồ; lịch sử vẫn giữ nguyên. Muốn nghỉ tạm hãy chọn “Tạm ngưng”.
+        Robot rời khỏi đội và bản đồ, không nhận việc nữa. Lịch sử giữ nguyên, cần lại thì bấm “Dùng lại” ở cuối trang. Chỉ nghỉ một lúc thì chọn “Tạm ngưng”.
       </p>
     </BlockedConfirm>
   )
@@ -56,7 +57,7 @@ export function RobotsPage() {
           </button>
         }
       >
-        Quản lý đội robot và cấu hình từng loại robot: đăng ký mới, sửa thông tin, tạm ngưng hoặc gỡ khỏi đội.
+        Quản lý đội robot và cấu hình từng loại robot: đăng ký mới, sửa thông tin, tạm ngưng hoặc ngừng dùng.
       </PageHeader>
       <div className="kpis">
         <Kpi icon={Cpu} label="Tổng robot" value={robots.length} sub={`${floors.length} tầng · ${types.length} loại`} />
@@ -97,6 +98,11 @@ export function RobotsPage() {
                 </td>
                 <td>
                   <RobotStateChips robot={r} />
+                  {r.displayState === 'waiting' && (
+                    <div className="muted" style={{ fontSize: 12, maxWidth: 260 }}>
+                      Chưa nhận được tín hiệu. Robot đã bật chưa, mã {r.id} có trùng tên cài trong robot không?
+                    </div>
+                  )}
                 </td>
                 <td>
                   <div className="t-act">
@@ -112,8 +118,8 @@ export function RobotsPage() {
                         Tạm ngưng
                       </button>
                     )}
-                    <button type="button" className="btn sm danger" onClick={() => setModal({ k: 'delete', robot: r })}>
-                      Xoá
+                    <button type="button" className="btn sm danger" onClick={() => setModal({ k: 'retire', robot: r })}>
+                      Ngừng dùng
                     </button>
                   </div>
                 </td>
@@ -128,9 +134,9 @@ export function RobotsPage() {
         </table>
       </div>
       {retired.length > 0 && (
-        <details className="card tbl-wrap">
+        <details className="card tbl-wrap" open>
           <summary>
-            <b>Robot đã xoá ({retired.length})</b>
+            <b>Robot đã ngừng dùng ({retired.length})</b>
           </summary>
           <table style={{ marginTop: 10 }}>
             <thead>
@@ -138,8 +144,9 @@ export function RobotsPage() {
                 <th>Robot</th>
                 <th>Loại</th>
                 <th>Tầng</th>
-                <th>Xoá lúc</th>
+                <th>Ngừng lúc</th>
                 <th>Bởi</th>
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -150,6 +157,13 @@ export function RobotsPage() {
                   <td>{x.floor}</td>
                   <td className="num">{x.retiredAt}</td>
                   <td>{x.by}</td>
+                  <td>
+                    <div className="t-act">
+                      <button type="button" className="btn sm pri" onClick={() => act('robots.restore', x.id)}>
+                        Dùng lại
+                      </button>
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -214,7 +228,7 @@ export function RobotsPage() {
         />
       )}
       {modal?.k === 'rtype' && <RtypeModal type={{ ...modal.type, robotCount: robots.filter((r) => r.type === modal.type.code).length }} onClose={close} />}
-      {modal?.k === 'delete' && <DeleteRobot robot={modal.robot} onClose={close} />}
+      {modal?.k === 'retire' && <RetireRobot robot={modal.robot} onClose={close} />}
     </>
   )
 }

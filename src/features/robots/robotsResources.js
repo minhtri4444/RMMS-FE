@@ -13,7 +13,8 @@ defineCommand('robots.update', {
   success: (r) => (r.changed ? `Đã lưu ${r.robot.id}` : 'Không có thay đổi'),
   invalidates: refresh,
 })
-defineCommand('robots.remove', { run: ({ id }) => robotsService.remove(id), success: (_r, a) => `Đã xoá ${a.id} khỏi đội`, invalidates: refresh })
+defineCommand('robots.remove', { run: ({ id }) => robotsService.remove(id), success: (_r, a) => `${a.id} đã ngừng dùng. Cần lại thì bấm “Dùng lại” ở bảng “Robot đã ngừng dùng”.`, invalidates: refresh })
+defineCommand('robots.restore', { run: ({ id }) => robotsService.restore(id), success: (_r, a) => `${a.id} đã trở lại đội, đang chờ kết nối`, invalidates: refresh })
 defineCommand('robots.suspend', {
   run: ({ id }) => robotsService.action(id, 'suspend'),
   success: (r, a) => (r.pending ? `${a.id} sẽ tạm ngưng sau khi về trạm` : `${a.id} đã tạm ngưng, không nhận việc mới`),

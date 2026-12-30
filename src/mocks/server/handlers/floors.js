@@ -76,7 +76,7 @@ route('DELETE', '/floors/:code', ({ params }) => {
   const u = sim.floorUse(f.code)
   const bl = []
   if (S.floors.length <= 1) bl.push('Đây là tầng duy nhất của bệnh viện')
-  if (u.robots) bl.push(`Còn ${u.robots} robot gắn với tầng này. Xoá robot trước.`)
+  if (u.robots) bl.push(`Còn ${u.robots} robot gắn với tầng này. Ngừng dùng robot trước.`)
   if (u.open) bl.push(`Còn ${u.open} nhiệm vụ chưa xong trên tầng này`)
   if (bl.length) throw conflict('FLOOR_IN_USE', 'Không thể xoá tầng này', { references: bl })
   S.locs = S.locs.filter((l) => l.floor !== f.code)
