@@ -62,6 +62,13 @@ describe('OperatorFlowBar', () => {
     expect(await cta('1 sự cố')).toBe('/incidents?id=SC-100')
   })
 
+  it('đang ở màn Sự cố thì không hiện nút sự cố nữa, dù link có kèm mã sự cố', async () => {
+    setup({ q: queue, current: plan, robots: [robot({ incident: { id: 'SC-100' } })], path: '/incidents?id=SC-100' })
+    await screen.findByText('Chờ phát (3)')
+    expect(screen.queryByRole('link', { name: /sự cố/ })).toBeNull()
+    expect(screen.getAllByRole('link')).toHaveLength(4)
+  })
+
   it('sự cố của robot tầng khác không tính cho Operator tầng 2', async () => {
     setup({ robots: [robot({ id: 'MED-03', floor: 'F3', incident: { id: 'SC-200' } })] })
     await waitFor(() => expect(fakeApi.calls.length).toBe(3))

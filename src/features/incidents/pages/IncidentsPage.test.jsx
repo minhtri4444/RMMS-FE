@@ -6,6 +6,7 @@ import { fail, fakeApi } from '../../../test/fakeApi'
 import { renderScreen, USERS } from '../../../test/renderScreen'
 import openList from '../../../test/fixtures/incidents-open.json'
 import detail from '../../../test/fixtures/incident-detail.json'
+import { formatDuration } from '../../../utils/format'
 
 vi.mock('../../../services/api/apiClient', async () => (await import('../../../test/fakeApi')).apiClientMock)
 const { notify } = vi.hoisted(() => ({ notify: vi.fn() }))
@@ -74,6 +75,37 @@ describe('IncidentsPage', () => {
     renderScreen(<IncidentsPage />, { path: '/incidents' })
     await userEvent.click(await screen.findByRole('button', { name: 'Gửi robot về sạc' }))
     await waitFor(() => expect(fakeApi.called('POST', '/incidents/SC-100/actions')[0]?.body).toEqual({ action: 'CHARGE' }))
+  })
+
+  const walking = {
+    ...detail,
+    phase: { key: 'human', label: 'Đang giao tay', tone: 'accent' },
+    decision: null,
+    human: {
+      name: 'Trần Thị Mai',
+      doing: 'đang tới chỗ robot, lấy hàng trong robot và giao các điểm còn lại bằng tay',
+      elapsedSeconds: 34,
+      confirm: { label: 'Đã lấy hết hàng và giao tay xong, robot đi bảo trì', after: 'MAINTENANCE', hint: null },
+    },
+  }
+
+  it('đã cử người: ghi rõ là chưa xong, xác nhận ở bước cuối mới đóng sự cố', async () => {
+    fakeApi.on('GET', '/incidents/SC-100', walking).on('POST', '/incidents/SC-100/actions', resolved)
+    renderScreen(<IncidentsPage />, { path: '/incidents' })
+    const steps = within(await screen.findByRole('region', { name: 'Tiến độ giao tay' }))
+    expect(steps.getByText('Chưa xong: đang chờ Trần Thị Mai')).toBeTruthy()
+    expect(steps.getByText('Đã cử Trần Thị Mai')).toBeTruthy()
+    expect(steps.getByText(formatDuration(34))).toBeTruthy()
+    await userEvent.click(steps.getByRole('button', { name: /^Đã lấy hết hàng và giao tay xong/ }))
+    await waitFor(() => expect(sent()).toEqual([{ action: 'HUMAN_DONE', after: 'MAINTENANCE' }]))
+  })
+
+  it('đã cử người, Supervisor xem: thấy tiến độ, không có nút xác nhận', async () => {
+    fakeApi.on('GET', '/incidents/SC-100', walking)
+    renderScreen(<IncidentsPage />, { path: '/incidents', user: USERS.supervisor })
+    const steps = within(await screen.findByRole('region', { name: 'Tiến độ giao tay' }))
+    expect(steps.getByText('Đang chờ Operator xác nhận.')).toBeTruthy()
+    expect(steps.queryByRole('button')).toBeNull()
   })
 
   it('Supervisor chỉ xem: có số liệu tổng, không có nút xử lý', async () => {

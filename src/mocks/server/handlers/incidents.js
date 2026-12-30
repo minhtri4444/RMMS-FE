@@ -171,7 +171,7 @@ function detailDto(i) {
               ? 'tới điểm lấy hàng, lấy hàng và giao bằng tay'
               : 'tới làm nốt các điểm còn lại',
       operators: S.users
-        .filter((u) => u.role === 'op' && u.active)
+        .filter((u) => u.role === 'op' && u.active && (!r || u.floor === r.floor)) // người tầng nào lo tầng đó
         .map((u) => ({ name: u.name, busyWith: S.incidents.filter((x) => x.status === 'open' && x.human && x.human.name === u.name).length, isMe: !!S.user && S.user.name === u.name })),
       cargoCheck,
     }

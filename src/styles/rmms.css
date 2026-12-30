@@ -223,6 +223,11 @@ input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px;cursor:po
 .seq .s.tl{grid-template-columns:minmax(68px,max-content) minmax(0,1fr)}
 .seq .s.pl{grid-template-columns:26px minmax(0,1fr)}
 .seq .n{width:22px;height:22px;border-radius:50%;background:var(--surface-2);color:var(--muted);display:grid;place-items:center;font-size:11px;font-weight:700;margin-top:1px}
+.hand{border:1.5px solid var(--warn);background:var(--warn-soft);border-radius:12px;padding:14px 16px;margin-top:12px}
+.hand-t{display:block;font-size:16px;margin-bottom:6px}
+.hand .seq{font-size:14.5px}
+.hand .seq .n{background:var(--surface)}
+.hand .btn{margin-top:8px;white-space:normal;text-align:left}
 .seq .s.done .n{background:var(--ok);color:#fff}
 .seq .s.cur .n{background:var(--accent);color:var(--accent-fg);box-shadow:0 0 0 3px var(--accent-soft)}
 
@@ -482,7 +487,7 @@ details.hist>summary{cursor:pointer}
 .flow-step.on .flow-txt b{color:var(--accent)}
 .flow-cta{display:flex;align-items:center;gap:8px;flex:none}
 .flow-btn-crit{background:var(--crit);border-color:var(--crit);color:#fff}
-.flow-btn-crit:hover{filter:brightness(1.08);background:var(--crit);border-color:var(--crit);color:#fff}
+.btn.flow-btn-crit:hover:not(:disabled){filter:brightness(1.08);background:var(--crit);border-color:var(--crit);color:#fff}
 
 @media (max-width:900px){
   .flowbar{padding:8px 16px}

@@ -3,6 +3,9 @@ import { useResource } from '../../../hooks/useResource'
 import { useCommand } from '../../../hooks/useCommand'
 import { USE_MOCK } from '../../../services/api/apiClient'
 
+// Không bày trong danh sách. Hệ thống vẫn tự xếp kế hoạch dự phòng khi AI thật sự không trả lời.
+const HIDDEN = new Set(['E3'])
+
 // Giả lập tình huống để demo: mock, hoặc backend ở môi trường Development (Webots). onCreated(incidentId): chọn sự cố vừa tạo.
 export function ScenarioPanel({ onCreated }) {
   const run = useCommand()
@@ -16,6 +19,7 @@ export function ScenarioPanel({ onCreated }) {
   if (!data) return null
 
   const robots = [...data.ready, ...data.forward]
+  const groups = data.groups.map((g) => ({ ...g, items: g.items.filter((x) => !HIDDEN.has(x.code)) })).filter((g) => g.items.length)
   const picked = robots.some((r) => r.id === robotId) ? robotId : ''
 
   const create = async () => {
@@ -55,7 +59,7 @@ export function ScenarioPanel({ onCreated }) {
                 setRobotId('')
               }}
             >
-              {data.groups.map((g) => (
+              {groups.map((g) => (
                 <optgroup key={g.label} label={g.label}>
                   {g.items.map((x) => (
                     <option key={x.code} value={x.code}>

@@ -89,7 +89,7 @@ export function OperatorFlowBar() {
     },
   ]
 
-  const onCtaPage = pathname === cta.to
+  const onCtaPage = pathname === cta.to.split('?')[0] // link sự cố có kèm ?id=…
 
   return (
     <div className="flowbar" role="navigation" aria-label="Luồng vận hành Operator">

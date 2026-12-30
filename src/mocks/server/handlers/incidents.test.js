@@ -66,6 +66,15 @@ describe('mock: robot bị chặn, tự xử lý không được', () => {
   })
 })
 
+it('mock: chỉ cử được người cùng tầng với robot hỏng', async () => {
+  const { incidentId } = await call('POST', '/dev/scenarios', { code: 'B2' })
+  const incident = await call('GET', `/incidents/${incidentId}`)
+  const { floor } = S.robots.find((r) => r.id === incident.robotId)
+  const names = incident.decision.operators.map((o) => o.name)
+  expect(names).toEqual(S.users.filter((u) => u.role === 'op' && u.active && u.floor === floor).map((u) => u.name))
+  expect(names.length).toBeGreaterThan(0)
+})
+
 describe('mock: sự cố của cả hệ thống', () => {
   it.each([
     ['E3', 'thuật toán dự phòng'],

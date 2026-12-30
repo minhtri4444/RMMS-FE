@@ -86,7 +86,7 @@ function HumanModal({ incident: i, onClose, onConfirm }) {
   return (
     <Modal title={`Cử Operator xử lý — ${i.id}`} onClose={onClose}>
       <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-        Người được cử sẽ {i.decision.humanTask}. Xác nhận hoàn tất sau khi giao xong để đóng sự cố.
+        Người được cử sẽ {i.decision.humanTask}. Cử xong thì sự cố <b>vẫn chưa đóng</b>: khi người đó làm xong, quay lại màn này bấm xác nhận.
       </p>
       <label className="f">
         Chọn Operator
@@ -101,6 +101,45 @@ function HumanModal({ incident: i, onClose, onConfirm }) {
       </label>
       <ModalFooter error={error} onClose={onClose} onSubmit={submit} submitLabel="Xác nhận cử" closeLabel="Quay lại" busy={busy} disabled={!name} />
     </Modal>
+  )
+}
+
+// Cử người rồi vẫn chưa xong: ba bước, bước đang dở nổi lên, nút xác nhận nằm ngay trong bước cuối.
+function HandDelivery({ human: h, canOperate, onDone }) {
+  return (
+    <section className="hand" aria-label="Tiến độ giao tay">
+      <b className="hand-t">Chưa xong: đang chờ {h.name}</b>
+      <div className="seq">
+        <div className="s done">
+          <span className="n">✓</span>
+          <span>Đã cử {h.name}</span>
+          <span />
+        </div>
+        <div className="s cur">
+          <span className="n">2</span>
+          <span>
+            {h.name} {h.doing}
+          </span>
+          <span className="muted num">{formatDuration(h.elapsedSeconds)}</span>
+        </div>
+        <div className="s">
+          <span className="n">3</span>
+          <span>
+            {canOperate ? `${h.name} báo làm xong thì bấm nút này để đóng sự cố.` : 'Đang chờ Operator xác nhận.'}
+            {canOperate && (
+              <div>
+                <button type="button" className="btn pri" onClick={onDone}>
+                  <Check size={15} />
+                  {cleanUiText(h.confirm.label)}
+                </button>
+              </div>
+            )}
+            {canOperate && h.confirm.hint && <div className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>{cleanUiText(h.confirm.hint)}</div>}
+          </span>
+          <span />
+        </div>
+      </div>
+    </section>
   )
 }
 
@@ -181,22 +220,7 @@ export function IncidentDetail({ incident: i, canOperate, onAct }) {
         {header}
         {cargo}
         <Remaining incident={i} />
-        <div className="note block">
-          <b>{i.human.name}</b> {i.human.doing} · đã đi {formatDuration(i.human.elapsedSeconds)}.
-        </div>
-        {canOperate ? (
-          <>
-            <div className="actions" style={{ marginTop: 10 }}>
-              <button type="button" className="btn pri" onClick={() => quiet(onAct({ action: 'HUMAN_DONE', after: i.human.confirm.after }))}>
-                <Check size={15} />
-                {cleanUiText(i.human.confirm.label)}
-              </button>
-            </div>
-            {i.human.confirm.hint && <p className="muted" style={{ fontSize: 12.5, margin: '6px 0 0' }}>{cleanUiText(i.human.confirm.hint)}</p>}
-          </>
-        ) : (
-          <div className="note warn block" style={{ marginTop: 10 }}>Đang chờ Operator xác nhận.</div>
-        )}
+        <HandDelivery human={i.human} canOperate={canOperate} onDone={() => quiet(onAct({ action: 'HUMAN_DONE', after: i.human.confirm.after }))} />
         <Timeline items={i.timeline} />
       </>
     )
