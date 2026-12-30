@@ -1114,7 +1114,7 @@ kiểu A, giữ giao diện và câu chữ của engine.
 - Robot mới là INACTIVE + `AwaitingFirstConnection`, hiện "Chờ kết nối" (không phải "Mất kết nối") đến khi gửi trạng thái đầu
   tiên. Robot không có trong world Webots giữ nguyên trạng thái này, Webots không bị ảnh hưởng.
 - Loại robot: số ngăn × tải mỗi ngăn ≤ tải trọng; mỗi mặt hàng đang dùng: sức chứa mỗi ngăn × kg ≤ tải mỗi ngăn. Mã loại không đổi.
-- Xoá robot là xoá mềm; Admin thấy bảng "Robot đã xoá" (mã, loại, tầng, giờ, người xoá). Mã đã xoá không dùng lại được.
+- Không có xoá hẳn robot (từ 30/12/2026): "Ngừng dùng" gỡ robot khỏi đội và bản đồ, giữ lịch sử. Bảng "Robot đã ngừng dùng" có nút "Dùng lại" (`POST /robots/{id}/restore`), robot chờ tín hiệu đầu tiên như robot mới. Không đăng ký robot mới bằng mã đã ngừng dùng.
 - `GET /robots/{code}` có `blockers` (robotBlockers) để hộp xoá hiện lý do chặn ngay như engine; `today` tính ở backend, chưa có
   thành phần "sẵn sàng" (avail) trong điểm.
 - Khối "Giả lập" ở SC-14 chỉ hiện khi `VITE_USE_MOCK=true` (`POST /dev/robots/{id}/simulate` chỉ có ở mock).
